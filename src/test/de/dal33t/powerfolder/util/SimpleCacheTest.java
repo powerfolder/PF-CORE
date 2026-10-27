@@ -57,4 +57,39 @@ public class SimpleCacheTest extends TestCase {
         assertEquals(1000, cache.getCacheHits());
         assertEquals(1000, cache.getCacheMisses());
     }
+
+
+    /** INT-1809: a bounded cache drops the expired entries first, then any but the new one - never beyond its limit. */
+    public void testMaxEntries() {
+        SimpleCache<String, String> cache = new SimpleCache<>(1, TimeUnit.HOURS, 3);
+        for (int i = 0; i < 10; i++) {
+            cache.put("key" + i, "value" + i);
+            assertTrue("Size " + cache.size() + " after " + (i + 1) + " puts", cache.size() <= 3);
+            assertEquals("The entry just added stays", "value" + i, cache.getValidEntry("key" + i));
+        }
+        try {
+            new SimpleCache<String, String>(1, TimeUnit.HOURS, 0);
+            fail("IllegalArgumentException expected");
+        } catch (IllegalArgumentException expected) {
+            // expected
+        }
+    }
+
+    public void testMaxEntriesShrinksWithRoomToSpare() {
+        SimpleCache<String, String> cache = new SimpleCache<>(1, TimeUnit.HOURS, 100);
+        for (int i = 0; i <= 100; i++) {
+            cache.put("key" + i, "value" + i);
+        }
+        assertEquals("Over the limit the cache shrinks to 90 % - not one entry per put", 90, cache.size());
+    }
+
+    public void testMaxEntriesDropsExpiredFirst() {
+        SimpleCache<String, String> cache = new SimpleCache<>(50, TimeUnit.MILLISECONDS, 2);
+        cache.put("old1", "x");
+        cache.put("old2", "x");
+        TestHelper.waitMilliSeconds(100);
+        cache.put("new", "y");
+        assertEquals("Both expired entries are gone, the new one stays", 1, cache.size());
+        assertEquals("y", cache.getValidEntry("new"));
+    }
 }
