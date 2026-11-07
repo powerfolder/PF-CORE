@@ -170,12 +170,7 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
                        String hashes, boolean deleted, String tags, FolderInfo folderInfo) {
         Reject.ifNull(folderInfo, "folder is null!");
         Reject.ifNull(relativeName, "relativeName is null!");
-        if (!isSafeRelativeName(relativeName)) {
-            // INT-1844: Message built ONLY on failure - this constructor is on every FileInfo/DirectoryInfo (PFC-3543).
-            throw new IllegalArgumentException("relativeName escapes the folder: " + relativeName);
-        }
-
-        this.fileName = relativeName;
+        this.fileName = requireSafeRelativeName(relativeName);
         this.oid = oid;
         this.hashes = hashes;
         this.tags = tags;
@@ -207,12 +202,7 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
     protected FileInfo(FolderInfo folder, String relativeName, Date modificationDate, AccountInfo modifiedByAccount) {
         Reject.ifNull(folder, "folder is null!");
         Reject.ifNull(relativeName, "relativeName is null!");
-        if (!isSafeRelativeName(relativeName)) {
-            // INT-1844: Message built ONLY on failure - this constructor is on every FileInfo/DirectoryInfo (PFC-3543).
-            throw new IllegalArgumentException("relativeName escapes the folder: " + relativeName);
-        }
-
-        this.fileName = relativeName;
+        this.fileName = requireSafeRelativeName(relativeName);
         this.folderInfo = folder;
         this.lastModifiedDate = modificationDate;
         if (this.modifiedByAccount != UNKNOWN_FROM_ARCHIVE) {
@@ -1121,6 +1111,17 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
         return true;
     }
 
+    /**
+     * INT-1844: For constructors and D2D. The message is built ONLY on failure - this runs for every FileInfo and
+     * DirectoryInfo the product creates (PFC-3543).
+     */
+    private static String requireSafeRelativeName(String relativeName) {
+        if (!isSafeRelativeName(relativeName)) {
+            throw new IllegalArgumentException("relativeName escapes the folder: " + relativeName);
+        }
+        return relativeName;
+    }
+
     private static void checkSafeRelativeName(String relativeName) throws InvalidObjectException {
         if (!isSafeRelativeName(relativeName)) {
             throw new InvalidObjectException("relativeName escapes the folder: " + relativeName);
@@ -1302,11 +1303,7 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
         if (mesg instanceof FileInfoProto.FileInfo) {
             FileInfoProto.FileInfo fileInfo = (FileInfoProto.FileInfo) mesg;
             this.deleted = fileInfo.getDeleted();
-            this.fileName = fileInfo.getFileName();
-            // INT-1844
-            if (!isSafeRelativeName(fileName)) {
-                throw new IllegalArgumentException("relativeName escapes the folder: " + fileName);
-            }
+            this.fileName = requireSafeRelativeName(fileInfo.getFileName());
             // Todo: Hacky
             this.folderInfo = FolderInfoFactory.lookupInstance(fileInfo.getFolderId());
             this.lastModifiedDate = new Date(fileInfo.getLastModifiedDate());
