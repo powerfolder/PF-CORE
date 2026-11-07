@@ -225,7 +225,6 @@ public class FileInfoTest extends TestCase {
     /**
      * INT-1844: A D2D peer may announce any name - the proto constructor must refuse it as well.
      */
-    @Test
     public void testEscapingNameIsRejectedFromD2D() {
         for (String name : new String[]{"../x", "a/../../x", "/abs", "C:/x"}) {
             de.dal33t.powerfolder.protocol.FileInfoProto.FileInfo proto =

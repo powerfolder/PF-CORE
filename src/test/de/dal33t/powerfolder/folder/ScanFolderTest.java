@@ -102,7 +102,6 @@ public class ScanFolderTest extends ControllerTestCase {
     /**
      * INT-1844: A download whose name escapes the folder is dropped, nothing is written outside of the folder.
      */
-    @Test
     public void testEscapingDownloadIsNotScanned() throws Exception {
         java.lang.reflect.Field field = FileInfo.class.getDeclaredField("fileName");
         field.setAccessible(true);

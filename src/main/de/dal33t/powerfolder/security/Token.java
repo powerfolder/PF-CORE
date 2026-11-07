@@ -412,12 +412,12 @@ public class Token implements Serializable {
     }
 
     /**
-     * INT-1902: {@link #validate(String)} that remembers a correct secret for a while ({@link LoginUtil#matchesCached})
-     * - for a token checked on every request of a session. Expiry and revocation are checked every time.
+     * INT-1902: {@link #validate(String)} for a token checked on every request of a session. Expiry and revocation
+     * are checked every time. Hotfix 28: no verification cache (LoginUtil.matchesCached, PFS-5980), each call verifies.
      */
     public boolean validateCached(String secretCandidate) {
         return !isExpired(secretCandidate) && isValid() && getId().equals(extractId(secretCandidate))
-            && LoginUtil.matchesCached(secretCandidate, secrect);
+            && LoginUtil.matches(secretCandidate.toCharArray(), secrect);
     }
 
     public boolean isValid() {
