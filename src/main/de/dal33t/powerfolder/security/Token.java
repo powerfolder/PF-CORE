@@ -114,7 +114,7 @@ public class Token implements Serializable {
     @JoinColumn(name = "serviceInfo_id")
     private ServerInfo serviceInfo;
 
-    @Column(length = 1024)
+    @Column(length = NOTES_MAX_LENGTH)
     private String notes;
 
     private Token() {
@@ -263,18 +263,43 @@ public class Token implements Serializable {
      * accountInfo, so it can never be used to log in; account, client ID and redirect URI are bound via the notes.
      */
     public static Token newOAuthCode(String accountOID, String clientID, String redirectURI) {
-        Reject.ifBlank(accountOID, "Account OID");
-        Reject.ifBlank(clientID, "Client ID");
-        Reject.ifBlank(redirectURI, "Redirect URI");
+        Reject.ifFalse(isOAuthCodeBindable(accountOID, clientID, redirectURI), "OAuth code binding invalid");
         Token token = new Token(new Date(System.currentTimeMillis() + OAUTH_CODE_TIMEOUT), null, null, null);
-        token.setNotes(NOTES_OAUTH_CODE_PREFIX + accountOID + "\n" + clientID + "\n" + redirectURI);
+        token.setNotes(oAuthCodeNotes(accountOID, clientID, redirectURI));
         return token;
     }
 
     /**
-     * @return [accountOID, clientID, redirectURI] of this OAuth2 authorization code, or null if this is no such code.
+     * @return true if an OAuth2 authorization code can be bound to these values: none blank, no line break in
+     *         account OID or client ID, and all of it fits into the notes.
      */
-    public String[] getOAuthCodeBinding() {
+    public static boolean isOAuthCodeBindable(String accountOID, String clientID, String redirectURI) {
+        return StringUtils.isNotBlank(accountOID) && StringUtils.isNotBlank(clientID)
+            && StringUtils.isNotBlank(redirectURI) && (accountOID + clientID).indexOf('\n') < 0
+            && oAuthCodeNotes(accountOID, clientID, redirectURI).length() <= NOTES_MAX_LENGTH;
+    }
+
+    private static String oAuthCodeNotes(String accountOID, String clientID, String redirectURI) {
+        return NOTES_OAUTH_CODE_PREFIX + accountOID + "\n" + clientID + "\n" + redirectURI;
+    }
+
+    /**
+     * @return the OID of the account this OAuth2 authorization code is bound to, or null if this is no such code.
+     */
+    public String getOAuthCodeAccountOID() {
+        String[] binding = getOAuthCodeBinding();
+        return binding != null ? binding[0] : null;
+    }
+
+    /**
+     * @return true if this is an OAuth2 authorization code issued to exactly this client ID and redirect URI.
+     */
+    public boolean isOAuthCodeFor(String clientID, String redirectURI) {
+        String[] binding = getOAuthCodeBinding();
+        return binding != null && binding[1].equals(clientID) && binding[2].equals(redirectURI);
+    }
+
+    private String[] getOAuthCodeBinding() {
         if (accountInfo != null || notes == null || !notes.startsWith(NOTES_OAUTH_CODE_PREFIX)) {
             return null;
         }
