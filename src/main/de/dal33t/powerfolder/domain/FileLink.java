@@ -235,6 +235,16 @@ public class FileLink implements Serializable {
     }
 
     /**
+     * INT-1902: Like {@link #hasReadPermissions} / {@link #hasWritePermissions} for a holder whose password was
+     * verified when its WOPI access token was issued; expiry, location and permission are checked again.
+     */
+    public boolean hasPermissionsPasswordVerified(Controller controller, String folderID, String relativeName,
+        boolean write)
+    {
+        return checkAccessPermissions(controller, folderID, relativeName, null, write, true);
+    }
+
+    /**
      * Internal helper for both read and write permission checks.
      *
      * @param controller Controller instance
@@ -246,7 +256,12 @@ public class FileLink implements Serializable {
      */
     private boolean checkAccessPermissions(Controller controller, String folderID,
                                            String relativeName, String optionalPasswordOrToken, boolean write) {
+        return checkAccessPermissions(controller, folderID, relativeName, optionalPasswordOrToken, write, false);
+    }
 
+    private boolean checkAccessPermissions(Controller controller, String folderID, String relativeName,
+        String optionalPasswordOrToken, boolean write, boolean passwordVerified)
+    {
         Reject.ifNull(controller, "Controller");
         Reject.ifBlank(folderID, "folderID");
         Reject.ifNull(relativeName, "relativeName");
@@ -264,7 +279,7 @@ public class FileLink implements Serializable {
         }
 
         // Password check
-        if (isPasswordProtected()
+        if (isPasswordProtected() && !passwordVerified
                 && !isCorrectPassword(optionalPasswordOrToken)
                 && !isCorrectToken(optionalPasswordOrToken)) {
             return false;

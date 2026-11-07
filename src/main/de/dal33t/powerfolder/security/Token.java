@@ -74,6 +74,11 @@ public class Token implements Serializable {
     private static final long OCM_TOKEN_TIMEOUT = 1000L * 60 * 30;
 
     public static final String NOTES_OAUTH_CODE_PREFIX = "oauth_code:";
+    public static final String NOTES_WOPI_PREFIX = "wopi:";
+    // INT-1902: the file name comes last, so it may contain the separator
+    private static final String WOPI_SEPARATOR = "\n";
+    /** Length of the notes column. */
+    public static final int NOTES_MAX_LENGTH = 1024;
 
     @Id
     private String id;
@@ -212,6 +217,39 @@ public class Token implements Serializable {
         }
         String[] binding = notes.substring(NOTES_OAUTH_CODE_PREFIX.length()).split("\n", 3);
         return binding.length == 3 ? binding : null;
+    }
+
+    /**
+     * INT-1902: A WOPI access token for one file. Like an OAuth code it carries NO accountInfo, so it can never be
+     * used to log in; account (blank for a link visitor), file link, folder, file and write right are bound via notes.
+     *
+     * @throws IllegalArgumentException if the binding does not fit into the notes ({@link #NOTES_MAX_LENGTH}).
+     */
+    public static Token newWOPIToken(long validMS, String accountOID, String fileLinkID, String folderID,
+        String relativeName, boolean canWrite)
+    {
+        Reject.ifFalse(validMS > 0, "Invalid time");
+        Reject.ifBlank(folderID, "Folder ID");
+        Reject.ifBlank(relativeName, "Relative name");
+        Reject.ifTrue(StringUtils.isBlank(accountOID) && StringUtils.isBlank(fileLinkID), "Neither account nor link");
+        String notes = NOTES_WOPI_PREFIX + String.join(WOPI_SEPARATOR, accountOID == null ? "" : accountOID,
+            fileLinkID == null ? "" : fileLinkID, folderID, String.valueOf(canWrite), relativeName);
+        Reject.ifTrue(notes.length() > NOTES_MAX_LENGTH, "File name too long for a WOPI token");
+        Token token = new Token(new Date(System.currentTimeMillis() + validMS), null, null, null);
+        token.setNotes(notes);
+        return token;
+    }
+
+    /**
+     * @return [accountOID, fileLinkID, folderID, canWrite, relativeName] of this WOPI token (account or link may be
+     *         empty), or null if this is no WOPI token.
+     */
+    public String[] getWOPIBinding() {
+        if (accountInfo != null || notes == null || !notes.startsWith(NOTES_WOPI_PREFIX)) {
+            return null;
+        }
+        String[] binding = notes.substring(NOTES_WOPI_PREFIX.length()).split(WOPI_SEPARATOR, 5);
+        return binding.length == 5 ? binding : null;
     }
 
     /**
