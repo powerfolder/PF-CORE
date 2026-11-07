@@ -86,6 +86,9 @@ public class Token implements Serializable {
     public static final String NOTES_WOPI_PREFIX = "wopi:";
     // INT-1902: the file name comes last, so it may contain the separator
     private static final String WOPI_SEPARATOR = "\n";
+    /** INT-1902: positions in {@link #getWOPIBinding()}. */
+    public static final int WOPI_ACCOUNT = 0, WOPI_LINK = 1, WOPI_FOLDER = 2, WOPI_CAN_WRITE = 3,
+        WOPI_LINK_PASSWORD = 4, WOPI_FILE = 5;
     /** Length of the notes column. */
     public static final int NOTES_MAX_LENGTH = 1024;
 
@@ -304,19 +307,21 @@ public class Token implements Serializable {
 
     /**
      * INT-1902: A WOPI access token for one file. Like an OAuth code it carries NO accountInfo, so it can never be
-     * used to log in; account (blank for a link visitor), file link, folder, file and write right are bound via notes.
+     * used to log in; account (blank for a link visitor), file link with its password fingerprint, folder, file and
+     * write right are bound via notes.
      *
      * @throws IllegalArgumentException if the binding does not fit into the notes ({@link #NOTES_MAX_LENGTH}).
      */
-    public static Token newWOPIToken(long validMS, String accountOID, String fileLinkID, String folderID,
-        String relativeName, boolean canWrite)
+    public static Token newWOPIToken(long validMS, String accountOID, String fileLinkID, String linkPassword,
+        String folderID, String relativeName, boolean canWrite)
     {
         Reject.ifFalse(validMS > 0, "Invalid time");
         Reject.ifBlank(folderID, "Folder ID");
         Reject.ifBlank(relativeName, "Relative name");
         Reject.ifTrue(StringUtils.isBlank(accountOID) && StringUtils.isBlank(fileLinkID), "Neither account nor link");
         String notes = NOTES_WOPI_PREFIX + String.join(WOPI_SEPARATOR, accountOID == null ? "" : accountOID,
-            fileLinkID == null ? "" : fileLinkID, folderID, String.valueOf(canWrite), relativeName);
+            fileLinkID == null ? "" : fileLinkID, folderID, String.valueOf(canWrite),
+            linkPassword == null ? "" : linkPassword, relativeName);
         Reject.ifTrue(notes.length() > NOTES_MAX_LENGTH, "File name too long for a WOPI token");
         Token token = new Token(new Date(System.currentTimeMillis() + validMS), null, null, null);
         token.setNotes(notes);
@@ -324,15 +329,20 @@ public class Token implements Serializable {
     }
 
     /**
-     * @return [accountOID, fileLinkID, folderID, canWrite, relativeName] of this WOPI token (account or link may be
-     *         empty), or null if this is no WOPI token.
+     * @return the binding of this WOPI token, indexed by {@link #WOPI_ACCOUNT} ... {@link #WOPI_FILE} (account, link
+     *         and link password may be empty), or null if this is no WOPI token.
      */
+    /** @return how the notes of every WOPI token of the account start. */
+    public static String getWOPINotesPrefix(String accountOID) {
+        return NOTES_WOPI_PREFIX + accountOID + WOPI_SEPARATOR;
+    }
+
     public String[] getWOPIBinding() {
         if (accountInfo != null || notes == null || !notes.startsWith(NOTES_WOPI_PREFIX)) {
             return null;
         }
-        String[] binding = notes.substring(NOTES_WOPI_PREFIX.length()).split(WOPI_SEPARATOR, 5);
-        return binding.length == 5 ? binding : null;
+        String[] binding = notes.substring(NOTES_WOPI_PREFIX.length()).split(WOPI_SEPARATOR, WOPI_FILE + 1);
+        return binding.length == WOPI_FILE + 1 ? binding : null;
     }
 
     /**
@@ -399,6 +409,15 @@ public class Token implements Serializable {
     public boolean validate(String secretCandiate) {
         return !isExpired(secretCandiate) && isValid()
                 && matches(secretCandiate);
+    }
+
+    /**
+     * INT-1902: {@link #validate(String)} that remembers a correct secret for a while ({@link LoginUtil#matchesCached})
+     * - for a token checked on every request of a session. Expiry and revocation are checked every time.
+     */
+    public boolean validateCached(String secretCandidate) {
+        return !isExpired(secretCandidate) && isValid() && getId().equals(extractId(secretCandidate))
+            && LoginUtil.matchesCached(secretCandidate, secrect);
     }
 
     public boolean isValid() {
