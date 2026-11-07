@@ -229,6 +229,18 @@ public class FileInfoTest {
         }
     }
 
+    /**
+     * INT-1844: A D2D peer may announce any name - the proto constructor must refuse it as well.
+     */
+    @Test
+    public void testEscapingNameIsRejectedFromD2D() {
+        for (String name : new String[]{"../x", "a/../../x", "/abs", "C:/x"}) {
+            de.dal33t.powerfolder.protocol.FileInfoProto.FileInfo proto =
+                de.dal33t.powerfolder.protocol.FileInfoProto.FileInfo.newBuilder().setFileName(name).build();
+            assertThrows(IllegalArgumentException.class, () -> new FileInfo(proto), name);
+        }
+    }
+
     private void testAssertEquals(FileInfo fInfo, FileInfo copy) {
         // Test
         assertEquals(fInfo, copy);
