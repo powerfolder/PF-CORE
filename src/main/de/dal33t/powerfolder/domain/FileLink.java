@@ -235,13 +235,22 @@ public class FileLink implements Serializable {
     }
 
     /**
-     * INT-1902: Like {@link #hasReadPermissions} / {@link #hasWritePermissions} for a holder whose password was
-     * verified when its WOPI access token was issued; expiry, location and permission are checked again.
+     * INT-1902: Like {@link #hasReadPermissions} / {@link #hasWritePermissions} for the holder of a WOPI access token
+     * issued after its password was verified. The token carries the {@link #getPasswordFingerprint()} of that moment:
+     * a password set, changed or removed since ends it. Expiry, location and permission are checked again.
      */
-    public boolean hasPermissionsPasswordVerified(Controller controller, String folderID, String relativeName,
-        boolean write)
+    public boolean hasPermissionsForIssuedToken(Controller controller, String folderID, String relativeName,
+        String passwordFingerprint, boolean write)
     {
-        return checkAccessPermissions(controller, folderID, relativeName, null, write, true);
+        return getPasswordFingerprint().equals(passwordFingerprint)
+            && checkAccessPermissions(controller, folderID, relativeName, null, write, true);
+    }
+
+    /**
+     * INT-1902: @return a fingerprint of the current password - empty without one, different after every change.
+     */
+    public String getPasswordFingerprint() {
+        return isPasswordProtected() ? LoginUtil.hash(LoginUtil.SHA256_HASH_DIGEST, password, id) : "";
     }
 
     /**
