@@ -84,6 +84,24 @@ public class ScanFolderTest extends ControllerTestCase {
         }
     }
 
+    /**
+     * INT-1844: Second line of defence - even a name that got past FileInfo never resolves outside the folder.
+     */
+    @Test
+    public void testDiskFileStaysInsideFolder() throws Exception {
+        java.lang.reflect.Field field = FileInfo.class.getDeclaredField("fileName");
+        field.setAccessible(true);
+        // Windows: encodeIllegalChars already defuses "../", but a backslash separates there.
+        String sep = OSUtil.isWindowsSystem() ? "\\" : "/";
+        for (String name : new String[]{".." + sep + "x.txt", "a" + sep + ".." + sep + ".." + sep + "x.txt"}) {
+            FileInfo fInfo = FileInfoFactory.lookupInstance(getFolder().getInfo(), "a/escape.txt");
+            field.set(fInfo, name);
+            assertThrows(SecurityException.class, () -> getFolder().getDiskFile(fInfo), name);
+        }
+        FileInfo inside = FileInfoFactory.lookupInstance(getFolder().getInfo(), "a/..hidden/b..c.txt");
+        assertEquals(getFolder().getLocalBase().resolve("a/..hidden/b..c.txt"), getFolder().getDiskFile(inside));
+    }
+
     @Test
     public void testScanChangedFileMethod() throws IOException {
         Path file = TestHelper.createRandomFile(getFolder().getLocalBase(),
