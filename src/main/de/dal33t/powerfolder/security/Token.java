@@ -68,8 +68,12 @@ public class Token implements Serializable {
     private static final long ACCOUNT_REGISTER_TIMEOUT = 1000L * 60 * 60 * 24 * 365 * 1337;
     // PF-895: 1 day:
     private static final long OAUTH_ACCESS_TOKEN_VALIDITY = 1000L * 60 * 60 * 24;
+    // INT-1836: OAuth2 authorization codes are short-lived and single-use
+    private static final long OAUTH_CODE_TIMEOUT = 1000L * 60;
     // PF-615: OCM
     private static final long OCM_TOKEN_TIMEOUT = 1000L * 60 * 30;
+
+    public static final String NOTES_OAUTH_CODE_PREFIX = "oauth_code:";
 
     @Id
     private String id;
@@ -184,6 +188,30 @@ public class Token implements Serializable {
         Token token = newAccessToken(SERVICE_TOKEN_TIMEOUT, aInfo);
         token.setNotes("refresh_token");
         return token;
+    }
+
+    /**
+     * INT-1836: A single-use OAuth2 authorization code (60 seconds). Like a password-reset token it carries NO
+     * accountInfo, so it can never be used to log in; account, client ID and redirect URI are bound via the notes.
+     */
+    public static Token newOAuthCode(String accountOID, String clientID, String redirectURI) {
+        Reject.ifBlank(accountOID, "Account OID");
+        Reject.ifBlank(clientID, "Client ID");
+        Reject.ifBlank(redirectURI, "Redirect URI");
+        Token token = new Token(new Date(System.currentTimeMillis() + OAUTH_CODE_TIMEOUT), null, null, null);
+        token.setNotes(NOTES_OAUTH_CODE_PREFIX + accountOID + "\n" + clientID + "\n" + redirectURI);
+        return token;
+    }
+
+    /**
+     * @return [accountOID, clientID, redirectURI] of this OAuth2 authorization code, or null if this is no such code.
+     */
+    public String[] getOAuthCodeBinding() {
+        if (accountInfo != null || notes == null || !notes.startsWith(NOTES_OAUTH_CODE_PREFIX)) {
+            return null;
+        }
+        String[] binding = notes.substring(NOTES_OAUTH_CODE_PREFIX.length()).split("\n", 3);
+        return binding.length == 3 ? binding : null;
     }
 
     /**
