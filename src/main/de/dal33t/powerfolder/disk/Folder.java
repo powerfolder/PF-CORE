@@ -833,6 +833,10 @@ public class Folder extends PFComponent {
             // PFS-981: End
 
             return scanDownloadFile0(fInfo, tempFile);
+        } catch (SecurityException e) {
+            // INT-1844: Name resolves outside of the folder. Drop the download.
+            logWarning(fInfo + ": Not scanning download. " + e.getMessage());
+            return false;
         } finally {
 
             // PFS-981: Start
@@ -4940,14 +4944,20 @@ public class Folder extends PFComponent {
     }
 
     /**
-     * @param fInfo
-     * @return the local file from a file info Never returns null, file MAY NOT
-     *         exist!! check before use
+     * @param fInfo the file info to resolve to a disk path
+     * @return the local {@link Path} for the given FileInfo. Never returns {@code null}.
+     *         The file may not exist on disk — caller must check before use.
+     * @throws SecurityException if the name resolves outside of the folder (INT-1844)
      */
     public Path getDiskFile(FileInfo fInfo) {
         Reject.ifFalse(fInfo.getFolderInfo().equals(currentInfo), "FolderInfo mismatch");
-        return localBase.resolve(FileInfoFactory.encodeIllegalChars(fInfo
-            .getRelativeName()));
+        Path diskFile = localBase.resolve(FileInfoFactory.encodeIllegalChars(fInfo.getRelativeName()));
+        // INT-1844: Never resolve outside the folder, whatever name a peer or client announced.
+        if (!diskFile.normalize().startsWith(localBase.normalize())) {
+            logWarning(fInfo.toDetailString() + ": Rejected, resolves outside of folder to " + diskFile);
+            throw new SecurityException(fInfo + ": Resolves outside of folder");
+        }
+        return diskFile;
     }
 
     /**

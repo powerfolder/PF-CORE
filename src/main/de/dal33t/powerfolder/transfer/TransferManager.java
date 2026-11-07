@@ -1172,7 +1172,14 @@ public class TransferManager extends PFComponent {
         }
 
         FolderRepository repo = getController().getFolderRepository();
-        Path diskFile = dl.file.getDiskFile(repo);
+        Path diskFile;
+        try {
+            diskFile = dl.file.getDiskFile(repo);
+        } catch (SecurityException e) {
+            // INT-1844
+            logWarning(dl.file + ": Illegal download request from " + from.getNick() + ". " + e.getMessage());
+            return null;
+        }
         boolean fileInSyncWithDisk = diskFile != null
             && dl.file.inSyncWithDisk(diskFile);
         if (!fileInSyncWithDisk) {

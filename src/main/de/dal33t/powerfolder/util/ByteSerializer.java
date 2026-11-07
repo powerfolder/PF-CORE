@@ -256,6 +256,9 @@ public class ByteSerializer extends Loggable {
         Object result;
         try {
             result = deserialize0(base, expectCompression);
+        } catch (InvalidObjectException e) {
+            // INT-1844: Stream was fine, its content was refused. Retrying with the other compression can't help.
+            throw e;
         } catch (IOException e) {
             try {
                 result = deserialize0(base, !expectCompression);
