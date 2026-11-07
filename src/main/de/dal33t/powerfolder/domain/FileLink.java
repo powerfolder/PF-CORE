@@ -260,6 +260,25 @@ public class FileLink implements Serializable {
     }
 
     /**
+     * INT-1902: Like {@link #hasReadPermissions} / {@link #hasWritePermissions} for the holder of a WOPI access token
+     * issued after its password was verified. The token carries the {@link #getPasswordFingerprint()} of that moment:
+     * a password set, changed or removed since ends it. Expiry, location and permission are checked again.
+     */
+    public boolean hasPermissionsForIssuedToken(Controller controller, FileInfo fileInfo, String passwordFingerprint,
+        boolean write)
+    {
+        return getPasswordFingerprint().equals(passwordFingerprint)
+            && checkAccessPermissions(controller, fileInfo, null, write, true);
+    }
+
+    /**
+     * INT-1902: @return a fingerprint of the current password - empty without one, different after every change.
+     */
+    public String getPasswordFingerprint() {
+        return isPasswordProtected() ? LoginUtil.hash(LoginUtil.SHA256_HASH_DIGEST, password, id) : "";
+    }
+
+    /**
      * Internal helper for both read and write permission checks.
      *
      * @param controller Controller instance
@@ -270,7 +289,12 @@ public class FileLink implements Serializable {
      */
     private boolean checkAccessPermissions(Controller controller, FileInfo fileInfo,
                                            String optionalPasswordOrToken, boolean write) {
+        return checkAccessPermissions(controller, fileInfo, optionalPasswordOrToken, write, false);
+    }
 
+    private boolean checkAccessPermissions(Controller controller, FileInfo fileInfo, String optionalPasswordOrToken,
+        boolean write, boolean passwordVerified)
+    {
         Reject.ifNull(controller, "Controller");
         Reject.ifNull(fileInfo, "FileInfo");
 
@@ -290,7 +314,7 @@ public class FileLink implements Serializable {
         }
 
         // Password check - one verification: a token decodes to this link's id followed by the password
-        if (isPasswordProtected()) {
+        if (isPasswordProtected() && !passwordVerified) {
             String tokenPassword = passwordOfToken(optionalPasswordOrToken);
             if (isBlank(optionalPasswordOrToken)
                 || !isCorrectPassword(tokenPassword != null ? tokenPassword : optionalPasswordOrToken))
