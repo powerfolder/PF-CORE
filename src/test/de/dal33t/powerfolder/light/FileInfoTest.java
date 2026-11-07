@@ -121,12 +121,12 @@ public class FileInfoTest extends TestCase {
         assertFalse(FileInfo.isSafeRelativeName("/abs"));
         assertFalse(FileInfo.isSafeRelativeName("/etc/x"));
         assertFalse(FileInfo.isSafeRelativeName("C:/x"));
-        assertFalse(FileInfo.isSafeRelativeName("c:\x"));
+        assertFalse(FileInfo.isSafeRelativeName("c:\\x"));
         assertFalse(FileInfo.isSafeRelativeName("C:"));
-        assertFalse(FileInfo.isSafeRelativeName("\x"));
-        assertFalse(FileInfo.isSafeRelativeName("\\server\share\x"));
-        assertFalse(FileInfo.isSafeRelativeName("..\x"));
-        assertFalse(FileInfo.isSafeRelativeName("a\..\..\x"));
+        assertFalse(FileInfo.isSafeRelativeName("\\x"));
+        assertFalse(FileInfo.isSafeRelativeName("\\\\server\\share\\x"));
+        assertFalse(FileInfo.isSafeRelativeName("..\\x"));
+        assertFalse(FileInfo.isSafeRelativeName("a\\..\\..\\x"));
         assertFalse(FileInfo.isSafeRelativeName("a/b" + (char) 0 + "c"));
 
         assertTrue("The base directory", FileInfo.isSafeRelativeName(""));
@@ -135,7 +135,7 @@ public class FileInfoTest extends TestCase {
         assertTrue(FileInfo.isSafeRelativeName("dir/..hidden/x..y"));
         assertTrue(FileInfo.isSafeRelativeName("x.."));
         assertTrue(FileInfo.isSafeRelativeName("..."));
-        assertTrue("A backslash is a legal name char on Linux", FileInfo.isSafeRelativeName("a\b.txt"));
+        assertTrue("A backslash is a legal name char on Linux", FileInfo.isSafeRelativeName("a\\b.txt"));
         assertTrue(FileInfo.isSafeRelativeName("dir/C:x"));
         assertTrue(FileInfo.isSafeRelativeName("Report: 2026.txt"));
     }
@@ -167,7 +167,7 @@ public class FileInfoTest extends TestCase {
     public void testEscapingNameIsRejectedOnDeserialization() throws Exception {
         FolderInfo foInfo = FolderInfoFactory.newTopFolderForTest("INT-1844 " + IdGenerator.makeFolderId());
         MemberInfo mInfo = new MemberInfo("Nickname", IdGenerator.makeId(), IdGenerator.makeId());
-        for (String name : new String[]{"../../x", "//etc/x", "C:/x", "a/..\..\x"}) {
+        for (String name : new String[]{"../../x", "//etc/x", "C:/x", "a/..\\..\\x"}) {
             FileInfo fInfo = FileInfoFactory.unmarshallExistingFile(foInfo, "subdir/Filename.txt",
                 IdGenerator.makeFileId(), 4711, mInfo, null, new Date(), 1, null, false, null);
             java.lang.reflect.Field field = FileInfo.class.getDeclaredField("fileName");

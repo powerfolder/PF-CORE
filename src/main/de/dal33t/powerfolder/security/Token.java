@@ -54,6 +54,7 @@ public class Token implements Serializable {
     public static final String PROPERTYNAME_NODE_INFO = "nodeInfo";
     public static final String PROPERTYNAME_ACCOUNT_INFO = "accountInfo";
     public static final String PROPERTYNAME_SERVICE_INFO = "serviceInfo";
+    public static final String PROPERTYNAME_NOTES = "notes";
 
     // PFC-2455: 1 Minute
     private static final long REQUEST_TOKEN_TIMEOUT = 1000L * 60;
