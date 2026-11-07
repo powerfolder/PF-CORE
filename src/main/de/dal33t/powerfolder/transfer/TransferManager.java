@@ -1177,7 +1177,7 @@ public class TransferManager extends PFComponent {
             diskFile = dl.file.getDiskFile(repo);
         } catch (SecurityException e) {
             // INT-1844
-            logWarning(dl.file + ": Illegal download request from " + from.getNick() + ". " + e.getMessage());
+            logWarning(e.getMessage() + ". Illegal download request from " + from.getNick());
             return null;
         }
         boolean fileInSyncWithDisk = diskFile != null

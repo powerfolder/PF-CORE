@@ -79,6 +79,8 @@ public class Folder extends PFComponent {
 
     /** The base location of the folder. */
     private Path localBase;
+    /** INT-1844: {@link #localBase} normalized once for the containment check in {@link #getDiskFile(FileInfo)}. */
+    private Path normalizedLocalBase;
 
     /**
      * #2056: The directory to commit/mirror the whole folder to when in reaches
@@ -303,6 +305,7 @@ public class Folder extends PFComponent {
             logFine("Original path: " + localBaseDir
                 + ". Chosen relative path: " + localBase);
         }
+        normalizedLocalBase = localBase.normalize();
 
         if (Files.notExists(localBase) && isEncrypted) {
             logWarning("Could NOT find storage location for folder %s with " +
@@ -835,7 +838,7 @@ public class Folder extends PFComponent {
             return scanDownloadFile0(fInfo, tempFile);
         } catch (SecurityException e) {
             // INT-1844: Name resolves outside of the folder. Drop the download.
-            logWarning(fInfo + ": Not scanning download. " + e.getMessage());
+            logWarning(e.getMessage() + ". Download not scanned");
             return false;
         } finally {
 
@@ -4952,10 +4955,9 @@ public class Folder extends PFComponent {
     public Path getDiskFile(FileInfo fInfo) {
         Reject.ifFalse(fInfo.getFolderInfo().equals(currentInfo), "FolderInfo mismatch");
         Path diskFile = localBase.resolve(FileInfoFactory.encodeIllegalChars(fInfo.getRelativeName()));
-        // INT-1844: Never resolve outside the folder, whatever name a peer or client announced.
-        if (!diskFile.normalize().startsWith(localBase.normalize())) {
-            logWarning(fInfo.toDetailString() + ": Rejected, resolves outside of folder to " + diskFile);
-            throw new SecurityException(fInfo + ": Resolves outside of folder");
+        // INT-1844: Never resolve outside the folder, whatever name a peer or client announced. Callers log.
+        if (!diskFile.normalize().startsWith(normalizedLocalBase)) {
+            throw new SecurityException(fInfo.toDetailString() + ": Resolves outside of folder to " + diskFile);
         }
         return diskFile;
     }
