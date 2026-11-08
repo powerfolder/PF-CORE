@@ -69,6 +69,8 @@ public class Token implements Serializable {
     private static final long ACCOUNT_REGISTER_TIMEOUT = 1000L * 60 * 60 * 24 * 365 * 1337;
     // PF-895: 1 day:
     private static final long OAUTH_ACCESS_TOKEN_VALIDITY = 1000L * 60 * 60 * 24;
+    // INT-1829: 1 year - used to be the 1337 years of a service token
+    private static final long OAUTH_REFRESH_TOKEN_VALIDITY = 1000L * 60 * 60 * 24 * 365;
     // INT-1836: OAuth2 authorization codes are short-lived and single-use
     private static final long OAUTH_CODE_TIMEOUT = 1000L * 60;
     // PF-615: OCM
@@ -187,14 +189,14 @@ public class Token implements Serializable {
     }
 
     /**
-     * An infinitely long valid refresh token to get a new valid OAuth access token.
+     * A refresh token (1 year) to get a new valid OAuth access token.
      *
      * @param aInfo
      * @return The refresh token.
      */
     public static Token newOAuthRefreshToken(AccountInfo aInfo) {
 
-        Token token = newAccessToken(SERVICE_TOKEN_TIMEOUT, aInfo);
+        Token token = newAccessToken(OAUTH_REFRESH_TOKEN_VALIDITY, aInfo);
         token.setNotes("refresh_token");
         return token;
     }
@@ -394,6 +396,22 @@ public class Token implements Serializable {
         return validTo;
     }
 
+    /**
+     * INT-1829: Shortens the lifetime to at most maxMS from now. Never extends it. The expiry encoded in an already
+     * generated secret stays, the stored one rules.
+     *
+     * @return true if the expiry was lowered.
+     */
+    public boolean capValidTo(long maxMS) {
+        Reject.ifFalse(maxMS > 0, "Invalid time");
+        long latest = System.currentTimeMillis() + maxMS;
+        if (validTo.getTime() <= latest) {
+            return false;
+        }
+        validTo = new Date(latest);
+        return true;
+    }
+
     public MemberInfo getNodeInfo() {
         return nodeInfo;
     }
@@ -493,8 +511,29 @@ public class Token implements Serializable {
      * @return if the token string is (still) valid
      */
     public static boolean isExpired(String tokenString) {
-        if (StringUtils.isBlank(tokenString)) {
+        return System.currentTimeMillis() > getValidTo(tokenString);
+    }
+
+    /**
+     * INT-1829: Whether a client should request a fresh token instead of this one: expired, expiring within
+     * renewBeforeMS, or encoding an expiry more than maxMS ahead (issued before the server capped lifetimes).
+     */
+    public static boolean isDueForRenewal(String tokenString, long renewBeforeMS, long maxMS) {
+        long validTo = getValidTo(tokenString);
+        if (validTo == Long.MIN_VALUE) {
             return true;
+        }
+        long remaining = validTo - System.currentTimeMillis();
+        return remaining < renewBeforeMS || remaining > maxMS;
+    }
+
+    /**
+     * @return the expiry encoded in a token secret (ms), or {@link Long#MIN_VALUE} if not decodable. Does NOT
+     *         validate the secret.
+     */
+    public static long getValidTo(String tokenString) {
+        if (StringUtils.isBlank(tokenString)) {
+            return Long.MIN_VALUE;
         }
         int i = tokenString.lastIndexOf(SEPARATOR);
         if (i >= 0) {
@@ -505,21 +544,19 @@ public class Token implements Serializable {
             otpArr = Base58.decode(tokenString);
         } catch (Exception e) {
             // Illegal OTP
-            return true;
+            return Long.MIN_VALUE;
         }
         if (otpArr.length < 8) {
-            return true;
+            return Long.MIN_VALUE;
         }
-        long validTo;
         try {
             ByteBuffer buffer = ByteBuffer.allocate(8);
             buffer.put(otpArr, 0, 8);
             buffer.flip();// need flip
-            validTo = buffer.getLong();
+            return buffer.getLong();
         } catch (Exception e) {
-            return true;
+            return Long.MIN_VALUE;
         }
-        return System.currentTimeMillis() > validTo;
     }
 
     @Override
