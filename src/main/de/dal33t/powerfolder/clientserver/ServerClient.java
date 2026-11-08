@@ -58,6 +58,7 @@ import java.nio.file.Path;
 import java.security.PrivilegedExceptionAction;
 import java.security.PublicKey;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -170,6 +171,9 @@ public class ServerClient extends PFComponent {
     private static final long TOKEN_MAX_MS = 1000L * 60 * 60 * 24 * 366;
     // INT-1829: false once an older server handed out a token beyond TOKEN_MAX_MS - do not renew those on every login
     private volatile boolean serverCapsTokens = true;
+    // INT-1829: Lifetime of the tokens received in this run - renewed when less than half of it is left, not on every
+    // login (server admins: 24 hours). After a restart unknown: the week above applies.
+    private final Map<String, Long> receivedTokenLifetimes = new ConcurrentHashMap<>();
 
     // Construction ***********************************************************
 
@@ -1166,7 +1170,7 @@ public class ServerClient extends PFComponent {
                         if (StringUtils.isBlank(tokenSecret) || isTokenDueForRenewal(tokenSecret)) {
                             String newTokenSecret = requestAndSaveToken();
                             if (isNotBlank(newTokenSecret) && !Token.isExpired(newTokenSecret)) {
-                                checkServerCapsTokens(newTokenSecret);
+                                tokenReceived(tokenSecret, newTokenSecret);
                                 tokenSecret = newTokenSecret;
                                 passwordObf = null;
                                 ConfigurationEntry.SERVER_CONNECT_TOKEN.setValue(config, tokenSecret);
@@ -1185,7 +1189,7 @@ public class ServerClient extends PFComponent {
                     if (isTokenDueForRenewal(getWebDAVToken())) {
                         String newWebDAVToken = requestWebDAVToken();
                         if (isNotBlank(newWebDAVToken) && !Token.isExpired(newWebDAVToken)) {
-                            checkServerCapsTokens(newWebDAVToken);
+                            tokenReceived(getWebDAVToken(), newWebDAVToken);
                             webdavToken = newWebDAVToken;
                             ConfigurationEntry.SERVER_CONNECT_TOKEN_WEBDAV.setValue(config, webdavToken);
                         } else if (Token.isExpired(getWebDAVToken())) {
@@ -1244,13 +1248,20 @@ public class ServerClient extends PFComponent {
      * close to its end or from before the cap is replaced at login, so a client keeps working without a password.
      */
     private boolean isTokenDueForRenewal(String token) {
-        return Token.isDueForRenewal(token, TOKEN_RENEW_BEFORE_MS, serverCapsTokens ? TOKEN_MAX_MS : Long.MAX_VALUE);
+        Long lifetime = token != null ? receivedTokenLifetimes.get(token) : null;
+        long renewBefore = lifetime != null ? Math.min(TOKEN_RENEW_BEFORE_MS, lifetime / 2) : TOKEN_RENEW_BEFORE_MS;
+        return Token.isDueForRenewal(token, renewBefore, serverCapsTokens ? TOKEN_MAX_MS : Long.MAX_VALUE);
     }
 
-    private void checkServerCapsTokens(String newToken) {
-        if (Token.getValidTo(newToken) - System.currentTimeMillis() > TOKEN_MAX_MS) {
+    private void tokenReceived(String oldToken, String newToken) {
+        long lifetime = Token.getValidTo(newToken) - System.currentTimeMillis();
+        if (lifetime > TOKEN_MAX_MS) {
             serverCapsTokens = false;
         }
+        if (oldToken != null) {
+            receivedTokenLifetimes.remove(oldToken);
+        }
+        receivedTokenLifetimes.put(newToken, lifetime);
     }
 
     /**
