@@ -1019,7 +1019,7 @@ public class Debug {
         "private.key", "privatekey"};
 
     /** INT-1907: whether the value of this config key is masked in the debug report. */
-    static boolean isSecretKey(String key) {
+    public static boolean isSecretKey(String key) {
         String lower = key.toLowerCase();
         if (lower.endsWith(".seconds")) {
             return false;
