@@ -29,17 +29,13 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 public class LoginUtilMatchesCachedTest {
 
-    private boolean argon2;
-
     @BeforeEach
     public void setUp() {
-        argon2 = LoginUtil.isArgon2Enabled();
         LoginUtil.clearVerifiedPasswords();
     }
 
     @AfterEach
     public void tearDown() {
-        LoginUtil.setUseArgon2(argon2);
         LoginUtil.clearVerifiedPasswords();
     }
 

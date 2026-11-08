@@ -24,7 +24,6 @@ import de.dal33t.powerfolder.light.FileInfoFactory;
 import de.dal33t.powerfolder.light.FolderInfoFactory;
 import de.dal33t.powerfolder.util.Base58;
 import de.dal33t.powerfolder.util.LoginUtil;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -39,23 +38,18 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 public class FileLinkPasswordTest {
 
-    private boolean argon2;
     private FileLink link;
     private FileInfo otherFolderFile;
 
     @BeforeEach
-    public void setUp() {
-        // The routing is independent of the hash algorithm - SHA-256 keeps the test fast
-        argon2 = LoginUtil.isArgon2Enabled();
-        LoginUtil.setUseArgon2(false);
+    public void setUp() throws Exception {
         link = new FileLink(FileInfoFactory.lookupInstance(FolderInfoFactory.newTopFolder("Link"), "a.txt"), true);
-        link.setPassword("secret");
+        // The routing is independent of the hash algorithm - a stored SHA-256 hash (INT-1829: verified, never
+        // created anymore) keeps the test fast
+        Field password = FileLink.class.getDeclaredField("password");
+        password.setAccessible(true);
+        password.set(link, "SHA-256:salt:" + LoginUtil.hash(LoginUtil.SHA256_HASH_DIGEST, "secret", "salt"));
         otherFolderFile = FileInfoFactory.lookupInstance(FolderInfoFactory.newTopFolder("Other"), "a.txt");
-    }
-
-    @AfterEach
-    public void tearDown() {
-        LoginUtil.setUseArgon2(argon2);
     }
 
     @Test
