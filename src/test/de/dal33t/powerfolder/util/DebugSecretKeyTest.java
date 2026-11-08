@@ -1,9 +1,9 @@
 package de.dal33t.powerfolder.util;
 
-import org.junit.jupiter.api.Test;
+import org.junit.Test;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 /** INT-1907: secrets found in clear text in real debug reports are masked; harmless settings stay readable. */
 public class DebugSecretKeyTest {
@@ -15,7 +15,7 @@ public class DebugSecretKeyTest {
             "amplitude.api.key", "database.password", "ldap.bind.dn", "smtp.credentials",
             "security.version.api.secret.key", "login.admin.iplist", "license.key", "Some.APIKEY"})
         {
-            assertTrue(Debug.isSecretKey(key), key);
+            assertTrue(key, Debug.isSecretKey(key));
         }
     }
 
@@ -25,7 +25,7 @@ public class DebugSecretKeyTest {
             "web.port", "database.url", "net.bindaddress", "cmis.binding",
             "security.tokens.webdav.valid.time.seconds"})
         {
-            assertFalse(Debug.isSecretKey(key), key);
+            assertFalse(key, Debug.isSecretKey(key));
         }
     }
 }
