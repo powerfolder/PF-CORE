@@ -1011,15 +1011,19 @@ public class Debug {
     /**
      * INT-1907: config keys whose value never goes into a debug report. A part of the key name decides - tokens, JWT
      * and API keys slipped through when only passwords and "secret.key" were masked. "secrect" catches the misspelt
-     * avangate key. Not "auth" alone: it would hide settings like the authentication order that support needs.
+     * avangate key. Not "auth" or "bind" alone: they would hide settings support needs (authentication order,
+     * net.bindaddress, cmis.binding). Keys ending in ".seconds" are lifetimes, not secrets.
      */
     private static final String[] SECRET_KEY_PARTS = {"password", "passphrase", "license", "login.admin.iplist",
-        "secret", "secrect", "token", "jwt", "apikey", "api.key", "api_key", "credential", "bind", "private.key",
-        "privatekey"};
+        "secret", "secrect", "token", "jwt", "apikey", "api.key", "api_key", "credential", "bind.dn", "binddn",
+        "private.key", "privatekey"};
 
     /** INT-1907: whether the value of this config key is masked in the debug report. */
     static boolean isSecretKey(String key) {
         String lower = key.toLowerCase();
+        if (lower.endsWith(".seconds")) {
+            return false;
+        }
         for (String part : SECRET_KEY_PARTS) {
             if (lower.contains(part)) {
                 return true;

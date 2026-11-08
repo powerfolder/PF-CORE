@@ -22,7 +22,8 @@ public class DebugSecretKeyTest {
     @Test
     public void harmlessSettingsStayReadable() {
         for (String key : new String[]{"authentication.order", "server.name", "folders.mount.keep.seconds",
-            "web.port", "database.url"})
+            "web.port", "database.url", "net.bindaddress", "cmis.binding",
+            "security.tokens.webdav.valid.time.seconds"})
         {
             assertFalse(Debug.isSecretKey(key), key);
         }
