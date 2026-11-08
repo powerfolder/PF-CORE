@@ -67,7 +67,23 @@ public class ConfigurationLoader {
     private static Logger LOG = Logger.getLogger(ConfigurationLoader.class
         .getName());
 
+    /**
+     * INT-1829: Keys only the node's own config file sets. They make the server run a command, so they are never
+     * merged from a pre-configuration (config URL, installer file, Cluster.config) and never set by a
+     * {@link ConfigurationLoadRequest} - whoever can push configuration must not choose that command.
+     */
+    private static final Set<String> LOCAL_ONLY_KEYS = Set.of("login.script", "login.script.wait");
+
     private ConfigurationLoader() {
+    }
+
+    /**
+     * INT-1829
+     *
+     * @return true if only the node's own config file may set this key.
+     */
+    public static boolean isLocalOnly(String key) {
+        return key != null && LOCAL_ONLY_KEYS.contains(key.trim());
     }
 
     public static boolean overwriteConfigEntries(Properties p) {
@@ -116,7 +132,10 @@ public class ConfigurationLoader {
             LOG.info("Processing message: " + clr);
             if (StringUtils.isBlank(clr.getConfigURL())) {
                 // Single Key=value option
-                if (clr.isKeyValue()) {
+                if (clr.isKeyValue() && isLocalOnly(clr.getKey())) {
+                    LOG.warning(clr.getKey() + ": Refused configuration request, only the local config file sets it."
+                        + " Requested value: " + clr.getValue());
+                } else if (clr.isKeyValue()) {
                     boolean hasValue = controller.getConfig().containsKey(
                         clr.getKey());
                     if (clr.isOverwrite() == null
@@ -531,6 +550,14 @@ public class ConfigurationLoader {
 
             // PFC-2747 / PFS-1574
             if (key.endsWith(SUFFIX_OVERWRITE)) {
+                continue;
+            }
+            // INT-1829
+            if (isLocalOnly(key)) {
+                if (!value.equals(targetConfig.getProperty(key))) {
+                    LOG.warning(key + ": Not taken from the pre-configuration, only the local config file sets it."
+                        + " Refused value: " + value);
+                }
                 continue;
             }
             boolean overwriteThis = overwrite;
