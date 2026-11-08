@@ -20,6 +20,7 @@
 package de.dal33t.powerfolder.net;
 
 import java.io.IOException;
+import java.io.InvalidObjectException;
 
 import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.Member;
@@ -66,7 +67,7 @@ public class PlainRelayedConnectionHandler extends
 
     @Override
     protected Object deserialize(byte[] data, int len)
-        throws ConnectionException, ClassNotFoundException
+        throws ConnectionException, ClassNotFoundException, InvalidObjectException
     {
         boolean expectCompressed = !isOnLAN();
         if (getIdentity() != null
@@ -76,6 +77,9 @@ public class PlainRelayedConnectionHandler extends
         }
         try {
             return ByteSerializer.deserializeStatic(data, expectCompressed);
+        } catch (InvalidObjectException e) {
+            // INT-1844: Content refused, stream fine. The receive loop drops the message, keeps the connection.
+            throw e;
         } catch (IOException e) {
             throw new ConnectionException(
                 "Unable to send message to peer, connection closed", e)

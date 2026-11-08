@@ -142,7 +142,7 @@ public abstract class AbstractUDTSocketConnectionHandler extends PFComponent
      * @return the deserialized object
      */
     protected abstract Object deserialize(byte[] data, int len)
-        throws ConnectionException, ClassNotFoundException;
+        throws ConnectionException, ClassNotFoundException, InvalidObjectException;
 
     /**
      * (Optional) Handles the received object.

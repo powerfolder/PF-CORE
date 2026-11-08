@@ -88,8 +88,15 @@ public class RemoteMethodCallRequest extends Request {
         return serviceId;
     }
 
-    public Method getMethod(Object target) throws NoSuchMethodException {
-        return target.getClass().getMethod(methodName, methodParamTypes);
+    /**
+     * INT-1843: resolves on the service interface, so a call never reaches a public method of the implementation that
+     * the interface does not declare.
+     */
+    public Method getMethod(Class<?> serviceInterface) throws NoSuchMethodException {
+        if (!serviceInterface.isInterface()) {
+            throw new NoSuchMethodException(serviceInterface.getName() + ": not a service interface");
+        }
+        return serviceInterface.getMethod(methodName, methodParamTypes);
     }
 
     public String getMethodName() {

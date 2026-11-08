@@ -20,6 +20,7 @@
 package de.dal33t.powerfolder.light;
 
 import java.io.IOException;
+import java.io.InvalidObjectException;
 import java.util.Date;
 
 import junit.framework.TestCase;
@@ -106,6 +107,105 @@ public class FileInfoTest extends TestCase {
             .deserializeStatic(buf, true);
         copy = dlCopy.file;
         testAssertEquals(fInfo, copy);
+    }
+
+    /**
+     * INT-1844: A relative name must never resolve outside of its folder. Only whole ".." segments are bad.
+     */
+    public void testSafeRelativeName() {
+        assertFalse(FileInfo.isSafeRelativeName(null));
+        assertFalse(FileInfo.isSafeRelativeName(".."));
+        assertFalse(FileInfo.isSafeRelativeName("../x"));
+        assertFalse(FileInfo.isSafeRelativeName("a/../../x"));
+        assertFalse(FileInfo.isSafeRelativeName("a/.."));
+        assertFalse(FileInfo.isSafeRelativeName("/abs"));
+        assertFalse(FileInfo.isSafeRelativeName("/etc/x"));
+        assertFalse(FileInfo.isSafeRelativeName("C:/x"));
+        assertFalse(FileInfo.isSafeRelativeName("c:\\x"));
+        assertFalse(FileInfo.isSafeRelativeName("C:"));
+        assertFalse(FileInfo.isSafeRelativeName("\\x"));
+        assertFalse(FileInfo.isSafeRelativeName("\\\\server\\share\\x"));
+        assertFalse(FileInfo.isSafeRelativeName("..\\x"));
+        assertFalse(FileInfo.isSafeRelativeName("a\\..\\..\\x"));
+        assertFalse(FileInfo.isSafeRelativeName("a/b" + (char) 0 + "c"));
+
+        assertTrue("The base directory", FileInfo.isSafeRelativeName(""));
+        assertTrue(FileInfo.isSafeRelativeName("a..b"));
+        assertTrue(FileInfo.isSafeRelativeName("..hidden"));
+        assertTrue(FileInfo.isSafeRelativeName("dir/..hidden/x..y"));
+        assertTrue(FileInfo.isSafeRelativeName("x.."));
+        assertTrue(FileInfo.isSafeRelativeName("..."));
+        assertTrue("A backslash is a legal name char on Linux", FileInfo.isSafeRelativeName("a\\b.txt"));
+        assertTrue(FileInfo.isSafeRelativeName("dir/C:x"));
+        assertTrue(FileInfo.isSafeRelativeName("Report: 2026.txt"));
+    }
+
+    public void testEscapingNameIsRejectedOnConstruction() {
+        FolderInfo foInfo = FolderInfoFactory.newTopFolderForTest("INT-1844 " + IdGenerator.makeFolderId());
+        for (String name : new String[]{"../x", "a/../../x", "/abs", "C:/x", "a/.."}) {
+            try {
+                FileInfoFactory.lookupInstance(foInfo, name);
+                fail("lookupInstance accepted " + name);
+            } catch (IllegalArgumentException e) {
+                // Expected
+            }
+            try {
+                FileInfoFactory.unmarshallExistingFile(foInfo, name, null, 1, null, null, new Date(), 1, null, false,
+                    null);
+                fail("unmarshallExistingFile accepted " + name);
+            } catch (IllegalArgumentException e) {
+                // Expected
+            }
+        }
+        assertEquals("a..b", FileInfoFactory.lookupInstance(foInfo, "a..b").getRelativeName());
+        assertEquals("..hidden", FileInfoFactory.lookupInstance(foInfo, "..hidden").getRelativeName());
+    }
+
+    /**
+     * INT-1844: A peer may announce any name - deserialization (plain and externalized) must refuse it.
+     */
+    public void testEscapingNameIsRejectedOnDeserialization() throws Exception {
+        FolderInfo foInfo = FolderInfoFactory.newTopFolderForTest("INT-1844 " + IdGenerator.makeFolderId());
+        MemberInfo mInfo = new MemberInfo("Nickname", IdGenerator.makeId(), IdGenerator.makeId());
+        for (String name : new String[]{"../../x", "//etc/x", "C:/x", "a/..\\..\\x"}) {
+            FileInfo fInfo = FileInfoFactory.unmarshallExistingFile(foInfo, "subdir/Filename.txt",
+                IdGenerator.makeFileId(), 4711, mInfo, null, new Date(), 1, null, false, null);
+            java.lang.reflect.Field field = FileInfo.class.getDeclaredField("fileName");
+            field.setAccessible(true);
+            field.set(fInfo, name);
+
+            byte[] plain = ByteSerializer.serializeStatic(fInfo, true);
+            try {
+                ByteSerializer.deserializeStatic(plain, true);
+                fail("Plain deserialization accepted " + name);
+            } catch (InvalidObjectException e) {
+                // Expected
+            }
+
+            byte[] ext = ByteSerializer.serializeStatic(new RequestDownloadExt(fInfo, 0), true);
+            try {
+                ByteSerializer.deserializeStatic(ext, true);
+                fail("Externalized deserialization accepted " + name);
+            } catch (InvalidObjectException e) {
+                // Expected
+            }
+        }
+    }
+
+    /**
+     * INT-1844: A D2D peer may announce any name - the proto constructor must refuse it as well.
+     */
+    public void testEscapingNameIsRejectedFromD2D() {
+        for (String name : new String[]{"../x", "a/../../x", "/abs", "C:/x"}) {
+            de.dal33t.powerfolder.protocol.FileInfoProto.FileInfo proto =
+                de.dal33t.powerfolder.protocol.FileInfoProto.FileInfo.newBuilder().setFileName(name).build();
+            try {
+                new FileInfo(proto);
+                fail("D2D accepted " + name);
+            } catch (IllegalArgumentException e) {
+                // Expected
+            }
+        }
     }
 
     private void testAssertEquals(FileInfo fInfo, FileInfo copy) {

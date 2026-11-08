@@ -31,6 +31,7 @@ import de.dal33t.powerfolder.util.Format;
 import de.dal33t.powerfolder.util.IdGenerator;
 import de.dal33t.powerfolder.util.Reject;
 
+import java.io.InvalidObjectException;
 import java.net.InetSocketAddress;
 import java.util.Date;
 import java.util.Queue;
@@ -165,7 +166,7 @@ public abstract class AbstractRelayedConnectionHandler extends PFComponent
      * @return the deserialized object
      */
     protected abstract Object deserialize(byte[] data, int len)
-        throws ConnectionException, ClassNotFoundException;
+        throws ConnectionException, ClassNotFoundException, InvalidObjectException;
 
     /**
      * (Optional) Handles the received object.
@@ -795,6 +796,10 @@ public abstract class AbstractRelayedConnectionHandler extends PFComponent
         } catch (ConnectionException e) {
             logFiner("ConnectionException", e);
             logConnectionClose(e);
+
+        } catch (InvalidObjectException e) {
+            // INT-1844: Content refused (e.g. a name leaving the folder). Drop the message, keep the connection.
+            logWarning(this + ": Received invalid object. " + e.getMessage());
 
         } catch (ClassNotFoundException e) {
             logFiner("ClassNotFoundException", e);

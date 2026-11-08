@@ -38,6 +38,7 @@ import javax.persistence.*;
 import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -210,6 +211,25 @@ public class FolderInfo implements Serializable, Cloneable, D2DObject {
 
     public boolean isSubFolder() {
         return parentFolder != null;
+    }
+
+    /**
+     * @param folders the folders to map, may be null or empty
+     * @return their IDs in iteration order, as the DAOs that take an ID array expect them, never null
+     */
+    public static String[] ids(Collection<FolderInfo> folders) {
+        if (folders == null || folders.isEmpty()) {
+            return new String[0];
+        }
+        String[] ids = new String[folders.size()];
+        int i = 0;
+        for (FolderInfo foInfo : folders) {
+            if (i == ids.length) {
+                break;
+            }
+            ids[i++] = foInfo != null ? foInfo.id : null;
+        }
+        return ids;
     }
 
     /**
