@@ -170,14 +170,7 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
                        String hashes, boolean deleted, String tags, FolderInfo folderInfo) {
         Reject.ifNull(folderInfo, "folder is null!");
         Reject.ifNull(relativeName, "relativeName is null!");
-        if (relativeName.contains("../")) {
-            // The message is built ONLY on failure: String.format runs the regex engine, and this
-            // constructor is on every FileInfo and DirectoryInfo the product creates (PFC-3543:
-            // visible in a thread dump as Pattern.match under FolderInfo.getLocation).
-            throw new IllegalArgumentException("relativeName must not contain ../ Got: " + relativeName);
-        }
-
-        this.fileName = relativeName;
+        this.fileName = requireSafeRelativeName(relativeName);
         this.oid = oid;
         this.hashes = hashes;
         this.tags = tags;
@@ -209,14 +202,7 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
     protected FileInfo(FolderInfo folder, String relativeName, Date modificationDate, AccountInfo modifiedByAccount) {
         Reject.ifNull(folder, "folder is null!");
         Reject.ifNull(relativeName, "relativeName is null!");
-        if (relativeName.contains("../")) {
-            // The message is built ONLY on failure: String.format runs the regex engine, and this
-            // constructor is on every FileInfo and DirectoryInfo the product creates (PFC-3543:
-            // visible in a thread dump as Pattern.match under FolderInfo.getLocation).
-            throw new IllegalArgumentException("relativeName must not contain ../ Got: " + relativeName);
-        }
-
-        this.fileName = relativeName;
+        this.fileName = requireSafeRelativeName(relativeName);
         this.folderInfo = folder;
         this.lastModifiedDate = modificationDate;
         if (this.modifiedByAccount != UNKNOWN_FROM_ARCHIVE) {
@@ -1079,8 +1065,67 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
         if (fileName.startsWith("/")) {
             fileName = fileName.substring(1);
         }
+        // INT-1844
+        checkSafeRelativeName(fileName);
 
         // validate();
+    }
+
+    /**
+     * INT-1844: A relative name must stay inside its folder: no ".." segment, no absolute or drive name, no NUL.
+     * A backslash stays a legal name char (Linux), but separates ".." segments because Windows splits there.
+     *
+     * @param relativeName the relative name, "/" separated. "" is the base directory.
+     * @return true if the name resolves inside the folder.
+     */
+    public static boolean isSafeRelativeName(String relativeName) {
+        if (relativeName == null) {
+            return false;
+        }
+        int len = relativeName.length();
+        if (len == 0) {
+            return true;
+        }
+        char first = relativeName.charAt(0);
+        if (first == '/' || first == '\\') {
+            return false;
+        }
+        if (len >= 2 && relativeName.charAt(1) == ':' && (first >= 'A' && first <= 'Z' || first >= 'a' && first <= 'z')
+                && (len == 2 || relativeName.charAt(2) == '/' || relativeName.charAt(2) == '\\')) {
+            return false;
+        }
+        int segmentStart = 0;
+        for (int i = 0; i <= len; i++) {
+            char c = i < len ? relativeName.charAt(i) : '/';
+            if (c == 0) {
+                return false;
+            }
+            if (c == '/' || c == '\\') {
+                if (i - segmentStart == 2 && relativeName.charAt(segmentStart) == '.'
+                        && relativeName.charAt(segmentStart + 1) == '.') {
+                    return false;
+                }
+                segmentStart = i + 1;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * INT-1844: For constructors and D2D. The message is built ONLY on failure - this runs for every FileInfo and
+     * DirectoryInfo the product creates (PFC-3543).
+     */
+    private static String requireSafeRelativeName(String relativeName) {
+        if (!isSafeRelativeName(relativeName)) {
+            throw new IllegalArgumentException("relativeName escapes the folder: " + relativeName);
+        }
+        return relativeName;
+    }
+
+    private static void checkSafeRelativeName(String relativeName) throws InvalidObjectException {
+        if (!isSafeRelativeName(relativeName)) {
+            throw new InvalidObjectException("relativeName escapes the folder: " + relativeName);
+        }
     }
 
     private static final long extVersion100UID = 100L;
@@ -1096,6 +1141,8 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
                             + extVersionCurrentUID);
         }
         fileName = in.readUTF();
+        // INT-1844
+        checkSafeRelativeName(fileName);
         size = in.readLong();
         if (size == -1) {
             if (isFile()) {
@@ -1256,7 +1303,7 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
         if (mesg instanceof FileInfoProto.FileInfo) {
             FileInfoProto.FileInfo fileInfo = (FileInfoProto.FileInfo) mesg;
             this.deleted = fileInfo.getDeleted();
-            this.fileName = fileInfo.getFileName();
+            this.fileName = requireSafeRelativeName(fileInfo.getFileName());
             // Todo: Hacky
             this.folderInfo = FolderInfoFactory.lookupInstance(fileInfo.getFolderId());
             this.lastModifiedDate = new Date(fileInfo.getLastModifiedDate());
