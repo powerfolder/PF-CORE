@@ -135,6 +135,9 @@ public class ServerClient extends PFComponent {
 
     // PFC-3203: Update folder repo with account on login/refresh
     private boolean updateFolders = true;
+    // INT-1931: A child client logs in with the federation token its home server holds. A renewed token differs from
+    // that one, and every account refresh would log the child in again.
+    private boolean renewLoginToken = true;
 
     /**
      * #2366: Quick login during handshake supported
@@ -1172,7 +1175,8 @@ public class ServerClient extends PFComponent {
                     }
                     // PFC-2548
                     if (isKeepLoggedIn()) {
-                        if (StringUtils.isBlank(tokenSecret) || isTokenDueForRenewal(tokenSecret)) {
+                        boolean renew = renewLoginToken && isTokenDueForRenewal(tokenSecret);
+                        if (StringUtils.isBlank(tokenSecret) || renew) {
                             String newTokenSecret = requestAndSaveToken();
                             if (isNotBlank(newTokenSecret) && !Token.isExpired(newTokenSecret)) {
                                 tokenReceived(tokenSecret, newTokenSecret);
@@ -2120,6 +2124,7 @@ public class ServerClient extends PFComponent {
             ConfigurationEntry.SERVER_FEDERATED_LOGIN.setValue(config, false);
             ServerClient client = new ServerClient(getController(), config);
             client.updateFolders = false;
+            client.renewLoginToken = false;
             return client;
         } catch (IOException e) {
             logWarning("Unable to connect to " + serviceInfo + ". " + e);
