@@ -1866,6 +1866,12 @@ public class Member extends PFComponent implements Comparable<Member> {
                                 + ": This client is not member of the folder.");
                             return;
                         }
+                        // INT-1876: Only to members who may read the file - an interrupted subfolder is a barrier
+                        if (!mayReadFileHistory(f, requested)) {
+                            logWarning(requested.toDetailString() + ": FileHistoryRequest refused, no read permission"
+                                + " for " + Member.this);
+                            return;
+                        }
                         sendMessageAsynchron(new FileHistoryReply(f.getDAO()
                             .getFileHistory(requested), requested));
                     }
@@ -2898,4 +2904,17 @@ public class Member extends PFComponent implements Comparable<Member> {
         }
     }
 
+    /**
+     * INT-1876: Read permission on the folder of the file and on the interrupted subfolder around it, if any.
+     */
+    boolean mayReadFileHistory(Folder folder, FileInfo fInfo) {
+        if (!folder.hasReadPermission(this)) {
+            return false;
+        }
+        String parent = FileInfo.parentOfRelativeName(fInfo.getRelativeName());
+        FolderInfo enclosing = parent.isEmpty() ? null
+            : FolderInfo.findEnclosingInterruptedSubFolder(folder.getInfo(), parent);
+        return enclosing == null || enclosing.equals(folder.getInfo())
+            || getController().getSecurityManager().hasReadPermission(this, enclosing);
+    }
 }
