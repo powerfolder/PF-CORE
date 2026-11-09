@@ -29,7 +29,9 @@ test-Linux:
   tags:
     - Linux
   script:
-    - pkill -f java || true
+    # INT-1946: only stale JVMs of this job directory - a bare "pkill -f java" also killed the PF-PRO tests running
+    # on the same runner
+    - pkill -f "[j]ava .*$CI_PROJECT_DIR/" || true
     - ant run-tests
   artifacts:
     reports:
@@ -43,7 +45,9 @@ test-macOS:
   tags:
     - macOS
   script:
-    - pkill -f java || true
+    # INT-1946: only stale JVMs of this job directory - a bare "pkill -f java" also killed the PF-PRO tests running
+    # on the same runner
+    - pkill -f "[j]ava .*$CI_PROJECT_DIR/" || true
     - ant run-tests
   artifacts:
     reports:
