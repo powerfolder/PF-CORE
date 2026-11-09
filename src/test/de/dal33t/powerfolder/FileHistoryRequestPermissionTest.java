@@ -28,16 +28,10 @@ import de.dal33t.powerfolder.security.SecurityManager;
 import de.dal33t.powerfolder.util.test.TestHelper;
 import de.dal33t.powerfolder.util.test.ControllerTestCase;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -49,7 +43,6 @@ public class FileHistoryRequestPermissionTest extends ControllerTestCase {
 
     private SecurityManager original;
 
-    @BeforeEach
     @Override
     protected void setUp() throws Exception {
         super.setUp();
@@ -58,7 +51,6 @@ public class FileHistoryRequestPermissionTest extends ControllerTestCase {
         original = getController().getSecurityManager();
     }
 
-    @AfterEach
     @Override
     protected void tearDown() throws Exception {
         getController().setSecurityManager(original);
@@ -66,7 +58,6 @@ public class FileHistoryRequestPermissionTest extends ControllerTestCase {
         super.tearDown();
     }
 
-    @Test
     public void testNoFolderPermissionRefused() {
         Folder top = getFolder();
         Member peer = peer();
@@ -81,7 +72,6 @@ public class FileHistoryRequestPermissionTest extends ControllerTestCase {
         assertTrue(peer.mayReadFileHistory(top, FileInfoFactory.lookupInstance(top.getInfo(), "x.txt")));
     }
 
-    @Test
     public void testInterruptedSubFolderIsBarrier() throws Exception {
         Folder top = getFolder();
         FolderInfo topInfo = top.getInfo();
@@ -99,7 +89,7 @@ public class FileHistoryRequestPermissionTest extends ControllerTestCase {
         getController().setSecurityManager(sm);
 
         FileInfo inside = FileInfoFactory.lookupInstance(topInfo, "secret/inside/x.txt");
-        assertFalse(peer.mayReadFileHistory(top, inside), "Top folder permission must not reach into the barrier");
+        assertFalse("Top folder permission must not reach into the barrier", peer.mayReadFileHistory(top, inside));
         assertTrue(peer.mayReadFileHistory(top, FileInfoFactory.lookupInstance(topInfo, "open/x.txt")));
         // The subfolder's root directory stays in the top folder
         assertTrue(peer.mayReadFileHistory(top, FileInfoFactory.lookupInstance(topInfo, "secret")));
