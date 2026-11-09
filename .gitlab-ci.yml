@@ -47,6 +47,8 @@ security-java-scan:
     expire_in: 30 days
     when: always
 
+# INT-1946: "Tests" runners - one per host - so PF-PRO and PF-CORE tests never share a machine (resource_group
+# only serializes within one project)
 test-Linux:
   stage: test
   extends: .rules-test
@@ -57,6 +59,7 @@ test-Linux:
       - .toolchain/dl/
   tags:
     - Linux
+    - Tests
   script:
     # Only stale test JVMs: a bare "pkill -f java" also kills any security-java-scan (ant + dependency-check)
     # running on the same shell runner.
@@ -79,6 +82,7 @@ test-macOS:
       - .toolchain/dl/
   tags:
     - macOS
+    - Tests
   script:
     - pkill -f java || true
     - mkdir -p test-reports
@@ -116,6 +120,7 @@ test-Windows:
       - .toolchain/dl/
   tags:
     - Windows
+    - Tests
   script:
     - powershell -Command "Get-Process java -ErrorAction SilentlyContinue | Stop-Process -Force; Write-Host 'Old Java processes killed (if any)'"
     - ant run-tests
