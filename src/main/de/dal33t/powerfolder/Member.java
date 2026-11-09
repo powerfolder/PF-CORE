@@ -1809,6 +1809,12 @@ public class Member extends PFComponent implements Comparable<Member> {
                                 + ": This client is not member of the folder.");
                             return;
                         }
+                        // INT-1876: Only to members who may read the file
+                        if (!mayReadFileHistory(f, requested)) {
+                            logWarning(requested.toDetailString() + ": FileHistoryRequest refused, no read permission"
+                                + " for " + Member.this);
+                            return;
+                        }
                         sendMessageAsynchron(new FileHistoryReply(f.getDAO()
                             .getFileHistory(requested), requested));
                     }
@@ -2846,4 +2852,8 @@ public class Member extends PFComponent implements Comparable<Member> {
         }
     }
 
+    /** INT-1876: Read permission on the folder of the file (26.X has no interrupted subfolders). */
+    boolean mayReadFileHistory(Folder folder, FileInfo fInfo) {
+        return folder.hasReadPermission(this);
+    }
 }

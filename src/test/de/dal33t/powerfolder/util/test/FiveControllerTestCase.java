@@ -345,10 +345,18 @@ public abstract class FiveControllerTestCase extends MultipleControllerTestCase
     protected FolderInfo joinTestFolder(SyncProfile profile,
         boolean checkMemberships)
     {
+        return joinTestFolder(FolderInfoFactory.newTopFolderForTest("testFolder"), profile, checkMemberships);
+    }
+
+    /**
+     * Lets the simpsons join the given folder as test folder. INT-1827: A server never hands out a folder it already
+     * hosts, so a test grants its accounts their permissions on the folder before they join it.
+     */
+    protected FolderInfo joinTestFolder(FolderInfo foInfo, SyncProfile profile, boolean checkMemberships) {
         Reject.ifTrue(testFolder != null, "Reject already setup a testfolder!");
         // FIXME Waiting between join only because of race condition making join
         // fail.
-        testFolder = FolderInfoFactory.newTopFolderForTest("testFolder");
+        testFolder = foInfo;
         joinFolder(testFolder, TESTFOLDER_BASEDIR_BART, getContollerBart(),
             profile);
         TestHelper.waitMilliSeconds(100);
