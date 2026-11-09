@@ -184,6 +184,14 @@ public class ByteSerializer extends Loggable {
             // if (isFiner()) {
             // logFiner("Uncached buffer: " + expectedSize);
             // }
+            if (expectedSize > 1024 * 1024) {
+                // INT-1851: Grows with the bytes received, so a forged size can't reserve 10 MB per connection.
+                byteIn = in.readNBytes(expectedSize);
+                if (byteIn.length < expectedSize) {
+                    throw new EOFException("EOF, nothing more to read");
+                }
+                return byteIn;
+            }
             byteIn = new byte[expectedSize];
             // Read into receivebuffer
             StreamUtils.read(in, byteIn, 0, expectedSize);
