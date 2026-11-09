@@ -522,6 +522,22 @@ public abstract class TwoControllerTestCase extends TestCase {
     }
 
     /**
+     * INT-1827: A server never hands out a folder it already hosts. When Lisa is logged in at Bart, she claims the
+     * folder before Bart hosts it - as a desktop client does before the server hosts its new folder.
+     */
+    private void claimFolderAtBart(FolderInfo foInfo) {
+        ServerClient client = getContollerLisa().getOSClient();
+        if (!client.isLoggedIn() || client.getServer().isMySelf()
+            || getContollerBart().getFolderRepository().hasJoinedFolder(foInfo)) {
+            return;
+        }
+        Member bartAtLisa = getContollerBart().getMySelf().getInfo().getNode(getContollerLisa(), false);
+        if (client.getServer().equals(bartAtLisa)) {
+            client.getSecurityService().obtainFolderPermission(foInfo);
+        }
+    }
+
+    /**
      * Let both controller join the specified folder.
      * <p>
      * After the method is invoked, it is ensured that folders on both
@@ -543,6 +559,7 @@ public abstract class TwoControllerTestCase extends TestCase {
         final Folder meta1;
         final Folder folder2;
         final Folder meta2;
+        claimFolderAtBart(foInfo);
         FolderSettings folderSettings1 = new FolderSettings(baseDir1, profile,
             5);
         folder1 = getContollerBart().getFolderRepository().createFolder(foInfo,
