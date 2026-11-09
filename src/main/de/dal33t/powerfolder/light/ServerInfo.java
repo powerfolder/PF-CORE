@@ -35,6 +35,7 @@ import javax.persistence.Entity;
 import javax.persistence.Id;
 import javax.persistence.JoinColumn;
 import javax.persistence.ManyToOne;
+import java.io.ObjectStreamField;
 import java.io.Serializable;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -52,6 +53,17 @@ import static de.dal33t.powerfolder.util.StringUtils.isBlank;
 @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 public class ServerInfo implements Serializable, D2DObject {
     private static final long serialVersionUID = 100L;
+    /** INT-1801: the serialized fields - all but the validation code. Add every new serializable field here. */
+    private static final ObjectStreamField[] serialPersistentFields = {
+        new ObjectStreamField("id", String.class),
+        new ObjectStreamField("node", MemberInfo.class),
+        new ObjectStreamField("webUrl", String.class),
+        new ObjectStreamField("httpTunnelUrl", String.class),
+        new ObjectStreamField("validationReceived", Date.class),
+        new ObjectStreamField("validationSend", Date.class),
+        new ObjectStreamField("federationVersion", String.class),
+        new ObjectStreamField("lastUpTime", Date.class)
+    };
     public static final String PROPERTYNAME_ID = "id";
     public static final String PROPERTYNAME_NODE = "node";
     public static final String PROPERTYNAME_WEB_URL = "webUrl";
@@ -65,6 +77,10 @@ public class ServerInfo implements Serializable, D2DObject {
     private MemberInfo node;
     private String webUrl;
     private String httpTunnelUrl;
+    /**
+     * INT-1801: Federation handshake secret - never leaves the server: not in {@link #serialPersistentFields}. A
+     * transient field would not be mapped by Hibernate 3. Guarded by ServerInfoDAOsqlImplTest (PF-PRO).
+     */
     private String validationCode;
     private Date validationReceived;
     private Date validationSend;

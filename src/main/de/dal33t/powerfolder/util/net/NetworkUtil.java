@@ -184,6 +184,46 @@ public class NetworkUtil {
      *            the address to check
      * @return if the address is on lan or on loopback device
      */
+    /** INT-1934: Whether a textual address (IPv4/IPv6 literal, optionally with port or brackets) is loopback. */
+    public static boolean isLoopbackAddress(String address) {
+        String candidate = address.trim().toLowerCase();
+        if (candidate.startsWith("[")) {
+            int end = candidate.indexOf(']');
+            candidate = end > 0 ? candidate.substring(1, end) : candidate.substring(1);
+        } else if (candidate.indexOf(':') > 0 && candidate.indexOf(':') == candidate.lastIndexOf(':')) {
+            // A single colon is a port on an IPv4 address; IPv6 always carries more than one.
+            candidate = candidate.substring(0, candidate.indexOf(':'));
+        }
+        int zone = candidate.indexOf('%');
+        if (zone >= 0) {
+            candidate = candidate.substring(0, zone);
+        }
+        if (candidate.isEmpty()) {
+            return false;
+        }
+        if ("localhost".equals(candidate)) {
+            return true;
+        }
+        if (!isAddressLiteral(candidate)) {
+            return false;
+        }
+        try {
+            return InetAddress.getByName(candidate).isLoopbackAddress();
+        } catch (UnknownHostException e) {
+            return false;
+        }
+    }
+
+    private static boolean isAddressLiteral(String candidate) {
+        for (int i = 0; i < candidate.length(); i++) {
+            char c = candidate.charAt(i);
+            if (Character.digit(c, 16) < 0 && c != '.' && c != ':') {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public static boolean isOnLanOrLoopback(InetAddress addr) {
         Reject.ifNull(addr, "Address is null");
         if (!(addr instanceof Inet4Address)) {
