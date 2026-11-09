@@ -19,21 +19,20 @@
  */
 package de.dal33t.powerfolder.util;
 
-
-import java.util.ArrayList;
 import java.util.Collection;
-import java.util.List;
 import java.util.LinkedList;
 import java.util.WeakHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import de.dal33t.powerfolder.util.IdGenerator;
 import de.dal33t.powerfolder.util.SimpleCache;
 import de.dal33t.powerfolder.util.Util;
 import de.dal33t.powerfolder.util.test.TestHelper;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Future;
 import junit.framework.TestCase;
 
 public class SimpleCacheTest extends TestCase {
@@ -64,14 +63,13 @@ public class SimpleCacheTest extends TestCase {
         assertEquals(1000, cache.getCacheMisses());
     }
 
-
     /** INT-1809: a bounded cache drops the expired entries first, then any but the new one - never beyond its limit. */
     public void testMaxEntries() {
         SimpleCache<String, String> cache = new SimpleCache<>(1, TimeUnit.HOURS, 3);
         for (int i = 0; i < 10; i++) {
             cache.put("key" + i, "value" + i);
-            assertTrue(cache.size() <= 3, "Size " + cache.size() + " after " + (i + 1) + " puts");
-            assertEquals(cache.getValidEntry("key" + i), "The entry just added stays", "value" + i);
+            assertTrue("Size " + cache.size() + " after " + (i + 1) + " puts", cache.size() <= 3);
+            assertEquals("The entry just added stays", "value" + i, cache.getValidEntry("key" + i));
         }
         try {
             new SimpleCache<String, String>(1, TimeUnit.HOURS, 0);
@@ -86,7 +84,7 @@ public class SimpleCacheTest extends TestCase {
         for (int i = 0; i <= 100; i++) {
             cache.put("key" + i, "value" + i);
         }
-        assertEquals(cache.size(), "Over the limit the cache shrinks to 90 % - not one entry per put", 90);
+        assertEquals("Over the limit the cache shrinks to 90 % - not one entry per put", 90, cache.size());
     }
 
     /** Logins of many request threads fill the cache at once - it must neither fail nor outgrow its limit by much. */
@@ -119,7 +117,7 @@ public class SimpleCacheTest extends TestCase {
         cache.put("old2", "x");
         TestHelper.waitMilliSeconds(100);
         cache.put("new", "y");
-        assertEquals(cache.size(), "Both expired entries are gone, the new one stays", 1);
+        assertEquals("Both expired entries are gone, the new one stays", 1, cache.size());
         assertEquals("y", cache.getValidEntry("new"));
     }
 }
