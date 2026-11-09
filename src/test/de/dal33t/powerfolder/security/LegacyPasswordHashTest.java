@@ -22,7 +22,7 @@ import de.dal33t.powerfolder.util.IdGenerator;
 import de.dal33t.powerfolder.util.LoginUtil;
 import org.junit.Test;
 
-import static de.dal33t.powerfolder.test.util.Assertions.*;
+import static org.junit.Assert.*;
 
 /**
  * INT-1829: new passwords are always Argon2id, legacy MD5 / SHA-256 hashes stay verifiable, and an account that has
@@ -48,10 +48,10 @@ public class LegacyPasswordHashTest {
     public void testLegacyHashesStillVerifiable() {
         for (String digest : new String[]{LoginUtil.SHA256_HASH_DIGEST, LoginUtil.MD5_HASH_DIGEST}) {
             Account account = legacyAccount(digest);
-            assertTrue(LoginUtil.isLegacyHash(account.getPassword()), digest);
-            assertTrue(LoginUtil.needsRehash(account.getPassword()), digest);
-            assertTrue(account.passwordMatches(PASSWORD.toCharArray()), digest);
-            assertFalse(account.passwordMatches("wrong".toCharArray()), digest);
+            assertTrue(digest, LoginUtil.isLegacyHash(account.getPassword()));
+            assertTrue(digest, LoginUtil.needsRehash(account.getPassword()));
+            assertTrue(digest, account.passwordMatches(PASSWORD.toCharArray()));
+            assertFalse(digest, account.passwordMatches("wrong".toCharArray()));
         }
     }
 
