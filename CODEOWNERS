@@ -1,0 +1,8 @@
+# SI-2026-001 Hardening
+/.gitlab-ci.yml     @sprajc @abdullah
+build.xml           @sprajc @abdullah
+security-scan.xml   @sprajc @abdullah
+*.gradle            @sprajc @abdullah
+*.sh                @sprajc @abdullah
+/ci/                @sprajc @abdullah
+/scripts/           @sprajc @abdullah
