@@ -81,7 +81,8 @@ public class FolderInfoInheritsPermissionsTest extends TestCase {
         Feature.FOLDER_PERMISSION_INHERITANCE_INTERRUPTION.enable();
         assertTrue("Default is inheriting", subFolder.inheritsPermissions());
 
-        subFolder = withInheritsPermissions(subFolder, false);
+        // PFS-5904: a permission sees the folder as the pool holds it - interrupt it the way production does
+        subFolder = FolderInfoFactory.changeInheritsPermissions(subFolder, false);
         assertFalse("Feature on: interruption must be honored",
             subFolder.inheritsPermissions());
 
