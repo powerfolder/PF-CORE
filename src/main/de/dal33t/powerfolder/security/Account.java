@@ -117,6 +117,12 @@ public class Account implements Serializable, D2DObject, Auditable {
      */
     public static final String EMAIL_CONTEXT_SAML = "saml";
 
+    /**
+     * INT-1829: JSON data key, true while the account still has to replace a password that was stored as a legacy
+     * MD5 / SHA-256 hash at login. Any newly set password clears it.
+     */
+    public static final String JSON_KEY_PASSWORD_CHANGE_REQUIRED = "passwordChangeRequired";
+
     @Id
     private String oid;
     @Column(nullable = false, unique = true)
@@ -824,10 +830,41 @@ public class Account implements Serializable, D2DObject, Auditable {
     @Deprecated
     public void setPasswordSalted(String password) {
         this.password = LoginUtil.hashAndSalt(password);
+        setPasswordChangeRequired(false);
     }
 
     public void setPasswordSalted(char[] password) {
         this.password = LoginUtil.hashAndSalt(password);
+        setPasswordChangeRequired(false);
+    }
+
+    /**
+     * INT-1829: @return true if the account logged in with a legacy password hash and has to choose a new password.
+     */
+    public boolean isPasswordChangeRequired() {
+        return jsonData != null && jsonData.contains(JSON_KEY_PASSWORD_CHANGE_REQUIRED)
+            && getJSONObject().optBoolean(JSON_KEY_PASSWORD_CHANGE_REQUIRED, false);
+    }
+
+    /**
+     * INT-1829: Marks that the current password has to be replaced. Cleared by every new password.
+     */
+    public void setPasswordChangeRequired(boolean required) {
+        if (required == isPasswordChangeRequired()) {
+            return;
+        }
+        JSONObject o = getJSONObject();
+        try {
+            if (required) {
+                o.put(JSON_KEY_PASSWORD_CHANGE_REQUIRED, true);
+            } else {
+                o.remove(JSON_KEY_PASSWORD_CHANGE_REQUIRED);
+            }
+        } catch (JSONException e) {
+            LOG.severe(username + ": Unable to set " + JSON_KEY_PASSWORD_CHANGE_REQUIRED + "=" + required + ". " + e);
+            return;
+        }
+        setJSONObject(o);
     }
 
     /**

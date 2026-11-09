@@ -59,6 +59,7 @@ import java.nio.file.Path;
 import java.security.PrivilegedExceptionAction;
 import java.security.PublicKey;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -165,6 +166,15 @@ public class ServerClient extends PFComponent {
      * PF-102: Federated client login server connect timeout:
      */
     private static final long DEFAULT_SERVER_CONNECT_TIMEOUT_MS = 5000;
+    // INT-1829: Renew a token at login when it expires within a week ...
+    private static final long TOKEN_RENEW_BEFORE_MS = 1000L * 60 * 60 * 24 * 7;
+    // ... or lives longer than the server allows today (1 year, issued before the cap)
+    private static final long TOKEN_MAX_MS = 1000L * 60 * 60 * 24 * 366;
+    // INT-1829: false once an older server handed out a token beyond TOKEN_MAX_MS - do not renew those on every login
+    private volatile boolean serverCapsTokens = true;
+    // INT-1829: Lifetime of the tokens received in this run - renewed when less than half of it is left, not on every
+    // login (server admins: 24 hours). After a restart unknown: the week above applies.
+    private final Map<String, Long> receivedTokenLifetimes = new ConcurrentHashMap<>();
 
     // Construction ***********************************************************
 
@@ -1162,12 +1172,14 @@ public class ServerClient extends PFComponent {
                     }
                     // PFC-2548
                     if (isKeepLoggedIn()) {
-                        if (StringUtils.isBlank(tokenSecret)) {
-                            tokenSecret = requestAndSaveToken();
-                            if (isNotBlank(tokenSecret) && !Token.isExpired(tokenSecret)) {
+                        if (StringUtils.isBlank(tokenSecret) || isTokenDueForRenewal(tokenSecret)) {
+                            String newTokenSecret = requestAndSaveToken();
+                            if (isNotBlank(newTokenSecret) && !Token.isExpired(newTokenSecret)) {
+                                tokenReceived(tokenSecret, newTokenSecret);
+                                tokenSecret = newTokenSecret;
                                 passwordObf = null;
                                 ConfigurationEntry.SERVER_CONNECT_TOKEN.setValue(config, tokenSecret);
-                            } else {
+                            } else if (StringUtils.isBlank(tokenSecret)) {
                                 ConfigurationEntry.SERVER_CONNECT_TOKEN.removeValue(config);
                             }
                         }
@@ -1179,11 +1191,14 @@ public class ServerClient extends PFComponent {
                         saveLastKnowLogin(username, null);
                     }
 
-                    if (Token.isExpired(getWebDAVToken())) {
-                        webdavToken = requestWebDAVToken();
-                        if (isNotBlank(webdavToken) && !Token.isExpired(webdavToken)) {
+                    if (isTokenDueForRenewal(getWebDAVToken())) {
+                        String newWebDAVToken = requestWebDAVToken();
+                        if (isNotBlank(newWebDAVToken) && !Token.isExpired(newWebDAVToken)) {
+                            tokenReceived(getWebDAVToken(), newWebDAVToken);
+                            webdavToken = newWebDAVToken;
                             ConfigurationEntry.SERVER_CONNECT_TOKEN_WEBDAV.setValue(config, webdavToken);
-                        } else {
+                        } else if (Token.isExpired(getWebDAVToken())) {
+                            webdavToken = null;
                             ConfigurationEntry.SERVER_CONNECT_TOKEN_WEBDAV.removeValue(config);
                         }
                     }
@@ -1231,6 +1246,27 @@ public class ServerClient extends PFComponent {
                 loggingIn.set(false);
             }
         }
+    }
+
+    /**
+     * INT-1829: The server caps token lifetimes (server admins: 24 hours) and caps tokens from before on use. A token
+     * close to its end or from before the cap is replaced at login, so a client keeps working without a password.
+     */
+    private boolean isTokenDueForRenewal(String token) {
+        Long lifetime = token != null ? receivedTokenLifetimes.get(token) : null;
+        long renewBefore = lifetime != null ? Math.min(TOKEN_RENEW_BEFORE_MS, lifetime / 2) : TOKEN_RENEW_BEFORE_MS;
+        return Token.isDueForRenewal(token, renewBefore, serverCapsTokens ? TOKEN_MAX_MS : Long.MAX_VALUE);
+    }
+
+    private void tokenReceived(String oldToken, String newToken) {
+        long lifetime = Token.getValidTo(newToken) - System.currentTimeMillis();
+        if (lifetime > TOKEN_MAX_MS) {
+            serverCapsTokens = false;
+        }
+        if (oldToken != null) {
+            receivedTokenLifetimes.remove(oldToken);
+        }
+        receivedTokenLifetimes.put(newToken, lifetime);
     }
 
     /**
