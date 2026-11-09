@@ -510,6 +510,22 @@ public class Token implements Serializable {
      * @param tokenString
      * @return if the token string is (still) valid
      */
+    /**
+     * INT-1829: @return true if the input has the form of a token secret (id, separator, encoded expiry) - not
+     *         whether it is a valid one.
+     */
+    public static boolean looksLikeToken(char[] input) {
+        if (input == null || input.length < 10) {
+            return false;
+        }
+        for (char c : input) {
+            if (c == SEPARATOR) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public static boolean isExpired(String tokenString) {
         return System.currentTimeMillis() > getValidTo(tokenString);
     }
