@@ -20,9 +20,9 @@ package de.dal33t.powerfolder.security;
 
 import de.dal33t.powerfolder.util.IdGenerator;
 import de.dal33t.powerfolder.util.LoginUtil;
-import org.junit.jupiter.api.Test;
+import org.junit.Test;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static de.dal33t.powerfolder.test.util.Assertions.*;
 
 /**
  * INT-1829: new passwords are always Argon2id, legacy MD5 / SHA-256 hashes stay verifiable, and an account that has
