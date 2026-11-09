@@ -256,8 +256,8 @@ public class ByteSerializer extends Loggable {
         Object result;
         try {
             result = deserialize0(base, expectCompression);
-        } catch (InvalidObjectException e) {
-            // INT-1844: Stream was fine, its content was refused. Retrying with the other compression can't help.
+        } catch (InvalidObjectException | InvalidClassException e) {
+            // INT-1844/INT-1851: Stream was fine, its content was refused. The other compression can't help.
             throw e;
         } catch (IOException e) {
             try {
@@ -308,16 +308,12 @@ public class ByteSerializer extends Loggable {
         ObjectInputStream in = null;
         Object result = null;
         try {
-            InputStream targetIn;
-            // deserialize from the array.......u
-            ByteArrayInputStream bin = new ByteArrayInputStream(base);
             if (compressed) {
-                GZIPInputStream zipIn = new GZIPInputStream(bin);
-                targetIn = zipIn;
+                ByteArrayOutputStream inflated = inflate(base);
+                in = new LookAheadObjectInputStream(inflated.toInputStream(), inflated.size());
             } else {
-                targetIn = bin;
+                in = new LookAheadObjectInputStream(new ByteArrayInputStream(base), base.length);
             }
-            in = new LookAheadObjectInputStream(targetIn);
             result = in.readUnshared();
             return result;
         } finally {
@@ -335,6 +331,50 @@ public class ByteSerializer extends Loggable {
                 count++;
                 CLASS_STATS.put(result.getClass(), count);
             }
+        }
+    }
+
+    /**
+     * INT-1851: Inflates up front, so the stream filter knows the real size. Stops at the end of the deflate data:
+     * {@link PFZIPOutputStream} writes no GZIP trailer.
+     */
+    private static ByteArrayOutputStream inflate(byte[] base) throws IOException {
+        try (InflatingInputStream zipIn = new InflatingInputStream(base)) {
+            return zipIn.readAll();
+        }
+    }
+
+    private static final class InflatingInputStream extends GZIPInputStream {
+        private InflatingInputStream(byte[] base) throws IOException {
+            super(new ByteArrayInputStream(base));
+        }
+
+        private ByteArrayOutputStream readAll() throws IOException {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            while (!inf.finished()) {
+                int read;
+                try {
+                    read = read(buf, 0, buf.length);
+                } catch (EOFException e) {
+                    if (inf.finished()) {
+                        // Missing trailer after the complete deflate data.
+                        break;
+                    }
+                    throw e;
+                }
+                if (read < 0) {
+                    break;
+                }
+                if (out.size() + read > LookAheadObjectInputStream.MAX_STREAM_BYTES) {
+                    LOG.warning("Message: Refused deserialization, inflates to more than "
+                        + LookAheadObjectInputStream.MAX_STREAM_BYTES + " bytes");
+                    throw new InvalidClassException("Message inflates to more than "
+                        + LookAheadObjectInputStream.MAX_STREAM_BYTES + " bytes");
+                }
+                out.write(buf, 0, read);
+            }
+            return out;
         }
     }
 
