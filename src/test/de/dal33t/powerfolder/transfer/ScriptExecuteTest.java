@@ -60,8 +60,17 @@ public class ScriptExecuteTest extends TwoControllerTestCase {
     @Override
     protected void tearDown() throws Exception {
         super.tearDown();
-        Files.delete(testScript);
-        Files.delete(outputFile);
+        // Windows: the script started via "cmd /C start" may still hold its files for a moment
+        try {
+            Files.deleteIfExists(testScript);
+        } catch (IOException e) {
+            testScript.toFile().deleteOnExit();
+        }
+        try {
+            Files.deleteIfExists(outputFile);
+        } catch (IOException e) {
+            outputFile.toFile().deleteOnExit();
+        }
     }
 
     public void testExecuteAfterDownloadMutli() throws Exception {
@@ -80,7 +89,7 @@ public class ScriptExecuteTest extends TwoControllerTestCase {
         FileInfo fInfo = getFolderAtBart().getKnownFiles().iterator().next();
         assertFileMatch(f, fInfo, getContollerBart());
 
-        TestHelper.waitForCondition(5, new ConditionWithMessage() {
+        TestHelper.waitForCondition(60, new ConditionWithMessage() {
             public boolean reached() {
                 try {
                     return Files.size(outputFile) > 0;
@@ -137,10 +146,17 @@ public class ScriptExecuteTest extends TwoControllerTestCase {
         scanFolder(getFolderAtBart());
         assertEquals(nFiles, getFolderAtBart().getKnownFiles().size());
 
-        TestHelper.waitForCondition(5, new ConditionWithMessage() {
+        // Wait until the script ran for every file instead of a fixed delay
+        TestHelper.waitForCondition(60, new ConditionWithMessage() {
             public boolean reached() {
-                try {
-                    return Files.size(outputFile) > 0;
+                try (InputStream in = Files.newInputStream(outputFile)) {
+                    String content = new String(StreamUtils.readIntoByteArray(in));
+                    for (Path file : testFiles) {
+                        if (!content.contains(file.getFileName().toString())) {
+                            return false;
+                        }
+                    }
+                    return true;
                 } catch (IOException ioe) {
                     return false;
                 }
@@ -159,7 +175,6 @@ public class ScriptExecuteTest extends TwoControllerTestCase {
                 }
             }
         });
-        TestHelper.waitMilliSeconds(2500);
 
         assertTrue(Files.size(outputFile) > 0);
         InputStream in = Files.newInputStream(outputFile);

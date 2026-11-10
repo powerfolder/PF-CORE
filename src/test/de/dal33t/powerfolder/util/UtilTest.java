@@ -27,7 +27,6 @@ import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.light.MemberInfo;
 import de.dal33t.powerfolder.net.ConnectionException;
 import junit.framework.TestCase;
-import org.apache.commons.io.FileUtils;
 import org.apache.http.client.methods.HttpGet;
 import org.jetbrains.annotations.NotNull;
 
@@ -41,6 +40,7 @@ import java.io.UnsupportedEncodingException;
 import java.net.ConnectException;
 import java.net.InetSocketAddress;
 import java.net.UnknownHostException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.Normalizer;
 import java.text.ParseException;
@@ -396,21 +396,26 @@ public class UtilTest extends TestCase {
     }
 
     public void testCopyResourceFileExistsNoOverwrite() throws IOException {
-        //First, copy the file to make sure it's already there
-        File source = new File("src/etc/" + Constants.GETTING_STARTED_GUIDE_FILENAME);
-        File destination = new File("build/" + Constants.GETTING_STARTED_GUIDE_FILENAME);
+        // Own target file: build/ is on the CI classpath, so "build/<guide>" is the resource itself (open by the copy)
+        File destination = new File("build/test/utiltest-noov-" + Constants.GETTING_STARTED_GUIDE_FILENAME);
+        destination.getParentFile().mkdirs();
+        Files.deleteIfExists(destination.toPath());
 
-        FileUtils.copyFile(source, destination);
         Path path = destination.toPath();
 
-        Path returnedPath = Util.copyResourceTo(Constants.GETTING_STARTED_GUIDE_FILENAME, null, path, false, true);
+        // First, copy the file to make sure it's already there
+        Path firstCall = Util.copyResourceTo(Constants.GETTING_STARTED_GUIDE_FILENAME, null, path, true, true);
+        assertEquals(firstCall, destination.toPath());
 
+        Path returnedPath = Util.copyResourceTo(Constants.GETTING_STARTED_GUIDE_FILENAME, null, path, false, true);
         assertEquals(returnedPath, destination.toPath());
     }
 
     public void testCopyResource() throws IOException {
         //Copy without overwriting
-        Path destination = new File("build/" + Constants.GETTING_STARTED_GUIDE_FILENAME).toPath();
+        File destFile = new File("build/test/utiltest-cp-" + Constants.GETTING_STARTED_GUIDE_FILENAME);
+        destFile.getParentFile().mkdirs();
+        Path destination = destFile.toPath();
         Path returnedPath = Util.copyResourceTo(Constants.GETTING_STARTED_GUIDE_FILENAME, null, destination, false, true);
 
         assertTrue(destination.toFile().exists());
