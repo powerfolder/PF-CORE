@@ -53,13 +53,15 @@ public class JavaVersion implements Comparable<JavaVersion> {
      * a supported one.
      */
     public static String unsupportedReason() {
-        int release = systemRelease();
+        return unsupportedReason(systemRelease(), System.getProperty("java.home"));
+    }
+
+    static String unsupportedReason(int release, String javaHome) {
         if (isSupportedRelease(release)) {
             return null;
         }
-        return "Java " + release + " (" + System.getProperty("java.home") + ") is not supported. Supported: "
-            + SUPPORTED_RELEASES.stream().map(String::valueOf).collect(Collectors.joining(", "))
-            + ". Set PF_JAVA_HOME to a supported runtime or remove it to use the bundled one";
+        return "Java " + release + " (" + javaHome + ") is not supported. Supported: "
+            + SUPPORTED_RELEASES.stream().map(String::valueOf).collect(Collectors.joining(", "));
     }
 
     private final int major;

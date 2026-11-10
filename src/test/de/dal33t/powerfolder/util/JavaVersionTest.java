@@ -150,5 +150,8 @@ public class JavaVersionTest {
         if (reason != null) {
             assertTrue(reason.contains("Java " + JavaVersion.systemRelease()), reason);
         }
+        assertNull(JavaVersion.unsupportedReason(25, "/opt/jre64"));
+        assertEquals("Java 21 (/usr/lib/jvm/jdk-21) is not supported. Supported: 25",
+            JavaVersion.unsupportedReason(21, "/usr/lib/jvm/jdk-21"));
     }
 }
