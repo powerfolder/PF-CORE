@@ -52,7 +52,8 @@ public class OSUtilTest extends TestCase {
     }
 
 
-    public void testHttpsConnectionToPrepsysh() throws Exception {
+    // Disabled like on develop_27: depends on the external host prepsysh.nas.lrz.de
+    public void disabledTestHttpsConnectionToPrepsysh() throws Exception {
         assertTrue("configureTruststore() should succeed", OSUtil.configureTruststore());
 
         URL url = new URL("https://prepsysh.nas.lrz.de/");
