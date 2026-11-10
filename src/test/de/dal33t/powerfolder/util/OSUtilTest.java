@@ -19,6 +19,7 @@
 package de.dal33t.powerfolder.util.os;
 
 
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import javax.net.ssl.HttpsURLConnection;
@@ -55,6 +56,7 @@ public class OSUtilTest {
 
 
     @Test
+    @Disabled("Depends on the external host prepsysh.nas.lrz.de")
     public void testHttpsConnectionToPrepsysh() throws Exception {
         assertTrue( OSUtil.configureTruststore(),"configureTruststore() should succeed");
 
