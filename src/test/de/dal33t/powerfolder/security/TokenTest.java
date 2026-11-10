@@ -48,13 +48,15 @@ public class TokenTest extends TestCase {
     }
 
     public void testExpireToken() {
-        Token token = Token.newAccessToken(500L, testAccount());
+        // 500 ms validity could pass before the first isValid() on a loaded CI runner: generous validity, then
+        // wait for the expiry with a condition instead of a fixed sleep.
+        Token token = Token.newAccessToken(5000L, testAccount());
         String secret = token.generateSecret();
 
         assertTrue(token.isValid());
         assertFalse(token.isExpired());
 
-        TestHelper.waitMilliSeconds(1000);
+        TestHelper.waitForCondition(30, token::isExpired);
 
         assertFalse(token.isValid());
         assertTrue(token.isExpired());
