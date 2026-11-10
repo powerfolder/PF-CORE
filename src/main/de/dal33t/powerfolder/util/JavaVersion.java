@@ -20,6 +20,7 @@
 package de.dal33t.powerfolder.util;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Class representing a Java version. It follows the java.runtime.version format
@@ -30,10 +31,10 @@ import java.util.List;
 public class JavaVersion implements Comparable<JavaVersion> {
 
     /**
-     * PFS-5994: the Java feature releases PowerFolder supports - the one it is built for (21) and the one it ships in
-     * jre64 (25). A new LTS is one more entry.
+     * PFS-5994: the Java feature releases PowerFolder supports - the one it ships in jre64. A new LTS is one more
+     * entry.
      */
-    public static final List<Integer> SUPPORTED_RELEASES = List.of(21, 25);
+    public static final List<Integer> SUPPORTED_RELEASES = List.of(25);
 
     private static JavaVersion systemVersion;
 
@@ -57,7 +58,8 @@ public class JavaVersion implements Comparable<JavaVersion> {
             return null;
         }
         return "Java " + release + " (" + System.getProperty("java.home") + ") is not supported. Supported: "
-            + SUPPORTED_RELEASES + ". Set PF_JAVA_HOME to a supported runtime or remove it to use the bundled one";
+            + SUPPORTED_RELEASES.stream().map(String::valueOf).collect(Collectors.joining(", "))
+            + ". Set PF_JAVA_HOME to a supported runtime or remove it to use the bundled one";
     }
 
     private final int major;
