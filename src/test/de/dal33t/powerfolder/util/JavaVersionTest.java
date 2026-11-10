@@ -135,4 +135,20 @@ public class JavaVersionTest {
         assertTrue( javaVersion1 == javaVersion2
                 && javaVersion1.equals(javaVersion2),"Singleton");
     }
+
+    /** PFS-5994: the shipped (25) and the compile release (21) are supported, nothing else */
+    @Test
+    public void testSupportedReleases() {
+        assertTrue(JavaVersion.isSupportedRelease(21));
+        assertTrue(JavaVersion.isSupportedRelease(25));
+        assertFalse(JavaVersion.isSupportedRelease(17));
+        assertFalse(JavaVersion.isSupportedRelease(22));
+        assertFalse(JavaVersion.isSupportedRelease(26));
+        assertEquals(Runtime.version().feature(), JavaVersion.systemRelease());
+        String reason = JavaVersion.unsupportedReason();
+        assertEquals(JavaVersion.isSupportedRelease(JavaVersion.systemRelease()), reason == null);
+        if (reason != null) {
+            assertTrue(reason.contains("Java " + JavaVersion.systemRelease()), reason);
+        }
+    }
 }

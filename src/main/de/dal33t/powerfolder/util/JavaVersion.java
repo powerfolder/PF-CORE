@@ -19,6 +19,8 @@
  */
 package de.dal33t.powerfolder.util;
 
+import java.util.List;
+
 /**
  * Class representing a Java version. It follows the java.runtime.version format
  * of &lt;major&gt;.&lt;minor&gt;.&lt;revision&gt;_&lt;update&gt;-b&lt;build&gt;,
@@ -27,7 +29,36 @@ package de.dal33t.powerfolder.util;
  */
 public class JavaVersion implements Comparable<JavaVersion> {
 
+    /**
+     * PFS-5994: the Java feature releases PowerFolder supports - the one it is built for (21) and the one it ships in
+     * jre64 (25). A new LTS is one more entry.
+     */
+    public static final List<Integer> SUPPORTED_RELEASES = List.of(21, 25);
+
     private static JavaVersion systemVersion;
+
+    /** PFS-5994: the feature release of the running Java, e.g. 25 for 25.0.4 */
+    public static int systemRelease() {
+        return Runtime.version().feature();
+    }
+
+    /** PFS-5994: whether PowerFolder supports this Java feature release */
+    public static boolean isSupportedRelease(int release) {
+        return SUPPORTED_RELEASES.contains(release);
+    }
+
+    /**
+     * PFS-5994: what is wrong with the running Java, for the log and the debug report - or {@code null} if it is
+     * a supported one.
+     */
+    public static String unsupportedReason() {
+        int release = systemRelease();
+        if (isSupportedRelease(release)) {
+            return null;
+        }
+        return "Java " + release + " (" + System.getProperty("java.home") + ") is not supported. Supported: "
+            + SUPPORTED_RELEASES + ". Set PF_JAVA_HOME to a supported runtime or remove it to use the bundled one";
+    }
 
     private final int major;
     private final int minor;

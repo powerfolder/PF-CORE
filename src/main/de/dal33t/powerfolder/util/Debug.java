@@ -246,6 +246,11 @@ public class Debug {
             b.append("\nOS: " + System.getProperty("os.name"));
             b.append("\nJava: " + JavaVersion.systemVersion().toString() + " ("
                 + System.getProperty("java.vendor") + ')');
+            // PFS-5994
+            String unsupportedJava = JavaVersion.unsupportedReason();
+            if (unsupportedJava != null) {
+                b.append("\nWARNING: " + unsupportedJava);
+            }
             long usedMemory =  Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
             b.append("\nMemory: " + Format.formatBytesShort(usedMemory)
                     + "/" + Format.formatBytesShort(Runtime.getRuntime().totalMemory())
