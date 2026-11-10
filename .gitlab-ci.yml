@@ -40,8 +40,17 @@ test-Linux:
     - pkill -f "[j]ava .*$CI_PROJECT_DIR/" || true
     # INT-1946: one test run per host - several runners of a host may run a PF-PRO and a PF-CORE test job at once,
     # and their controllers collide on the fixed test ports
-    # INT-1946: the test processes of a cancelled job live on as orphans and keep the host lock - end them first
-    - for i in 1 2 3; do for p in $(pgrep -x java; pgrep -x flock); do [ "$(ps -o ppid= -p $p | tr -d ' ')" = 1 ] && case "$(readlink /proc/$p/cwd)" in */builds/*) kill $p;; esac; done; sleep 2; done || true
+    # INT-1946: the processes of a cancelled job live on and keep the host lock; their job token is revoked, so
+    # every java/flock process whose token no longer works is ended first
+    - |
+      for p in $(pgrep -x java; pgrep -x flock || true); do
+        tok=$(tr '\0' '\n' < /proc/$p/environ 2>/dev/null | sed -n 's/^CI_JOB_TOKEN=//p' || true)
+        if [ -n "$tok" ] && [ "$tok" != "$CI_JOB_TOKEN" ] \
+            && ! curl -sf -o /dev/null -H "JOB-TOKEN: $tok" "$CI_API_V4_URL/job"; then
+          echo "Ending process $p of a cancelled job: $(ps -o args= -p $p | cut -c1-100)"
+          kill -9 $p || true
+        fi
+      done
     - command -v flock >/dev/null && LOCK="flock /tmp/powerfolder-tests.lock" || LOCK=""
     - $LOCK ant run-tests
   artifacts:
@@ -81,8 +90,17 @@ test-macOS:
       WATCHDOG_PID=$!
     # INT-1946: one test run per host - several runners of a host may run a PF-PRO and a PF-CORE test job at once,
     # and their controllers collide on the fixed test ports
-    # INT-1946: the test processes of a cancelled job live on as orphans and keep the host lock - end them first
-    - for i in 1 2 3; do for p in $(pgrep -x java; pgrep -x flock); do [ "$(ps -o ppid= -p $p | tr -d ' ')" = 1 ] && case "$(readlink /proc/$p/cwd)" in */builds/*) kill $p;; esac; done; sleep 2; done || true
+    # INT-1946: the processes of a cancelled job live on and keep the host lock; their job token is revoked, so
+    # every java/flock process whose token no longer works is ended first
+    - |
+      for p in $(pgrep -x java; pgrep -x flock || true); do
+        tok=$(tr '\0' '\n' < /proc/$p/environ 2>/dev/null | sed -n 's/^CI_JOB_TOKEN=//p' || true)
+        if [ -n "$tok" ] && [ "$tok" != "$CI_JOB_TOKEN" ] \
+            && ! curl -sf -o /dev/null -H "JOB-TOKEN: $tok" "$CI_API_V4_URL/job"; then
+          echo "Ending process $p of a cancelled job: $(ps -o args= -p $p | cut -c1-100)"
+          kill -9 $p || true
+        fi
+      done
     - command -v flock >/dev/null && LOCK="flock /tmp/powerfolder-tests.lock" || LOCK=""
     - $LOCK ant run-tests
     - kill $WATCHDOG_PID 2>/dev/null || true
