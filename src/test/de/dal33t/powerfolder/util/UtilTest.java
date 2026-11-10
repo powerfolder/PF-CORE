@@ -839,11 +839,14 @@ public class UtilTest extends TestCase {
         file.createNewFile();
         FileWriter writer = new FileWriter(file);
         writer.write("random-port=false\n" +
-                "net.port=3457\n" +
+                "net.port=0\n" +
                 "net.broadcast=false\n" +
                 "disableui=true");
 
         writer.close();
+        // No listener (net.port=0): a busy fixed port made the start call Controller.exit -> System.exit, killing
+        // the forked test JVM.
+        Feature.EXIT_ON_SHUTDOWN.disable();
         Controller controllerLisa = Controller.createController();
         controllerLisa.startConfig("build/test/first.config");
         int statusCode = Util.createHttpClientBuilder(controllerLisa).build().execute(new HttpGet("http://powerfolder.com")).getStatusLine().getStatusCode();
