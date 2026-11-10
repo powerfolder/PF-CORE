@@ -28,6 +28,9 @@ security-java-scan:
 test-Linux:
   stage: test
   resource_group: tests-Linux
+  # INT-1946: fresh clone - a stale .git/index.lock of a cancelled job broke the fetch
+  variables:
+    GIT_STRATEGY: clone
   tags:
     - Linux
     - Tests
@@ -35,7 +38,10 @@ test-Linux:
     # INT-1946: only stale JVMs of this job directory - a bare "pkill -f java" also killed the PF-PRO tests running
     # on the same runner
     - pkill -f "[j]ava .*$CI_PROJECT_DIR/" || true
-    - ant run-tests
+    # INT-1946: one test run per host - several runners of a host may run a PF-PRO and a PF-CORE test job at once,
+    # and their controllers collide on the fixed test ports
+    - command -v flock >/dev/null && LOCK="flock /tmp/powerfolder-tests.lock" || LOCK=""
+    - $LOCK ant run-tests
   artifacts:
     reports:
       junit: test-reports/raw/TEST-*.xml
@@ -45,6 +51,9 @@ test-Linux:
 test-macOS:
   stage: test
   resource_group: tests-macOS
+  # INT-1946: fresh clone - a stale .git/index.lock of a cancelled job broke the fetch
+  variables:
+    GIT_STRATEGY: clone
   tags:
     - macOS
     - Tests
@@ -52,7 +61,10 @@ test-macOS:
     # INT-1946: only stale JVMs of this job directory - a bare "pkill -f java" also killed the PF-PRO tests running
     # on the same runner
     - pkill -f "[j]ava .*$CI_PROJECT_DIR/" || true
-    - ant run-tests
+    # INT-1946: one test run per host - several runners of a host may run a PF-PRO and a PF-CORE test job at once,
+    # and their controllers collide on the fixed test ports
+    - command -v flock >/dev/null && LOCK="flock /tmp/powerfolder-tests.lock" || LOCK=""
+    - $LOCK ant run-tests
   artifacts:
     reports:
       junit: test-reports/raw/TEST-*.xml
@@ -62,6 +74,9 @@ test-macOS:
 test-Windows:
   stage: test
   resource_group: tests-Windows
+  # INT-1946: fresh clone - a stale .git/index.lock of a cancelled job broke the fetch
+  variables:
+    GIT_STRATEGY: clone
   tags:
     - Windows
     - Tests
