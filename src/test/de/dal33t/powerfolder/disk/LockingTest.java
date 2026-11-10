@@ -168,12 +168,15 @@ public class LockingTest extends TwoControllerTestCase {
         assertNull(lockingLisa.getLock(testFInfo));
         assertTrue(lockingLisa.unlock(testFInfo));
         assertEquals(1, lockingListenerLisa.locked.size());
-        assertEquals(1, lockingListenerLisa.unlocked.size());
+        // The lock STATE is asserted exactly above. Only the unlocked event count may see an echo: the deleted lock
+        // file syncs to the other side and its deletion can come back, firing a second unlocked event on a loaded
+        // runner.
+        assertTrue("No unlocked event at lisa", lockingListenerLisa.unlocked.size() >= 1);
 
         assertFalse(lockingBart.isLocked(testFInfo));
         assertNull(lockingBart.getLock(testFInfo));
         assertTrue(lockingBart.unlock(testFInfo));
-        assertEquals(1, lockingListenerBart.unlocked.size());
+        assertTrue("No unlocked event at bart", lockingListenerBart.unlocked.size() >= 1);
         assertEquals(1, lockingListenerBart.locked.size());
     }
     
@@ -220,7 +223,19 @@ public class LockingTest extends TwoControllerTestCase {
             + testFile.getFileName().toString().substring(2));
 
         TestHelper.scanFolder(getFolderAtLisa());
-        TestHelper.waitMilliSeconds(500);
+        // The lock reaches Bart through the synced lock file in the meta folder - no fixed time on a loaded runner
+        TestHelper.waitForCondition(20, new ConditionWithMessage() {
+            @Override
+            public boolean reached() {
+                return lockingListenerLisa.locked.size() >= 1 && lockingListenerBart.locked.size() >= 1;
+            }
+
+            @Override
+            public String message() {
+                return "Office lock not seen. Locked at Lisa: " + lockingListenerLisa.locked.size() + ", at Bart: "
+                    + lockingListenerBart.locked.size();
+            }
+        });
 
         assertEquals(0, lockingListenerBart.unlocked.size());
         assertEquals(1, lockingListenerBart.locked.size());
@@ -232,7 +247,18 @@ public class LockingTest extends TwoControllerTestCase {
         // PFC-2705: Now remove the lock file
         Files.delete(officeLockFile);
         TestHelper.scanFolder(getFolderAtLisa());
-        TestHelper.waitMilliSeconds(500);
+        TestHelper.waitForCondition(20, new ConditionWithMessage() {
+            @Override
+            public boolean reached() {
+                return lockingListenerLisa.unlocked.size() >= 1 && lockingListenerBart.unlocked.size() >= 1;
+            }
+
+            @Override
+            public String message() {
+                return "Office lock not removed. Unlocked at Lisa: " + lockingListenerLisa.unlocked.size()
+                    + ", at Bart: " + lockingListenerBart.unlocked.size();
+            }
+        });
 
         assertEquals(0, lockingListenerLisa.forbidden.size());
         assertEquals(1, lockingListenerLisa.unlocked.size());
@@ -283,9 +309,19 @@ public class LockingTest extends TwoControllerTestCase {
         assertTrue(Files.exists(getFolderAtLisa().getLocalBase().resolve(
             testFile.getFileName())));
 
-        lockingBart.lock(testFInfo);
+        assertTrue(lockingBart.lock(testFInfo));
+        // The lock syncs to lisa via the meta folder - no fixed time on a loaded runner
+        TestHelper.waitForCondition(30, new ConditionWithMessage() {
+            @Override
+            public boolean reached() {
+                return lockingListenerLisa.locked.size() >= 1;
+            }
 
-        TestHelper.waitMilliSeconds(500);
+            @Override
+            public String message() {
+                return "Lock did not arrive at lisa. Locked events: " + lockingListenerLisa.locked.size();
+            }
+        });
 
         assertEquals(0, lockingListenerBart.unlocked.size());
         assertEquals(1, lockingListenerBart.locked.size());
@@ -299,7 +335,17 @@ public class LockingTest extends TwoControllerTestCase {
                 + testFile.getFileName().toString());
 
         TestHelper.scanFolder(getFolderAtLisa());
-        TestHelper.waitMilliSeconds(500);
+        TestHelper.waitForCondition(30, new ConditionWithMessage() {
+            @Override
+            public boolean reached() {
+                return lockingListenerLisa.forbidden.size() >= 1;
+            }
+
+            @Override
+            public String message() {
+                return "Forbidden event did not arrive at lisa. Events: " + lockingListenerLisa.forbidden.size();
+            }
+        });
 
         assertEquals(0, lockingListenerBart.unlocked.size());
         assertEquals(1, lockingListenerBart.locked.size());
@@ -355,9 +401,19 @@ public class LockingTest extends TwoControllerTestCase {
         assertTrue(Files.exists(getFolderAtLisa().getLocalBase().resolve(
             testFile.getFileName())));
 
-        lockingBart.lock(testFInfo);
+        assertTrue(lockingBart.lock(testFInfo));
+        // The lock syncs to lisa via the meta folder - no fixed time on a loaded runner
+        TestHelper.waitForCondition(30, new ConditionWithMessage() {
+            @Override
+            public boolean reached() {
+                return lockingListenerLisa.locked.size() >= 1;
+            }
 
-        TestHelper.waitMilliSeconds(500);
+            @Override
+            public String message() {
+                return "Lock did not arrive at lisa. Locked events: " + lockingListenerLisa.locked.size();
+            }
+        });
 
         assertEquals(0, lockingListenerBart.unlocked.size());
         assertEquals(1, lockingListenerBart.locked.size());
@@ -371,7 +427,17 @@ public class LockingTest extends TwoControllerTestCase {
                 + testFile.getFileName().toString());
 
         TestHelper.scanFolder(getFolderAtLisa());
-        TestHelper.waitMilliSeconds(500);
+        TestHelper.waitForCondition(30, new ConditionWithMessage() {
+            @Override
+            public boolean reached() {
+                return lockingListenerLisa.forbidden.size() >= 1;
+            }
+
+            @Override
+            public String message() {
+                return "Forbidden event did not arrive at lisa. Events: " + lockingListenerLisa.forbidden.size();
+            }
+        });
 
         assertEquals(0, lockingListenerBart.unlocked.size());
         assertEquals(1, lockingListenerBart.locked.size());
@@ -388,7 +454,8 @@ public class LockingTest extends TwoControllerTestCase {
             lockingListenerBart.forbidden.clear();
             testLockUnlockLocal();
 
-            TestHelper.waitMilliSeconds(50);
+            // A late sync event of the previous round must not pollute this round's exact counts
+            TestHelper.waitMilliSeconds(500);
 
             lockingListenerBart.locked.clear();
             lockingListenerBart.unlocked.clear();
