@@ -83,6 +83,7 @@ public class SendFileListTest extends TwoControllerTestCase {
                     .getInfo());
             }
         });
+        TestHelper.waitMilliSeconds(2000);
         lisasListener.ignoreMetaFolder = true;
         lisasListener.messages.clear();
 
@@ -100,7 +101,7 @@ public class SendFileListTest extends TwoControllerTestCase {
         });
 
         // Test
-        assertEquals(1, lisasListener.messages.size());
+        assertEquals("Received: " + lisasListener.messages, 1, lisasListener.messages.size());
         assertTrue("Wrong message received: " + lisasListener.messages.get(0),
             lisasListener.messages.get(0) instanceof FolderFilesChanged);
         FolderFilesChanged list = (FolderFilesChanged) lisasListener.messages
