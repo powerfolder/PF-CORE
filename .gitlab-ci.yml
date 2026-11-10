@@ -40,6 +40,8 @@ test-Linux:
     - pkill -f "[j]ava .*$CI_PROJECT_DIR/" || true
     # INT-1946: one test run per host - several runners of a host may run a PF-PRO and a PF-CORE test job at once,
     # and their controllers collide on the fixed test ports
+    # INT-1946: the test processes of a cancelled job live on as orphans and keep the host lock - end them first
+    - for i in 1 2 3; do for p in $(pgrep -x java; pgrep -x flock); do [ "$(ps -o ppid= -p $p | tr -d ' ')" = 1 ] && case "$(readlink /proc/$p/cwd)" in */builds/*) kill $p;; esac; done; sleep 2; done || true
     - command -v flock >/dev/null && LOCK="flock /tmp/powerfolder-tests.lock" || LOCK=""
     - $LOCK ant run-tests
   artifacts:
@@ -63,6 +65,8 @@ test-macOS:
     - pkill -f "[j]ava .*$CI_PROJECT_DIR/" || true
     # INT-1946: one test run per host - several runners of a host may run a PF-PRO and a PF-CORE test job at once,
     # and their controllers collide on the fixed test ports
+    # INT-1946: the test processes of a cancelled job live on as orphans and keep the host lock - end them first
+    - for i in 1 2 3; do for p in $(pgrep -x java; pgrep -x flock); do [ "$(ps -o ppid= -p $p | tr -d ' ')" = 1 ] && case "$(readlink /proc/$p/cwd)" in */builds/*) kill $p;; esac; done; sleep 2; done || true
     - command -v flock >/dev/null && LOCK="flock /tmp/powerfolder-tests.lock" || LOCK=""
     - $LOCK ant run-tests
   artifacts:
