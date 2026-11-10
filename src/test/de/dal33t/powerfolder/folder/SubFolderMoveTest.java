@@ -326,7 +326,7 @@ public class SubFolderMoveTest extends ControllerTestCase {
         assertEquals("The others are rebased", movedBase.resolve("other").toAbsolutePath(),
             repository.getFolder(other.getInfo()).getLocalBase().toAbsolutePath());
         assertNull("The failing one is unmounted", repository.getFolder(failing.getInfo()));
-        assertEquals("moved/failing", interrupted.getInfo().locationPath(), "...its identity names the new place");
+        assertEquals("...its identity names the new place", "moved/failing", interrupted.getInfo().locationPath());
         assertTrue("...and its barrier guards it there",
             getFolder().isInInterruptedSubFolder(movedBase.resolve("failing/restricted.txt")));
     }

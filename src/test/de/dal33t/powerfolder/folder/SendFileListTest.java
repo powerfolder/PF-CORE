@@ -83,6 +83,7 @@ public class SendFileListTest extends TwoControllerTestCase {
                     .getInfo());
             }
         });
+        TestHelper.waitMilliSeconds(2000);
         lisasListener.ignoreMetaFolder = true;
         lisasListener.messages.clear();
 

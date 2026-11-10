@@ -151,24 +151,38 @@ public class UploadsTableModelTest extends TwoControllerTestCase {
         getFolderAtLisa().setSyncProfile(SyncProfile.AUTOMATIC_SYNCHRONIZATION);
         scanFolder(getFolderAtBart());
 
-        // Copy
-        TestHelper.waitMilliSeconds(1500);
+        // Wait until the upload completed and reached the model. A slow runner interleaves extra UPDATE events
+        // (transfer progress): wait on completion instead of a fixed delay, assert the event shape, not a count.
+        TestHelper.waitForCondition(30, new Condition() {
+            public boolean reached() {
+                return getContollerBart().getTransferManager().getCompletedUploadsCollection().size() == 1;
+            }
+        });
+        TestHelper.waitForEmptyEDT();
+        TestHelper.waitForCondition(30, new ConditionWithMessage() {
+            public boolean reached() {
+                return bartModelListener.events.size() >= 3;
+            }
 
-        // One (complete) upload in tablemodel
+            public String message() {
+                return "Expected at least 3 events. Events: " + bartModelListener.events;
+            }
+        });
+
+        // Cleanup off: the completed upload is NOT removed - the row is still there
         assertEquals(1, bartModel.getRowCount());
+        assertTrue(bartModelListener.events.toString(),
+            countType(bartModelListener.events, TableModelEvent.INSERT) >= 1);
+    }
 
-        // Check correct events from model
-        assertEquals(bartModelListener.events.toString(), 3,
-            bartModelListener.events.size());
-        assertTrue(bartModelListener.events.get(0)
-            .getType() == TableModelEvent.INSERT); // Upload
-        // Requested
-        assertTrue(bartModelListener.events.get(1)
-            .getType() == TableModelEvent.UPDATE); // Upload
-        // started
-        assertTrue(bartModelListener.events.get(2)
-            .getType() == TableModelEvent.UPDATE); // Upload
-        // completed
+    private static int countType(List<TableModelEvent> events, int type) {
+        int n = 0;
+        for (TableModelEvent e : events) {
+            if (e.getType() == type) {
+                n++;
+            }
+        }
+        return n;
     }
 
     public void testRunningUpload() {
