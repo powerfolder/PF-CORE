@@ -1014,6 +1014,7 @@ public class Icons {
         if (darkMode) {
             icon = whiten(icon);
         }
+        icon = smoothHiDpiIcon((ImageIcon) icon);
         FILETYPE_ICON_MAP.put(ext, icon);
         return icon;
     }
@@ -1096,6 +1097,9 @@ public class Icons {
 
         // Resource path of the bitmap actually shown, for its optional "@4x" sibling (logo only).
         String shownPath = iconId;
+        // PFC-3291: bundled origin bitmap with a vector twin (a skin's own artwork or hand-made _dark is kept).
+        String glyphFile = !Files.exists(Paths.get(iconId)) && iconId.startsWith(ORIGIN_ICON_PATH)
+            && (!darkMode || darkVariantURL(iconId) == null) ? baseName(iconId) : null;
         if (darkMode) {
             // Prefer a hand-made white variant "<name>_dark.png" bundled next to
             // the icon (e.g. the proper white PowerFolder logo from PFM);
@@ -1126,6 +1130,11 @@ public class Icons {
             // fields. Only horizontal - vertical position and the logo size stay the same.
             icon = toHiDpiIcon((ImageIcon) icon, shownPath != null ? hiResVariantURL(shownPath) : null,
                 LOGO400UI.equals(id));
+        } else if (icon instanceof ImageIcon && icon.getIconWidth() > 0 && icon.getIconHeight() > 0) {
+            // PFC-3291: a plain bitmap is scaled up pixel by pixel on a scaled display (blocky). Warning, info and
+            // folder glyphs are drawn as vectors per scale, every other small bitmap gets smooth resolution variants.
+            Icon glyph = vectorGlyphIcon(glyphFile, icon.getIconWidth(), icon.getIconHeight());
+            icon = glyph != null ? glyph : smoothHiDpiIcon((ImageIcon) icon);
         }
         // PFC-3643: sync glyphs use the Android badges, drawn as vectors - the "syncing"
         // badge (blue arrows) rotated per frame, and the "synced" badge (green ring + check).
@@ -1378,6 +1387,91 @@ public class Icons {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Resource path of the bundled origin icons. */
+    private static final String ORIGIN_ICON_PATH = "de/dal33t/powerfolder/skin/origin/icons/";
+
+    /**
+     * PFC-3291: the bundled warning, information and folder bitmaps ({@code file}, e.g. "Warning.png") as vectors in
+     * their size and shape ({@code w} x {@code h}), black or white in dark mode, or {@code null} if {@code file} has
+     * no vector twin.
+     */
+    static Icon vectorGlyphIcon(String file, int w, int h) {
+        Color color = folderGlyphColor();
+        if ("Folder.png".equals(file)) {
+            double s = Math.min(w, h);
+            return vectorIcon(w, h, g -> {
+                g.translate((w - s) / 2, (h - s) / 2);
+                paintFolderGlyph(g, s, color, null);
+            });
+        }
+        boolean warning = "Warning.png".equals(file);
+        if (!warning && !"information.png".equals(file)) {
+            return null;
+        }
+        return vectorIcon(w, h, g -> {
+            // Warning: a disc with the symbol cut out; information: a ring around it. 24-unit grid like the bitmaps.
+            double s = Math.min(w, h);
+            g.translate((w - s) / 2, (h - s) / 2);
+            g.scale(s / 24.0, s / 24.0);
+            java.awt.geom.Area disc = new java.awt.geom.Area(new java.awt.geom.Ellipse2D.Double(1.5, 1.5, 21, 21));
+            java.awt.geom.Area symbol = new java.awt.geom.Area(
+                new java.awt.geom.RoundRectangle2D.Double(10.6, warning ? 5.5 : 10.2, 2.8, 8.4, 2.8, 2.8));
+            symbol.add(new java.awt.geom.Area(new java.awt.geom.Ellipse2D.Double(10.4, warning ? 15.6 : 5.6, 3.2, 3.2)));
+            if (warning) {
+                disc.subtract(symbol);
+            } else {
+                disc.subtract(new java.awt.geom.Area(new java.awt.geom.Ellipse2D.Double(3.3, 3.3, 17.4, 17.4)));
+                disc.add(symbol);
+            }
+            g.setColor(color);
+            g.fill(disc);
+        });
+    }
+
+    /** Max size (px) of a bitmap icon that gets smooth variants; larger ones would cost too much memory. */
+    private static final int SMOOTH_MAX_BASE = 48;
+
+    /**
+     * PFC-3291: {@code icon} with a smoothly scaled variant per {@link #HIDPI_SCALES} entry, so a scaled display no
+     * longer enlarges the bitmap pixel by pixel. Unloaded, large and multi-resolution icons stay unchanged.
+     */
+    static Icon smoothHiDpiIcon(ImageIcon icon) {
+        int w = icon.getIconWidth(), h = icon.getIconHeight();
+        if (icon.getImage() instanceof java.awt.image.MultiResolutionImage || w <= 0 || h <= 0 || w > SMOOTH_MAX_BASE
+            || h > SMOOTH_MAX_BASE)
+        {
+            return icon;
+        }
+        Image base = icon.getImage();
+        return vectorIcon(w, h, g -> g.drawImage(base, 0, 0, w, h, null));
+    }
+
+    /**
+     * PFC-3291: {@code icon} recoloured by {@code op} in every resolution variant, so a gray or red icon stays as
+     * sharp as its source on a scaled display.
+     */
+    private static Icon recolor(Icon icon, java.util.function.UnaryOperator<BufferedImage> op) {
+        Image image = getImageFromIcon(icon);
+        if (image instanceof java.awt.image.MultiResolutionImage) {
+            List<Image> variants = new ArrayList<>();
+            for (Image variant : ((java.awt.image.MultiResolutionImage) image).getResolutionVariants()) {
+                variants.add(op.apply(toArgb(variant)));
+            }
+            return new ImageIcon(new java.awt.image.BaseMultiResolutionImage(variants.toArray(new Image[0])));
+        }
+        return smoothHiDpiIcon(new ImageIcon(op.apply(toArgb(image))));
+    }
+
+    /** @return {@code image} as ARGB copy - unlike {@link #toBufferedImage} it keeps the antialiased edges. */
+    private static BufferedImage toArgb(Image image) {
+        image = new ImageIcon(image).getImage(); // fully loaded
+        BufferedImage out = new BufferedImage(image.getWidth(null), image.getHeight(null), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        g.drawImage(image, 0, 0, null);
+        g.dispose();
+        return out;
     }
 
     /** High-quality (bicubic) integer upscale used for HiDPI icon variants. */
@@ -1810,10 +1904,11 @@ public class Icons {
      * @param icon
      * @return the red icon
      */
-    private static ImageIcon convertToRed(Icon icon) {
-        Image image = getImageFromIcon(icon);
-        BufferedImage src = toBufferedImage(image);
+    static Icon convertToRed(Icon icon) {
+        return recolor(icon, Icons::toRed);
+    }
 
+    private static BufferedImage toRed(BufferedImage src) {
         int targetColor = 0x00FF0000; // Red; format: 0x00RRGGBB in hex
 
         int width = src.getWidth();
@@ -1833,7 +1928,7 @@ public class Icons {
                 }
             }
         }
-        return new ImageIcon(dst);
+        return dst;
     }
 
     /**
@@ -1844,7 +1939,7 @@ public class Icons {
      *            the icon to convert to gray icon
      * @return icon grayed out for use as disabled icon
      */
-    private static Icon getGrayIcon(Icon icon) {
+    static Icon getGrayIcon(Icon icon) {
         ColorSpace colorSpace = ColorSpace.getInstance(ColorSpace.CS_GRAY);
         ColorConvertOp colorConvertOp = new ColorConvertOp(colorSpace, null);
 
@@ -1855,8 +1950,7 @@ public class Icons {
             return icon;
         }
 
-        return new ImageIcon(
-            colorConvertOp.filter(toBufferedImage(image), null));
+        return recolor(icon, src -> colorConvertOp.filter(src, null));
     }
 
     /**
