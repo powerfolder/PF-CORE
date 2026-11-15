@@ -2296,6 +2296,14 @@ public class ServerClient extends PFComponent {
     public boolean joinedByCloud(Folder folder) {
         // Only servers of this cloud count, connected or not, plus federated ones (PFC-3203). A server from a
         // copied folder database (another cloud) must not keep the folder from being backed up here.
+        if (folder.hasMember(server)) {
+            return true;
+        }
+        for (Member member : servers) {
+            if (folder.hasMember(member)) {
+                return true;
+            }
+        }
         for (Member member : folder.getMembersAsCollection()) {
             if (isClusterServer(member) || isFederatedServer(member)) {
                 return true;
@@ -2405,6 +2413,10 @@ public class ServerClient extends PFComponent {
                 }
                 hostingServer.updateInfo(hostingServerInfo);
                 hostingServer.setServer(true);
+                // Named by our server: part of this cloud, also before the node list arrived
+                if (!servers.contains(hostingServer)) {
+                    servers.add(hostingServer);
+                }
 
                 if (hostingServer.isConnected() || hostingServer.isConnecting()
                         || hostingServer.equals(server)) {
