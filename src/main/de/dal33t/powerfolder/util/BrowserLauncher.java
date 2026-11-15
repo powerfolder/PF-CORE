@@ -166,9 +166,10 @@ public class BrowserLauncher {
                 openURLOnLinux(url);
             }
         } catch (Exception e) {
-            log.log(Level.WARNING,
-                "All browser-launch strategies failed for URL: " + withoutQuery(url), e);
-            throw (IOException) new IOException(errMsg).initCause(e);
+            // No throwable: its message or cause may hold the full URL
+            String failure = withoutQuery(url) + ": " + describe(e, url);
+            log.warning("All browser-launch strategies failed for URL " + failure);
+            throw new IOException(errMsg + " " + failure);
         }
     }
 
@@ -263,10 +264,12 @@ public class BrowserLauncher {
                 String output = readOutput(p);
                 int exit = p.waitFor();
                 if (exit == 0) {
+                    output = mask(output, args);
                     log.info("Command succeeded (exit 0): " + bin
                         + (output.isEmpty() ? "" : " | output: " + output));
                     return true;
                 }
+                output = mask(output, args);
                 log.info("Command exited with code " + exit + ": " + bin
                     + (output.isEmpty() ? "" : " | output: " + output)
                     + " -- trying next candidate");
@@ -325,6 +328,38 @@ public class BrowserLauncher {
         return query < 0 ? url : url.substring(0, query) + "?...";
     }
 
+    /**
+     * @return class and message of the throwable and its causes, with the query of the URL masked.
+     */
+    static String describe(Throwable e, String url) {
+        StringBuilder sb = new StringBuilder();
+        Throwable t = e;
+        for (int depth = 0; t != null && depth < 10; depth++, t = t.getCause()) {
+            if (sb.length() > 0) {
+                sb.append(" / ");
+            }
+            sb.append(t.getClass().getSimpleName());
+            if (t.getMessage() != null) {
+                sb.append(": ").append(mask(t.getMessage(), url));
+            }
+        }
+        return sb.toString();
+    }
+
+    /**
+     * @return the text with the query of each given URL masked, e.g. in the output of an opener that echoes it.
+     */
+    static String mask(String text, String... urls) {
+        for (String url : urls) {
+            int query = url.indexOf('?');
+            if (query < 0 || query == url.length() - 1) {
+                continue;
+            }
+            text = text.replace(url, withoutQuery(url)).replace(url.substring(query + 1), "...");
+        }
+        return text;
+    }
+
     private static boolean java6impl(String url) {
         log.info("Attempting java.awt.Desktop.browse() for: " + withoutQuery(url));
         try {
@@ -345,16 +380,14 @@ public class BrowserLauncher {
             log.info("Desktop.browse() not usable on this platform,"
                 + " falling back to native openers");
         } catch (LinkageError err) {
-            log.log(Level.WARNING,
-                "Desktop.browse() LinkageError, falling back to native openers", err);
+            log.warning("Desktop.browse() LinkageError, falling back to native openers: " + describe(err, url));
         } catch (RuntimeException re) {
             // Covers HeadlessException, UnsupportedOperationException and other
             // runtime failures seen on some Linux/KDE/CI environments.
-            log.log(Level.WARNING,
-                "Desktop.browse() runtime failure, falling back to native openers", re);
+            log.warning("Desktop.browse() runtime failure, falling back to native openers: " + describe(re, url));
         } catch (URISyntaxException | IOException e) {
-            log.log(Level.WARNING,
-                "Desktop.browse() failed, falling back to native openers", e);
+            // JDK messages repeat the URI ("Failed to open <uri>"), so no throwable here
+            log.warning("Desktop.browse() failed, falling back to native openers: " + describe(e, url));
         }
         return false;
     }
