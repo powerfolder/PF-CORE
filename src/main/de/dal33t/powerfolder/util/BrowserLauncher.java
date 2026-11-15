@@ -142,7 +142,7 @@ public class BrowserLauncher {
             return;
         }
 
-        log.info("openURL requested for: " + url);
+        log.info("openURL requested for: " + withoutQuery(url));
 
         // Prefer Desktop if it works
         if (java6impl(url)) {
@@ -167,7 +167,7 @@ public class BrowserLauncher {
             }
         } catch (Exception e) {
             log.log(Level.WARNING,
-                "All browser-launch strategies failed for URL: " + url, e);
+                "All browser-launch strategies failed for URL: " + withoutQuery(url), e);
             throw (IOException) new IOException(errMsg).initCause(e);
         }
     }
@@ -247,7 +247,7 @@ public class BrowserLauncher {
             String[] cmd = new String[args.length + 1];
             cmd[0] = bin;
             System.arraycopy(args, 0, cmd, 1, args.length);
-            log.fine("Attempting to launch: " + String.join(" ", cmd));
+            log.fine("Attempting to launch: " + bin);
             try {
                 ProcessBuilder pb = new ProcessBuilder(cmd);
                 pb.redirectErrorStream(true);
@@ -317,8 +317,16 @@ public class BrowserLauncher {
         return sb.toString();
     }
 
+    /**
+     * @return the URL without its query: login URLs carry a one-time password there, which must never be logged.
+     */
+    static String withoutQuery(String url) {
+        int query = url.indexOf('?');
+        return query < 0 ? url : url.substring(0, query) + "?...";
+    }
+
     private static boolean java6impl(String url) {
-        log.info("Attempting java.awt.Desktop.browse() for: " + url);
+        log.info("Attempting java.awt.Desktop.browse() for: " + withoutQuery(url));
         try {
             boolean desktopSupported = Desktop.isDesktopSupported();
             log.info("Desktop.isDesktopSupported() = " + desktopSupported

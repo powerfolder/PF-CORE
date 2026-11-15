@@ -642,9 +642,7 @@ public class ServerClient extends PFComponent {
         try {
             String otp = getSecurityService().requestOTP();
             if (isFine()) {
-                logFine("Retrieved OTP for "
-                        + accountDetails.getAccount().getUsername() + ": "
-                        + otp);
+                logFine(accountDetails.getAccount().getUsername() + ": OTP retrieved");
             }
             if (LoginUtil.isOTPValid(otp)) {
                 return LoginUtil.decorateURL(
