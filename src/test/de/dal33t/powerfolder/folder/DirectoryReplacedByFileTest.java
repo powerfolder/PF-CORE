@@ -80,4 +80,35 @@ public class DirectoryReplacedByFileTest extends TwoControllerTestCase {
         assertEquals(1, getFolderAtLisa().getFileArchiver().getArchivedFilesInfos(innerInfo).size(),
             "Content of the replaced directory in the archive");
     }
+
+    /**
+     * Content the folder does not know (not scanned yet) would be lost without a trace: the directory stays, and the
+     * file is not downloaded at all instead of again and again.
+     */
+    @Test
+    public void directoryWithUnknownContentStays() throws Exception {
+        Path innerBart = TestHelper.createTestFile(getFolderAtBart().getLocalBase(), NAME + "/inner.txt",
+            "Content of the file inside the directory".getBytes());
+        scanFolder(getFolderAtBart());
+        Path dirLisa = getFolderAtLisa().getLocalBase().resolve(NAME);
+        TestHelper.waitForCondition(20, () -> Files.isRegularFile(dirLisa.resolve("inner.txt")));
+        // Lisa does not scan, so she does not know this one
+        Path unknown = TestHelper.createTestFile(dirLisa, "unknown.txt", "Not scanned yet".getBytes());
+
+        Files.delete(innerBart);
+        Files.delete(innerBart.getParent());
+        TestHelper.waitMilliSeconds(1500);
+        Path fileBart = TestHelper.createRandomFile(getFolderAtBart().getLocalBase(), NAME);
+        scanFolder(getFolderAtBart());
+        FileInfo fInfoBart = getFolderAtBart().getFile(FileInfoFactory.lookupInstance(getFolderAtBart(), fileBart));
+        assertTrue(fInfoBart.isFile(), fInfoBart.toDetailString());
+
+        int completed = getContollerLisa().getTransferManager().countCompletedDownloads();
+        TestHelper.waitMilliSeconds(5000);
+        assertTrue(Files.isDirectory(dirLisa), "Directory kept");
+        assertTrue(Files.isRegularFile(unknown), "Unknown content kept");
+        assertFalse(getFolderAtLisa().isReplaceableByFile(fInfoBart));
+        assertFalse(getContollerLisa().getTransferManager().isDownloading(fInfoBart), "No download of the file");
+        assertEquals(completed, getContollerLisa().getTransferManager().countCompletedDownloads());
+    }
 }

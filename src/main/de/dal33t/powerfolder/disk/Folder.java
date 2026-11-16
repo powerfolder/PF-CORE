@@ -58,6 +58,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledFuture;
 import java.util.logging.Level;
+import java.util.stream.Stream;
 
 import static de.dal33t.powerfolder.disk.FolderSettings.PREFIX_V4;
 
@@ -132,6 +133,9 @@ public class Folder extends PFComponent {
      * files
      */
     private final Object scanLock = new Object();
+
+    /** PFC-3661: Directories kept instead of a newer file at their path (relative names), reported once. */
+    private final Set<String> directoriesKept = ConcurrentHashMap.newKeySet();
 
     /** All members of this folder. Key == Value. Use Map for concurrency. */
     private final Map<Member, Member> members;
@@ -1040,6 +1044,16 @@ public class Folder extends PFComponent {
      *         false if any problem happend.
      */
     public boolean scanDownloadFile(FileInfo fInfo, Path tempFile) {
+        return scanDownloadFile(fInfo, tempFile, null);
+    }
+
+    /**
+     * @param sourceAccount
+     *            PFC-3661: the account of the member the file came from. It deletes a directory that the file
+     *            replaces. May be null.
+     * @see #scanDownloadFile(FileInfo, Path)
+     */
+    public boolean scanDownloadFile(FileInfo fInfo, Path tempFile, AccountInfo sourceAccount) {
         if (shutdown) {
             logFine(getName() + ": Already shutdown: Not scanDownloadFile: " + fInfo.toDetailString() + " from " + tempFile);
             return false;
@@ -1064,7 +1078,7 @@ public class Folder extends PFComponent {
             }
             // PFS-981: End
 
-            return scanDownloadFile0(fInfo, tempFile);
+            return scanDownloadFile0(fInfo, tempFile, sourceAccount);
         } catch (SecurityException e) {
             // INT-1844: Name resolves outside of the folder. Drop the download.
             logWarning(e.getMessage() + ". Download not scanned");
@@ -1091,18 +1105,78 @@ public class Folder extends PFComponent {
     }
 
     /**
+     * PFC-3661: Whether the path of this newer file is free for it, or holds a directory that may make room for it.
+     * A directory may go only when nothing is lost or taken away without asking: no subfolder share at or below it,
+     * and everything in it is known to this folder and not newer than the file. Otherwise the directory stays and the
+     * file is not downloaded - instead of a download that never fits in and is requested again and again.
+     */
+    public boolean isReplaceableByFile(FileInfo fInfo) {
+        Path path = fInfo.getDiskFile(getController().getFolderRepository());
+        if (path == null || !Files.isDirectory(path)) {
+            return true;
+        }
+        String reason = whyDirectoryStays(fInfo, path);
+        if (reason == null) {
+            directoriesKept.remove(fInfo.getRelativeName());
+            return true;
+        }
+        if (directoriesKept.add(fInfo.getRelativeName())) {
+            logWarning(fInfo.toDetailString() + ": Directory kept, not replaced by the newer file. " + reason);
+        }
+        return false;
+    }
+
+    /**
+     * @return why the directory may not make room for the file, null if it may
+     */
+    private String whyDirectoryStays(FileInfo fInfo, Path directory) {
+        Folder top = isSubFolder() && getTopFolder() != null ? getTopFolder() : this;
+        DirectoryInfo dirInfo = FileInfoFactory.lookupDirectory(currentInfo, fInfo.getRelativeName());
+        FileInfo dirInTop = top == this ? dirInfo : FileInfoFactory.mapToTopFolder(dirInfo);
+        for (Map.Entry<DirectoryInfo, Folder> share : getController().getFolderRepository().getSubFolders(top)
+            .entrySet())
+        {
+            if (share.getValue() != top && isAtOrBelow(share.getKey(), dirInTop)) {
+                return "A subfolder is shared inside: " + share.getValue();
+            }
+        }
+        try (Stream<Path> paths = Files.walk(directory)) {
+            for (Iterator<Path> it = paths.iterator(); it.hasNext();) {
+                Path path = it.next();
+                if (path.equals(directory)) {
+                    continue;
+                }
+                FileInfo known = getFile(FileInfoFactory.lookupInstance(this, path));
+                if (known == null || known.isDeleted()) {
+                    return "Not known to this folder: " + path;
+                }
+                if (known.getModifiedDate().after(fInfo.getModifiedDate())) {
+                    return "Newer than the file: " + known.toDetailString();
+                }
+            }
+        } catch (IOException | UncheckedIOException e) {
+            return "Unable to read it: " + e;
+        }
+        return null;
+    }
+
+    /**
      * PFC-3661: The newer version of this path is a file, but here it is still a directory. The content of the
      * directory goes the way a deletion takes it (archived, deletion synced), then the empty directory is removed. Its
      * database entry is taken over by the downloaded file.
      *
+     * @param deletingAccount
+     *            the account of the member the file came from
      * @return true if the path is free for the file
      */
-    private boolean replaceDirectoryByFile(FileInfo fInfo, Path directory) {
+    private boolean replaceDirectoryByFile(FileInfo fInfo, Path directory, AccountInfo deletingAccount) {
+        // Checked again: the directory may have changed while the file was downloaded
+        if (!isReplaceableByFile(fInfo)) {
+            return false;
+        }
         DirectoryInfo dirInfo = FileInfoFactory.lookupDirectory(currentInfo, fInfo.getRelativeName());
-        FileInfoCriteria c = new FileInfoCriteria();
-        c.addMySelf(this);
-        c.setPath(dirInfo);
-        removeFilesLocal(fInfo.getModifiedByAccount(), dao.findFiles(c));
+        // No subfolder share inside (checked above), so nothing to dissolve
+        removeFilesLocal(deletingAccount, filesIn(dirInfo), false);
         try {
             // The watcher ignores this path already (same name as fInfo, see scanDownloadFile)
             Files.delete(directory);
@@ -1114,7 +1188,7 @@ public class Folder extends PFComponent {
         return true;
     }
 
-    private boolean scanDownloadFile0(FileInfo fInfo, Path tempFile) {
+    private boolean scanDownloadFile0(FileInfo fInfo, Path tempFile, AccountInfo sourceAccount) {
         // FIXME What happens if the file was locally modified before the
         // download finished? There should be a check here if the current local
         // version differs from the version when the download began. In that
@@ -1156,10 +1230,6 @@ public class Folder extends PFComponent {
                 return false;
             }
         }
-        if (Files.isDirectory(targetFile) && !replaceDirectoryByFile(fInfo, targetFile)) {
-            return false;
-        }
-
         synchronized (scanLock) {
             // Prepare last modification date of tempfile.
             try {
@@ -1177,6 +1247,9 @@ public class Folder extends PFComponent {
                         "Failed to set modified date on tempfile " + tempFile
                             + " to " + fInfo.getModifiedDate() + ": " + ioe);
                 }
+                return false;
+            }
+            if (Files.isDirectory(targetFile) && !replaceDirectoryByFile(fInfo, targetFile, sourceAccount)) {
                 return false;
             }
 
@@ -2403,11 +2476,8 @@ public class Folder extends PFComponent {
                 }
             }
             for (FileInfo dirInfo : dirs) {
-                FileInfoCriteria c = new FileInfoCriteria();
-                c.addMySelf(this);
-                c.setPath((DirectoryInfo) dirInfo);
                 logFine("Deleting directory: " + dirInfo);
-                removeFilesLocal(deletingAccount, dao.findFiles(c), false);
+                removeFilesLocal(deletingAccount, filesIn((DirectoryInfo) dirInfo), false);
                 FileInfo deletedDirInfo = removeFileLocal(dirInfo, deletingAccount);
                 if (deletedDirInfo != null) {
                     removedFiles.add(deletedDirInfo);
@@ -2434,6 +2504,16 @@ public class Folder extends PFComponent {
                 }
             });
         }
+    }
+
+    /**
+     * @return what this folder knows directly inside the directory
+     */
+    private Collection<FileInfo> filesIn(DirectoryInfo dirInfo) {
+        FileInfoCriteria c = new FileInfoCriteria();
+        c.addMySelf(this);
+        c.setPath(dirInfo);
+        return dao.findFiles(c);
     }
 
     /**
