@@ -445,7 +445,7 @@ public abstract class AbstractDownloadManager extends PFComponent implements
         } catch (EOFException e) {
             throw new BrokenDownloadException(TransferProblem.IO_EXCEPTION, e);
         } catch (IOException e) {
-            logWarning(this + ": testDeltaFileChangedMultiple BrokenDownloadException: " + e, e);
+            logWarning(this + ": Delta matching failed: " + e, e);
             throw new BrokenDownloadException(TransferProblem.IO_EXCEPTION, e);
         } catch (InterruptedException e) {
             throw e;
