@@ -34,6 +34,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 
 public class MatchCopyWorker extends Loggable implements
     Callable<FilePartsState>
@@ -48,9 +49,14 @@ public class MatchCopyWorker extends Loggable implements
     private InputStream srcStream;
     private long srcStreamPos;
     private final ProgressListener progressObserver;
+    private final BooleanSupplier cancelled;
 
-    public MatchCopyWorker(Path srcFile, Path dstFile, FilePartsRecord record,
-        List<MatchInfo> matchInfoList, ProgressListener obs)
+    /**
+     * @param cancelled
+     *            PFC-3660: stops the copying with an {@link InterruptedException} once it returns true. May be null.
+     */
+    public MatchCopyWorker(Path srcFile, Path dstFile, FilePartsRecord record, List<MatchInfo> matchInfoList,
+        ProgressListener obs, BooleanSupplier cancelled)
     {
         super();
         Reject.noNullElements(srcFile, dstFile, record, matchInfoList);
@@ -59,6 +65,7 @@ public class MatchCopyWorker extends Loggable implements
         this.record = record;
         this.matchInfoList = matchInfoList;
         this.progressObserver = obs;
+        this.cancelled = cancelled;
     }
 
     public FilePartsState call() throws Exception {
@@ -76,7 +83,7 @@ public class MatchCopyWorker extends Loggable implements
                     record.getFileLength());
                 int index = 0;
                 for (MatchInfo info : matchInfoList) {
-                    if (Thread.interrupted()) {
+                    if (Thread.interrupted() || cancelled != null && cancelled.getAsBoolean()) {
                         throw new InterruptedException();
                     }
                     if (progressObserver != null) {

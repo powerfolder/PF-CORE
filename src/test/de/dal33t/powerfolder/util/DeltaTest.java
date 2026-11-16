@@ -355,6 +355,70 @@ public class DeltaTest {
         testDigest("SHA-1");
     }
 
+    /**
+     * PFC-3660: Shifted parts are found at their new position also when the stream delivers only a few bytes per read
+     * and the scan crosses the read-ahead buffer many times.
+     */
+    @Test
+    public void testShiftedPartsFoundWithSmallReads() throws Exception {
+        int partLength = 1024;
+        Random r = new Random(3660);
+        byte[] data = new byte[200 * partLength];
+        r.nextBytes(data);
+        FilePartsRecordBuilder builder = new FilePartsRecordBuilder(new Adler32(),
+            MessageDigest.getInstance("SHA-256"), MessageDigest.getInstance("MD5"), partLength);
+        builder.update(data);
+        FilePartsRecord record = builder.getRecord();
+
+        int shift = 20000 + 3;
+        byte[] changed = new byte[shift + data.length];
+        r.nextBytes(changed);
+        System.arraycopy(data, 0, changed, shift, data.length);
+
+        PartInfoMatcher matcher = new PartInfoMatcher(new SmallReadsInputStream(changed),
+            new RollingAdler32(partLength), MessageDigest.getInstance("SHA-256"), record.getInfos());
+        MatchInfo[] infos = performMatch(matcher);
+        assertEquals(data.length / partLength, infos.length);
+        for (MatchInfo info : infos) {
+            assertEquals(shift + info.getMatchedPart().getIndex() * partLength, info.getMatchedPosition());
+        }
+    }
+
+    /**
+     * PFC-3660: A matching that is no longer wanted stops instead of reading the whole file.
+     */
+    @Test
+    public void testMatchingStopsWhenCancelled() throws Exception {
+        int partLength = 1024;
+        Random r = new Random(3661);
+        byte[] data = new byte[8 * partLength];
+        r.nextBytes(data);
+        FilePartsRecordBuilder builder = new FilePartsRecordBuilder(new Adler32(),
+            MessageDigest.getInstance("SHA-256"), MessageDigest.getInstance("MD5"), partLength);
+        builder.update(data);
+
+        byte[] other = new byte[4 * 1024 * 1024];
+        r.nextBytes(other);
+        CountedInputStream in = new CountedInputStream(new ByteArrayInputStream(other));
+        // Cancelled while scanning: the first checks still say "go on"
+        int[] checks = {0};
+        PartInfoMatcher matcher = new PartInfoMatcher(in, new RollingAdler32(partLength),
+            MessageDigest.getInstance("SHA-256"), builder.getRecord().getInfos(), () -> ++checks[0] > 2);
+        assertThrows(InterruptedException.class, matcher::nextMatch);
+        assertTrue(in.getReadBytes() < other.length / 4, "Read " + in.getReadBytes() + " bytes");
+    }
+
+    private static class SmallReadsInputStream extends ByteArrayInputStream {
+        SmallReadsInputStream(byte[] data) {
+            super(data);
+        }
+
+        @Override
+        public synchronized int read(byte[] b, int off, int len) {
+            return super.read(b, off, Math.min(len, 7));
+        }
+    }
+
     @Test
     public void testRingBuffer() {
         for (int i = 1; i < 8192; i += 7) {
