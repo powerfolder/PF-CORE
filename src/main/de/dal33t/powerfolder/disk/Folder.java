@@ -1090,6 +1090,30 @@ public class Folder extends PFComponent {
         }
     }
 
+    /**
+     * PFC-3661: The newer version of this path is a file, but here it is still a directory. The content of the
+     * directory goes the way a deletion takes it (archived, deletion synced), then the empty directory is removed. Its
+     * database entry is taken over by the downloaded file.
+     *
+     * @return true if the path is free for the file
+     */
+    private boolean replaceDirectoryByFile(FileInfo fInfo, Path directory) {
+        DirectoryInfo dirInfo = FileInfoFactory.lookupDirectory(currentInfo, fInfo.getRelativeName());
+        FileInfoCriteria c = new FileInfoCriteria();
+        c.addMySelf(this);
+        c.setPath(dirInfo);
+        removeFilesLocal(fInfo.getModifiedByAccount(), dao.findFiles(c));
+        try {
+            // The watcher ignores this path already (same name as fInfo, see scanDownloadFile)
+            Files.delete(directory);
+        } catch (IOException e) {
+            logWarning(fInfo.toDetailString() + ": Directory not replaced by the newer file, content left: " + e);
+            return false;
+        }
+        logFileOperation("DELETED", dirInfo, fInfo);
+        return true;
+    }
+
     private boolean scanDownloadFile0(FileInfo fInfo, Path tempFile) {
         // FIXME What happens if the file was locally modified before the
         // download finished? There should be a check here if the current local
@@ -1131,6 +1155,9 @@ public class Folder extends PFComponent {
                     + targetFile + ". " + fInfo.toDetailString());
                 return false;
             }
+        }
+        if (Files.isDirectory(targetFile) && !replaceDirectoryByFile(fInfo, targetFile)) {
+            return false;
         }
 
         synchronized (scanLock) {

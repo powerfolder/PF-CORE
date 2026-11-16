@@ -390,9 +390,12 @@ public abstract class AbstractDownloadManager extends PFComponent implements
     }
 
     protected boolean isNeedingFilePartsRecord() {
-        return !isCompleted() && remotePartRecord == null
-            && fileInfo.getSize() >= Constants.MIN_SIZE_FOR_PARTTRANSFERS
-            && fileInfo.diskFileExists(getController());
+        if (isCompleted() || remotePartRecord != null || fileInfo.getSize() < Constants.MIN_SIZE_FOR_PARTTRANSFERS) {
+            return false;
+        }
+        // PFC-3661: Only a local file can be matched. A directory at this path is replaced by the full download.
+        Path file = getFile();
+        return file != null && Files.isRegularFile(file);
     }
 
     protected void matchAndCopyData() throws BrokenDownloadException,
