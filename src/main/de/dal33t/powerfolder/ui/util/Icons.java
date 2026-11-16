@@ -1393,9 +1393,9 @@ public class Icons {
     private static final String ORIGIN_ICON_PATH = "de/dal33t/powerfolder/skin/origin/icons/";
 
     /**
-     * PFC-3291: the bundled warning, information and folder bitmaps ({@code file}, e.g. "Warning.png") as vectors in
-     * their size and shape ({@code w} x {@code h}), black or white in dark mode, or {@code null} if {@code file} has
-     * no vector twin.
+     * PFC-3291: the bundled warning, information, folder, sync, files and invite bitmaps ({@code file}, e.g.
+     * "Warning.png") as vectors in their size and shape ({@code w} x {@code h}), black or white in dark mode, or
+     * {@code null} if {@code file} has no vector twin.
      */
     static Icon vectorGlyphIcon(String file, int w, int h) {
         Color color = folderGlyphColor();
@@ -1404,6 +1404,16 @@ public class Icons {
             return vectorIcon(w, h, g -> {
                 g.translate((w - s) / 2, (h - s) / 2);
                 paintFolderGlyph(g, s, color, null);
+            });
+        }
+        GlyphPainter outline = outlineGlyph(file);
+        if (outline != null) {
+            return vectorIcon(w, h, g -> {
+                double s = Math.min(w, h);
+                g.translate((w - s) / 2, (h - s) / 2);
+                g.scale(s / 24.0, s / 24.0);
+                g.setColor(color);
+                outline.paint(g);
             });
         }
         boolean warning = "Warning.png".equals(file);
@@ -1428,6 +1438,76 @@ public class Icons {
             g.setColor(color);
             g.fill(disc);
         });
+    }
+
+    /**
+     * PFC-3291: the line glyphs of the folder panel (sync, files, invite) on the 24-unit grid of their bitmaps, in the
+     * current colour, or {@code null} if {@code file} is none of them.
+     */
+    private static GlyphPainter outlineGlyph(String file) {
+        if ("StartSync.png".equals(file)) {
+            return g -> {
+                g.setStroke(new BasicStroke(2.4f));
+                g.draw(new java.awt.geom.Ellipse2D.Double(1.9, 1.9, 20.2, 20.2));
+                // Two arrows chasing each other, clockwise, like the bitmap
+                g.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_ROUND));
+                for (double start : new double[]{25, 205}) {
+                    g.draw(new java.awt.geom.Arc2D.Double(7.2, 7.2, 9.6, 9.6, start, 130, java.awt.geom.Arc2D.OPEN));
+                    fillArrowHead(g, 12, 12, 4.8, Math.toRadians(start));
+                }
+            };
+        }
+        if ("Files.png".equals(file)) {
+            return g -> {
+                g.setStroke(new BasicStroke(2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER));
+                java.awt.geom.Path2D page = new java.awt.geom.Path2D.Double();
+                page.moveTo(4, 2.5);
+                page.lineTo(12.5, 2.5);
+                page.lineTo(19, 9);
+                page.lineTo(19, 20.5);
+                page.lineTo(4, 20.5);
+                page.closePath();
+                g.draw(page);
+                java.awt.geom.Path2D fold = new java.awt.geom.Path2D.Double();
+                fold.moveTo(12, 2);
+                fold.lineTo(19.5, 9.5);
+                fold.lineTo(12, 9.5);
+                fold.closePath();
+                g.fill(fold);
+                g.fill(new java.awt.geom.Rectangle2D.Double(7.5, 11.4, 8.5, 1.5));
+                g.fill(new java.awt.geom.Rectangle2D.Double(7.5, 15.9, 8.5, 1.5));
+            };
+        }
+        if ("Invite.png".equals(file)) {
+            return g -> {
+                g.setStroke(new BasicStroke(1.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(new java.awt.geom.Ellipse2D.Double(4.6, 4.9, 5.4, 5.4));
+                java.awt.geom.Path2D body = new java.awt.geom.Path2D.Double();
+                body.moveTo(1.8, 21.6);
+                body.lineTo(1.8, 17.6);
+                body.curveTo(1.8, 15, 4.6, 13.8, 7.8, 13.8);
+                body.curveTo(11, 13.8, 13.8, 15, 13.8, 17.6);
+                body.lineTo(13.8, 21.6);
+                body.closePath();
+                g.draw(body);
+                g.draw(new java.awt.geom.Line2D.Double(17.6, 5.6, 17.6, 11.6));
+                g.draw(new java.awt.geom.Line2D.Double(14.6, 8.6, 20.6, 8.6));
+            };
+        }
+        return null;
+    }
+
+    /** Arrow head at the start angle {@code a} (radians) of a clockwise arc around (cx, cy), pointing along it. */
+    private static void fillArrowHead(Graphics2D g, double cx, double cy, double r, double a) {
+        double px = cx + r * Math.cos(a), py = cy - r * Math.sin(a);
+        // Clockwise on screen = decreasing angle: tangent (sin a, cos a)
+        double tx = Math.sin(a), ty = Math.cos(a), nx = -ty, ny = tx;
+        java.awt.geom.Path2D head = new java.awt.geom.Path2D.Double();
+        head.moveTo(px + tx * 1.9, py + ty * 1.9);
+        head.lineTo(px - tx * 0.6 + nx * 2.0, py - ty * 0.6 + ny * 2.0);
+        head.lineTo(px - tx * 0.6 - nx * 2.0, py - ty * 0.6 - ny * 2.0);
+        head.closePath();
+        g.fill(head);
     }
 
     /** Max size (px) of a bitmap icon that gets smooth variants; larger ones would cost too much memory. */

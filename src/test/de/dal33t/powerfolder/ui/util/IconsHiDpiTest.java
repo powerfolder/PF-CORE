@@ -91,6 +91,23 @@ public class IconsHiDpiTest {
     }
 
     @Test
+    public void testFolderPanelGlyphsAreDrawnPerScale() {
+        BufferedImage sync = variant(Icons.vectorGlyphIcon("StartSync.png", 24, 24), 48);
+        assertTrue(alpha(sync, 24, 2) > 200, "sync: outer ring on top");
+        assertEquals(0, alpha(sync, 24, 24), "sync: centre stays clear");
+        assertTrue(hasPartialAlpha(sync), "sync: edges are antialiased");
+
+        BufferedImage files = variant(Icons.vectorGlyphIcon("Files.png", 24, 24), 36);
+        assertTrue(alpha(files, 6, 18) > 200, "files: left edge of the page");
+        assertTrue(alpha(files, 22, 18) > 200, "files: first text line");
+        assertEquals(0, alpha(files, 22, 21), "files: clear between the text lines");
+
+        BufferedImage invite = variant(Icons.vectorGlyphIcon("Invite.png", 24, 24), 48);
+        assertTrue(alpha(invite, 35, 12) > 200, "invite: the plus is drawn");
+        assertEquals(0, alpha(invite, 15, 15), "invite: inside of the head stays clear");
+    }
+
+    @Test
     public void testBundledWarningIconIsTheVectorGlyph() {
         Icon warning = Icons.getIconById(Icons.WARNING);
         assertEquals(24, warning.getIconWidth());
