@@ -19,7 +19,7 @@
 */
 package de.dal33t.powerfolder.util.delta;
 
-import java.io.FilterInputStream;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
@@ -39,7 +39,7 @@ import de.dal33t.powerfolder.util.RingBuffer;
  * @author Dennis "Dante" Waldherr
  * @version $Revision: 4280 $
  */
-public class PartInfoMatcher extends FilterInputStream {
+public class PartInfoMatcher implements Closeable {
     private static final int BUFFER_SIZE = 16384;
     /**
      * PFC-3660: Bits of the checksum filter. Most rolling checksums of a non-matching region miss it, so the map
@@ -59,10 +59,12 @@ public class PartInfoMatcher extends FilterInputStream {
     private final Map<Long, List<PartInfo>> partCache = new HashMap<>();
     private final long[] checksumFilter = new long[(1 << FILTER_BITS) / 64];
     private final byte[] dbuf;
+    private final InputStream in;
     private final BooleanSupplier cancelled;
 
     /**
      * PFC-3660: Read-ahead for the byte-by-byte scan, so it does not go through the (synchronized) stream per byte.
+     * Every read of the stream goes through it ({@link #readData}, {@link #nextByte}).
      */
     private final byte[] ahead = new byte[BUFFER_SIZE];
     private int aheadPos;
@@ -82,11 +84,11 @@ public class PartInfoMatcher extends FilterInputStream {
     public PartInfoMatcher(InputStream in, RollingChecksum chksum, MessageDigest digester, PartInfo[] partInfos,
         BooleanSupplier cancelled)
     {
-        super(in);
-        Reject.noNullElements(chksum, digester, partInfos);
+        Reject.noNullElements(in, chksum, digester, partInfos);
+        this.in = in;
         this.chksum = chksum;
         this.digester = digester;
-        this.cancelled = cancelled;
+        this.cancelled = cancelled != null ? cancelled : () -> false;
 
         rbuf = new RingBuffer(chksum.getFrameSize());
         dbuf = new byte[chksum.getFrameSize()];
@@ -107,7 +109,7 @@ public class PartInfoMatcher extends FilterInputStream {
     }
 
     private void checkCancelled() throws InterruptedException {
-        if (Thread.interrupted() || cancelled != null && cancelled.getAsBoolean()) {
+        if (Thread.interrupted() || cancelled.getAsBoolean()) {
             throw new InterruptedException();
         }
     }
@@ -122,7 +124,7 @@ public class PartInfoMatcher extends FilterInputStream {
             aheadPos += n;
             return n;
         }
-        return read(b, off, len);
+        return in.read(b, off, len);
     }
 
     /**
@@ -130,7 +132,7 @@ public class PartInfoMatcher extends FilterInputStream {
      */
     private int nextByte() throws IOException {
         if (aheadPos >= aheadLen) {
-            int read = read(ahead, 0, ahead.length);
+            int read = in.read(ahead, 0, ahead.length);
             if (read <= 0) {
                 return -1;
             }
@@ -138,6 +140,11 @@ public class PartInfoMatcher extends FilterInputStream {
             aheadLen = read;
         }
         return ahead[aheadPos++] & 0xff;
+    }
+
+    @Override
+    public void close() throws IOException {
+        in.close();
     }
 
     public MatchInfo nextMatch() throws IOException, InterruptedException {

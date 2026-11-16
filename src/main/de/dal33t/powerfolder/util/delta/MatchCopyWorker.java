@@ -65,7 +65,7 @@ public class MatchCopyWorker extends Loggable implements
         this.record = record;
         this.matchInfoList = matchInfoList;
         this.progressObserver = obs;
-        this.cancelled = cancelled;
+        this.cancelled = cancelled != null ? cancelled : () -> false;
     }
 
     public FilePartsState call() throws Exception {
@@ -83,7 +83,7 @@ public class MatchCopyWorker extends Loggable implements
                     record.getFileLength());
                 int index = 0;
                 for (MatchInfo info : matchInfoList) {
-                    if (Thread.interrupted() || cancelled != null && cancelled.getAsBoolean()) {
+                    if (Thread.interrupted() || cancelled.getAsBoolean()) {
                         throw new InterruptedException();
                     }
                     if (progressObserver != null) {

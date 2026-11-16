@@ -25,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UnsupportedEncodingException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
@@ -41,6 +43,7 @@ import de.dal33t.powerfolder.util.delta.FilePartsRecord;
 import de.dal33t.powerfolder.util.delta.FilePartsRecordBuilder;
 import de.dal33t.powerfolder.util.delta.FilePartsState;
 import de.dal33t.powerfolder.util.delta.FilePartsState.PartState;
+import de.dal33t.powerfolder.util.delta.MatchCopyWorker;
 import de.dal33t.powerfolder.util.delta.MatchInfo;
 import de.dal33t.powerfolder.util.delta.PartInfo;
 import de.dal33t.powerfolder.util.delta.PartInfoMatcher;
@@ -406,6 +409,36 @@ public class DeltaTest {
             MessageDigest.getInstance("SHA-256"), builder.getRecord().getInfos(), () -> ++checks[0] > 2);
         assertThrows(InterruptedException.class, matcher::nextMatch);
         assertTrue(in.getReadBytes() < other.length / 4, "Read " + in.getReadBytes() + " bytes");
+    }
+
+    /**
+     * PFC-3660: Copying the matched parts stops as well once the download is no longer wanted.
+     */
+    @Test
+    public void testCopyingStopsWhenCancelled() throws Exception {
+        int partLength = 1024;
+        byte[] data = new byte[16 * partLength];
+        new Random(3662).nextBytes(data);
+        FilePartsRecordBuilder builder = new FilePartsRecordBuilder(new Adler32(),
+            MessageDigest.getInstance("SHA-256"), MessageDigest.getInstance("MD5"), partLength);
+        builder.update(data);
+        FilePartsRecord record = builder.getRecord();
+        List<MatchInfo> matches = Arrays.asList(performMatch(new PartInfoMatcher(new ByteArrayInputStream(data),
+            new RollingAdler32(partLength), MessageDigest.getInstance("SHA-256"), record.getInfos())));
+        assertEquals(16, matches.size());
+
+        Path src = Files.createTempFile("delta-src", ".bin");
+        Path dst = Files.createTempFile("delta-dst", ".bin");
+        try {
+            Files.write(src, data);
+            Files.write(dst, new byte[data.length]);
+            MatchCopyWorker worker = new MatchCopyWorker(src, dst, record, matches, null, () -> true);
+            assertThrows(InterruptedException.class, worker::call);
+            assertArrayEquals(new byte[data.length], Files.readAllBytes(dst), "Nothing copied");
+        } finally {
+            Files.deleteIfExists(src);
+            Files.deleteIfExists(dst);
+        }
     }
 
     private static class SmallReadsInputStream extends ByteArrayInputStream {

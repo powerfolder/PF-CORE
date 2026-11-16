@@ -410,8 +410,8 @@ public abstract class AbstractDownloadManager extends PFComponent implements
                     setTransferState(percentageReached);
                 }
             };
-            // PFC-3660: A broken, aborted or superseded download stops matching right away
-            BooleanSupplier cancelled = this::isDone;
+            // PFC-3660: A broken, aborted or superseded download, or one without sources, stops matching right away
+            BooleanSupplier cancelled = () -> isDone() || getSources().isEmpty();
             Callable<List<MatchInfo>> mInfoWorker = new MatchResultWorker(remotePartRecord, src, transferObs,
                 cancelled);
             List<MatchInfo> mInfoRes = mInfoWorker.call();
@@ -1131,6 +1131,10 @@ public abstract class AbstractDownloadManager extends PFComponent implements
                                 e.toString());
                         } catch (InterruptedException e) {
                             logFiner("InterruptedException", e);
+                            // PFC-3660: Matching stopped because the last source left
+                            if (!isDone() && getSources().isEmpty()) {
+                                setBroken(TransferProblem.BROKEN_DOWNLOAD, "Out of sources");
+                            }
                         }
                     }
                 });
