@@ -29,12 +29,15 @@ import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 
 import java.awt.image.BufferedImage;
+import javax.imageio.IIOImage;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.*;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
@@ -46,9 +49,9 @@ import java.util.stream.Stream;
  * Singleton wrapper around the Tesseract OCR engine.
  * <p>
  * Manages a pool of Tesseract instances so multiple folders can perform OCR
- * concurrently without serializing behind a single lock. Each instance in
- * the pool is individually not thread-safe (Tesseract limitation), but the
- * pool itself is thread-safe via a {@link BlockingQueue}.
+ * concurrently without serializing behind a single lock. The pool bounds how many
+ * OCR runs go at once; every instance taken from it is used for one run and then
+ * replaced by a fresh one (PFC-3626, see {@link #refillPool()}).
  * <p>
  * Automatically initializes based on PowerFolder's supported locales and
  * extracts bundled .traineddata files from /tesseract_ocr_trainingdata
@@ -129,6 +132,9 @@ public class TesseractOCR extends Loggable {
      * worker for the better part of an hour.
      */
     private static final int MAX_PAGES = 50;
+
+    /** PFC-3626: pages per doOCR call - one native handle each, about 2 MB per grey page at 150 dpi. */
+    private static final int PAGES_PER_RUN = 5;
 
     // ------------------------------------------------------------------------
     // Initialization
@@ -248,8 +254,9 @@ public class TesseractOCR extends Loggable {
      * Performs OCR on the given file, or returns null if OCR is disabled,
      * the file exceeds the size limit, or the operation times out.
      * <p>
-     * Borrows a Tesseract instance from the pool, performs OCR, and returns
-     * the instance. Runs inline on the calling thread (the indexing thread pool).
+     * Takes a Tesseract instance from the pool, performs OCR with it and puts a
+     * fresh one back (PFC-3626). Runs inline on the calling thread (the indexing
+     * thread pool).
      *
      * @param file path to the image or PDF
      * @return recognized text content, or null if OCR is disabled, skipped,
@@ -340,15 +347,32 @@ public class TesseractOCR extends Loggable {
                 logFine("OCR reads the first " + MAX_PAGES + " of " + document.getNumberOfPages()
                         + " pages of " + file.getFileName());
             }
-            for (int page = 0; page < pages; page++) {
-                BufferedImage image = renderer.renderImageWithDPI(page, RENDER_DPI, ImageType.GRAY);
+            /* PFC-3626: a few pages per doOCR, each block on a fresh instance. The list variant creates the
+             * native handle before its dispose-finally, so a fresh object cannot free an old handle; one
+             * handle per block instead of per page saves loading the language models again and again. */
+            Tesseract engine = tess;
+            for (int first = 0; first < pages; first += PAGES_PER_RUN) {
+                List<IIOImage> images = new ArrayList<>(PAGES_PER_RUN);
                 try {
-                    String pageText = tess.doOCR(image);
-                    if (pageText != null && !pageText.isBlank()) {
-                        text.append(pageText).append('\n');
+                    for (int page = first; page < Math.min(pages, first + PAGES_PER_RUN); page++) {
+                        images.add(new IIOImage(renderer.renderImageWithDPI(page, RENDER_DPI, ImageType.GRAY),
+                                null, null));
+                    }
+                    if (engine == null) {
+                        engine = newInstance();
+                        if (engine == null) {
+                            break;
+                        }
+                    }
+                    String blockText = engine.doOCR(images, null, null);
+                    engine = null;
+                    if (blockText != null && !blockText.isBlank()) {
+                        text.append(blockText).append('\n');
                     }
                 } finally {
-                    image.flush();
+                    for (IIOImage image : images) {
+                        ((BufferedImage) image.getRenderedImage()).flush();
+                    }
                 }
             }
         }
@@ -576,7 +600,11 @@ public class TesseractOCR extends Loggable {
             "en,de,fr,es,it,pt,nl,pl,ru,tr,sv,no,da,fi,hu,cs,sk,sl,ro,bg,"
                     + "el,uk,sr,hr,bs,lt,lv,et,ar,fa,he,zh,ja,ko,vi,id,ms,hi,th,ga,mt";
 
-    private static String resolveLanguageConfig(String input) {
+    /**
+     * PFC-3626: the Tesseract language string ("eng+deu") of a configured value, also when the engine is not
+     * built yet - the index metadata compares it to find added languages.
+     */
+    static String resolveLanguageConfig(String input) {
         String resolved;
         switch (input.trim().toLowerCase(Locale.ROOT)) {
             case "fast": resolved = PRESET_FAST; break;
