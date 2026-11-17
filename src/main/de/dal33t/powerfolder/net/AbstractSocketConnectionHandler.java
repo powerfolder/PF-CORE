@@ -931,6 +931,7 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
         @Override
         public void run() {
             byte[] sizeArr = new byte[4];
+            int refusedMessages = 0;
             while (started) {
                 // check connection status
                 if (!isConnected()) {
@@ -1062,9 +1063,20 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
                     String from = getMember() != null
                         ? getMember().getNick()
                         : this.toString();
-                    logWarning(from + ": Refused packet/class, message skipped: " + e.getMessage());
+                    if (identity == null) {
+                        // Before the identity nobody sends stray classes: close, so the allow-list can't be probed.
+                        logWarning(from + ": Connection closed, refused packet/class before identity: "
+                            + e.getMessage());
+                        break;
+                    }
                     // Message was read completely, the stream stays in sync. Do not break connection:
-                    // a stray class (e.g. a Hibernate proxy) must not drop the peer.
+                    // a stray class (e.g. a Hibernate proxy) must not drop the peer. Warn once per connection.
+                    if (refusedMessages++ == 0) {
+                        logWarning(from + ": Refused packet/class, message skipped: " + e.getMessage());
+                    } else {
+                        logFine(from + ": Refused packet/class #" + refusedMessages + ", message skipped: "
+                            + e.getMessage());
+                    }
                 } catch (InvalidObjectException e) {
                     logFiner("InvalidObjectException", e);
                     String from = getMember() != null
