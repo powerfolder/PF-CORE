@@ -554,10 +554,11 @@ public class MainFrame extends PFUIComponent {
             setupLabel = new ActionLabel(getController(), mySetupAction);
         }
 
-        // PFC-3643: the account name opens the login wizard, the quota notice or the web account (see openAccount).
+        // PFC-3643: the account name always opens the in-client login panel (see openLoginPanel), so credentials
+        // can be re-entered after a password change; the avatar/logo/bar link to the web account (see openAccount).
         loginActionLabel = new ActionLabel(getController(), new AbstractAction() {
             public void actionPerformed(ActionEvent e) {
-                openAccount(e, false);
+                openLoginPanel(e);
             }
         });
 
@@ -713,9 +714,24 @@ public class MainFrame extends PFUIComponent {
     }
 
     /**
-     * PFC-3643: account header click. Not logged in: license activation or the login wizard. Space exceeded: the
-     * storage notice. Otherwise the account on the web (pre-authenticated, {@code /myaccount}) if web login is
-     * allowed, else the login wizard - only for the account name, the pure web links ({@code webOnly}) do nothing.
+     * The account name always opens the in-client login panel. Re-login after a password change needs the client's
+     * own login - the web {@code /myaccount} (reached via the avatar/logo/storage bar) cannot re-authenticate the
+     * client. Falls back to license activation while the node is not started yet, as {@link #openAccount} does.
+     */
+    private void openLoginPanel(ActionEvent e) {
+        if (getController().getNodeManager().isStarted()
+            || getApplicationModel().getLicenseModel().getActivationAction() == null)
+        {
+            PFWizard.openLoginWizard(getController(), client);
+        } else {
+            getApplicationModel().getLicenseModel().getActivationAction().actionPerformed(e);
+        }
+    }
+
+    /**
+     * PFC-3643: account header click for the avatar/logo/storage bar. Not logged in: license activation or the
+     * login wizard. Space exceeded: the storage notice. Otherwise the account on the web (pre-authenticated,
+     * {@code /myaccount}) if web login is allowed; the pure web links ({@code webOnly}) do nothing when it is not.
      */
     private void openAccount(ActionEvent e, boolean webOnly) {
         if (client.isLoggedIn()) {
