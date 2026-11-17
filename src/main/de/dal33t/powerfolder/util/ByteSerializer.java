@@ -30,7 +30,10 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.zip.GZIPInputStream;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
+import java.util.zip.ZipException;
 
 /**
  * Helper class which serializes and deserializes java objects into byte arrays
@@ -343,36 +346,21 @@ public class ByteSerializer extends Loggable {
     }
 
     /**
-     * INT-1851: Inflates up front, so the stream filter knows the real size. Stops at the end of the deflate data:
-     * {@link PFZIPOutputStream} writes no GZIP trailer.
+     * INT-1851: Inflates up front, so the stream filter knows the real size. Stops at the end of the deflate data and
+     * never reads a GZIP trailer: {@link PFZIPOutputStream} writes none, and the receive buffer of
+     * {@link #read(InputStream, int)} may hold bytes of an older message behind this one.
      */
     private static ByteArrayOutputStream inflate(byte[] base) throws IOException {
-        try (InflatingInputStream zipIn = new InflatingInputStream(base)) {
-            return zipIn.readAll();
-        }
-    }
-
-    private static final class InflatingInputStream extends GZIPInputStream {
-        private InflatingInputStream(byte[] base) throws IOException {
-            super(new ByteArrayInputStream(base));
-        }
-
-        private ByteArrayOutputStream readAll() throws IOException {
+        Inflater inflater = new Inflater(true);
+        try {
+            int offset = gzipHeaderLength(base);
+            inflater.setInput(base, offset, base.length - offset);
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
-            while (!inf.finished()) {
-                int read;
-                try {
-                    read = read(buf, 0, buf.length);
-                } catch (EOFException e) {
-                    if (inf.finished()) {
-                        // Missing trailer after the complete deflate data.
-                        break;
-                    }
-                    throw e;
-                }
-                if (read < 0) {
-                    break;
+            while (!inflater.finished()) {
+                int read = inflater.inflate(buf);
+                if (read == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
+                    throw new EOFException("Message: Compressed data ends before the end of the deflate data");
                 }
                 if (out.size() + read > LookAheadObjectInputStream.MAX_STREAM_BYTES) {
                     LOG.warning("Message: Refused deserialization, inflates to more than "
@@ -383,7 +371,59 @@ public class ByteSerializer extends Loggable {
                 out.write(buf, 0, read);
             }
             return out;
+        } catch (DataFormatException e) {
+            throw new ZipException("Message: Corrupt deflate data: " + e.getMessage());
+        } finally {
+            inflater.end();
         }
+    }
+
+    private static final int GZIP_MAGIC = 0x8b1f;
+    private static final int FHCRC = 2;
+    private static final int FEXTRA = 4;
+    private static final int FNAME = 8;
+    private static final int FCOMMENT = 16;
+
+    /**
+     * @return the length of the GZIP header (RFC 1952) at the start of {@code base}, its optional fields included
+     */
+    private static int gzipHeaderLength(byte[] base) throws IOException {
+        if (base.length < 10 || ((base[0] & 0xff) | (base[1] & 0xff) << 8) != GZIP_MAGIC) {
+            throw new ZipException("Not in GZIP format");
+        }
+        if (base[2] != Deflater.DEFLATED) {
+            throw new ZipException("Unsupported compression method");
+        }
+        int flags = base[3] & 0xff;
+        int offset = 10;
+        if ((flags & FEXTRA) != 0) {
+            offset = checkedOffset(base, offset + 2);
+            offset = checkedOffset(base, offset + ((base[offset - 2] & 0xff) | (base[offset - 1] & 0xff) << 8));
+        }
+        if ((flags & FNAME) != 0) {
+            offset = skipZeroTerminated(base, offset);
+        }
+        if ((flags & FCOMMENT) != 0) {
+            offset = skipZeroTerminated(base, offset);
+        }
+        if ((flags & FHCRC) != 0) {
+            offset = checkedOffset(base, offset + 2);
+        }
+        return offset;
+    }
+
+    private static int skipZeroTerminated(byte[] base, int offset) throws EOFException {
+        while (offset < base.length && base[offset] != 0) {
+            offset++;
+        }
+        return checkedOffset(base, offset + 1);
+    }
+
+    private static int checkedOffset(byte[] base, int offset) throws EOFException {
+        if (offset > base.length) {
+            throw new EOFException("Message: GZIP header longer than the data");
+        }
+        return offset;
     }
 
     // Helper code ************************************************************
