@@ -24,6 +24,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.ObjectOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Random;
 import java.util.zip.GZIPOutputStream;
@@ -78,6 +79,40 @@ public class ByteSerializerCompressedTest {
         }
 
         assertEquals(MESSAGE, ByteSerializer.deserializeStatic(bytes.toByteArray(), true));
+    }
+
+    @Test
+    public void aHeaderWithOptionalFieldsIsSkipped() throws Exception {
+        byte[] message = ByteSerializer.serializeStatic(MESSAGE, true);
+
+        assertEquals(MESSAGE, ByteSerializer.deserializeStatic(withOptionalHeaderFields(message, false), true));
+    }
+
+    @Test
+    public void aHeaderCutInsideTheNameIsRefused() throws Exception {
+        byte[] header = Arrays.copyOf(withOptionalHeaderFields(new byte[10], true), 20);
+
+        assertThrows(IOException.class, () -> ByteSerializer.deserializeStatic(header, true));
+    }
+
+    /**
+     * @return the 10-byte GZIP header of {@code message} with FEXTRA, FNAME, FCOMMENT and FHCRC set and filled, then
+     * the deflate data of {@code message}
+     */
+    private static byte[] withOptionalHeaderFields(byte[] message, boolean unterminatedName) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(new byte[]{0x1f, (byte) 0x8b, 8, 4 | 8 | 16 | 2, 0, 0, 0, 0, 0, 0});
+        out.write(new byte[]{3, 0, 'a', 'b', 'c'});
+        out.write("file.bin".getBytes(StandardCharsets.US_ASCII));
+        if (unterminatedName) {
+            return out.toByteArray();
+        }
+        out.write(0);
+        out.write("comment".getBytes(StandardCharsets.US_ASCII));
+        out.write(0);
+        out.write(new byte[]{0x12, 0x34});
+        out.write(message, 10, message.length - 10);
+        return out.toByteArray();
     }
 
     @Test
