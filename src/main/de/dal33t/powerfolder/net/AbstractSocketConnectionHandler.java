@@ -1062,9 +1062,9 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
                     String from = getMember() != null
                         ? getMember().getNick()
                         : this.toString();
-                    logWarning(from + ": Connection closed, refused packet/class: " + e.getMessage());
-                    // INT-1851: Close, so refused classes can't be probed endlessly.
-                    break;
+                    logWarning(from + ": Refused packet/class, message skipped: " + e.getMessage());
+                    // Message was read completely, the stream stays in sync. Do not break connection:
+                    // a stray class (e.g. a Hibernate proxy) must not drop the peer.
                 } catch (InvalidObjectException e) {
                     logFiner("InvalidObjectException", e);
                     String from = getMember() != null
