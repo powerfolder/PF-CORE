@@ -28,10 +28,16 @@ import de.dal33t.powerfolder.util.test.Condition;
 import de.dal33t.powerfolder.util.test.ControllerTestCase;
 import de.dal33t.powerfolder.util.test.TestHelper;
 
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.font.PDType1Font;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
@@ -85,6 +91,46 @@ public class LuceneIndexManagerTest extends ControllerTestCase {
         List<FileInfo> results = getIndexManager().searchFiles("report", 10);
         assertEquals(1, results.size());
         assertEquals("Report_2024.pdf", results.get(0).getFilenameOnly());
+    }
+
+    /**
+     * INT-1971: The bundled Tika reads the body of a PDF, an HTML and a text file - a word that is only in the body
+     * finds the file.
+     */
+    @Test
+    public void testBodyOfPdfHtmlAndTextIsSearchable() throws Exception {
+        ConfigurationEntry.SEARCH_INDEX_CONTENT_EXTRACTION_ENABLED.setValue(getController(), true);
+        Folder folder = getFolder();
+        Path base = folder.getLocalBase();
+        Files.writeString(base.resolve("notes.txt"), "Kontrollprogramm plainbodyword", StandardCharsets.UTF_8);
+        Files.writeString(base.resolve("page.html"), "<html><body><p>Seite htmlbodyword</p></body></html>",
+            StandardCharsets.UTF_8);
+        try (PDDocument pdf = new PDDocument()) {
+            PDPage page = new PDPage();
+            pdf.addPage(page);
+            try (PDPageContentStream content = new PDPageContentStream(pdf, page)) {
+                content.beginText();
+                content.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA), 12);
+                content.newLineAtOffset(50, 700);
+                content.showText("Bericht pdfbodyword");
+                content.endText();
+            }
+            pdf.save(base.resolve("report.pdf").toFile());
+        }
+        scanFolder(folder);
+        assertEquals(3, folder.getKnownFiles().size());
+
+        indexAndWait();
+
+        assertFoundOnlyIn("plainbodyword", "notes.txt");
+        assertFoundOnlyIn("htmlbodyword", "page.html");
+        assertFoundOnlyIn("pdfbodyword", "report.pdf");
+    }
+
+    private void assertFoundOnlyIn(String word, String fileName) {
+        List<FileInfo> results = getIndexManager().searchFiles(word, 10);
+        assertEquals(1, results.size(), word + ": " + results);
+        assertEquals(fileName, results.get(0).getFilenameOnly());
     }
 
     /**

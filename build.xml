@@ -139,7 +139,7 @@ For creation of the installer:
 
 		<!-- External Libraries -->
 		<fileset id="libs" dir="lib" casesensitive="yes">
-			<include name="commons-io-2.15.1.jar" />
+			<include name="commons-io-2.22.0.jar" />
 			<include name="commons-cli-1.0.jar" />
 
 			<include name="jdic.jar" />
@@ -168,11 +168,11 @@ For creation of the installer:
 			<!-- Modern flat Look and Feel (light + dark), PFI-93 UI modernization -->
 			<include name="flatlaf-3.5.4.jar" />
 
-			<include name="bcprov-jdk18on-1.77.jar" />
-			<include name="bcpkix-jdk18on-1.77.jar" />
-			<include name="bcutil-jdk18on-1.77.jar" />
-			<include name="bcpg-jdk18on-1.77.jar" />
-			<include name="bcmail-jdk18on-1.77.jar" />
+			<include name="bcprov-jdk18on-1.85.jar" />
+			<include name="bcpkix-jdk18on-1.85.jar" />
+			<include name="bcutil-jdk18on-1.85.jar" />
+			<include name="bcpg-jdk18on-1.85.jar" />
+			<include name="bcmail-jdk18on-1.85.jar" />
 
 			<!-- Shibboleth/ECP -->
             <include name="httpclient-4.5.3.jar"/>
@@ -199,8 +199,8 @@ For creation of the installer:
 
 			<!-- ContextMenu and IconOverlay -->
 			<include name="com.liferay.nativity-1.0.6.jar" />
-			<include name="jackson-databind-2.21.6.jar" />
-			<include name="jackson-core-2.21.6.jar" />
+			<include name="jackson-databind-2.21.7.jar" />
+			<include name="jackson-core-2.21.7.jar" />
 			<include name="jackson-annotations-2.21.jar" />
 			<include name="netty-common-4.1.137.Final.jar" />
 			<include name="netty-buffer-4.1.137.Final.jar" />
@@ -223,7 +223,7 @@ For creation of the installer:
             <include name="cryptomator/dagger-2.11.jar"/>
             <include name="cryptomator/dagger-producers-2.11.jar"/>
             <include name="cryptomator/gson-2.13.1.jar"/>
-            <include name="cryptomator/guava-33.7.1-jre.jar"/>
+            <include name="cryptomator/guava-33.7.2-jre.jar"/>
             <include name="cryptomator/failureaccess-1.0.3.jar"/>
 			<include name="cryptomator/javax.inject-1.jar" />
             <include name="cryptomator/siv-mode-1.2.2.jar"/>
@@ -240,23 +240,23 @@ For creation of the installer:
 			<include name="search/lucene-queryparser-9.12.3.jar"/>
 
 			<!-- Apache Tika for fulltext extraction -->
-			<include name="search/tika-core-3.2.3.jar"/>
-			<include name="search/tika-parsers-standard-package-3.2.3.jar"/>
-			<include name="search/tika-parser-pdf-module-3.2.3.jar"/>
-			<include name="search/tika-parser-html-module-3.2.3.jar"/>
-			<include name="search/tika-parser-text-module-3.2.3.jar"/>
-			<include name="search/tika-parser-xmp-commons-3.2.3.jar"/>
+			<include name="search/tika-core-3.3.3.jar"/>
+			<include name="search/tika-parsers-standard-package-3.3.3.jar"/>
+			<include name="search/tika-parser-pdf-module-3.3.3.jar"/>
+			<include name="search/tika-parser-html-module-3.3.3.jar"/>
+			<include name="search/tika-parser-text-module-3.3.3.jar"/>
+			<include name="search/tika-parser-xmp-commons-3.3.3.jar"/>
 
 			<!-- Tika parser module dependencies -->
-			<include name="search/jsoup-1.18.3.jar"/>
+			<include name="search/jsoup-1.23.2.jar"/>
 			<include name="search/juniversalchardet-2.5.0.jar"/>
 			<include name="search/jempbox-1.8.17.jar"/>
 
 			<!-- PDFBox for PDF text extraction (used by Tika internally) -->
-			<include name="search/pdfbox-3.0.6.jar"/>
-			<include name="search/pdfbox-io-3.0.6.jar"/>
-			<include name="search/pdfbox-tools-3.0.6.jar"/>
-			<include name="search/fontbox-3.0.6.jar"/>
+			<include name="search/pdfbox-3.0.8.jar"/>
+			<include name="search/pdfbox-io-3.0.8.jar"/>
+			<include name="search/pdfbox-tools-3.0.8.jar"/>
+			<include name="search/fontbox-3.0.8.jar"/>
 			<include name="search/jai-imageio-core-1.4.0.jar"/>
 			<include name="search/jai-imageio-jpeg2000-1.4.0.jar"/>
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <module type="JAVA_MODULE" version="4">
   <component name="EclipseModuleManager">
-    <libelement value="jar://$MODULE_DIR$/lib/commons-io-2.15.1.jar!/" />
+    <libelement value="jar://$MODULE_DIR$/lib/commons-io-2.22.0.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/commons-cli-1.0.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/looks-2.1.4.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/flatlaf-3.5.4.jar!/" />
@@ -37,12 +37,12 @@
     <libelement value="jar://$MODULE_DIR$/lib/httpclient-cache-4.5.3.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/fluent-hc-4.3.5.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/httpmime-4.5.1.jar!/" />
-    <libelement value="jar://$MODULE_DIR$/lib/bcpkix-jdk18on-1.77.jar!/" />
+    <libelement value="jar://$MODULE_DIR$/lib/bcpkix-jdk18on-1.85.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/com.liferay.nativity-1.0.6.jar!/" />
-    <libelement value="jar://$MODULE_DIR$/lib/bcmail-jdk18on-1.77.jar!/" />
-    <libelement value="jar://$MODULE_DIR$/lib/bcpg-jdk18on-1.77.jar!/" />
-    <libelement value="jar://$MODULE_DIR$/lib/bcpkix-jdk18on-1.77.jar!/" />
-    <libelement value="jar://$MODULE_DIR$/lib/bcutil-jdk18on-1.77.jar!/" />
+    <libelement value="jar://$MODULE_DIR$/lib/bcmail-jdk18on-1.85.jar!/" />
+    <libelement value="jar://$MODULE_DIR$/lib/bcpg-jdk18on-1.85.jar!/" />
+    <libelement value="jar://$MODULE_DIR$/lib/bcpkix-jdk18on-1.85.jar!/" />
+    <libelement value="jar://$MODULE_DIR$/lib/bcutil-jdk18on-1.85.jar!/" />
     <src_description expected_position="0">
       <src_folder value="file://$MODULE_DIR$/src/etc" expected_position="0" />
       <src_folder value="file://$MODULE_DIR$/src/jnotify" expected_position="1" />
@@ -249,7 +249,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/commons-io-2.15.1.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/commons-io-2.22.0.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -347,9 +347,9 @@
       </library>
     </orderEntry>
     <orderEntry type="module-library" exported="">
-      <library name="bcmail-jdk18on-1.77.jar">
+      <library name="bcmail-jdk18on-1.85.jar">
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/bcmail-jdk18on-1.77.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/bcmail-jdk18on-1.85.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -383,36 +383,36 @@
       </library>
     </orderEntry>
     <orderEntry type="module-library" exported="">
-      <library name="bcpg-jdk18on-1.77.jar">
+      <library name="bcpg-jdk18on-1.85.jar">
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/bcpg-jdk18on-1.77.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/bcpg-jdk18on-1.85.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
       </library>
     </orderEntry>
     <orderEntry type="module-library" exported="">
-      <library name="bcpkix-jdk18on-1.77.jar">
+      <library name="bcpkix-jdk18on-1.85.jar">
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/bcpkix-jdk18on-1.77.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/bcpkix-jdk18on-1.85.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
       </library>
     </orderEntry>
     <orderEntry type="module-library" exported="">
-      <library name="bcutil-jdk18on-1.77.jar">
+      <library name="bcutil-jdk18on-1.85.jar">
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/bcutil-jdk18on-1.77.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/bcutil-jdk18on-1.85.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
       </library>
     </orderEntry>
     <orderEntry type="module-library" exported="">
-      <library name="bcprov-jdk18on-1.77.jar">
+      <library name="bcprov-jdk18on-1.85.jar">
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/bcprov-jdk18on-1.77.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/bcprov-jdk18on-1.85.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -634,7 +634,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/pdfbox-3.0.6.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/search/pdfbox-3.0.8.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -643,7 +643,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/pdfbox-io-3.0.6.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/search/pdfbox-io-3.0.8.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -652,7 +652,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/fontbox-3.0.6.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/search/fontbox-3.0.8.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -661,7 +661,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/pdfbox-tools-3.0.6.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/search/pdfbox-tools-3.0.8.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -697,7 +697,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/tika-core-3.2.3.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/search/tika-core-3.3.3.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -715,7 +715,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/tika-parsers-standard-package-3.2.3.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/search/tika-parsers-standard-package-3.3.3.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -724,7 +724,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/tika-parser-pdf-module-3.2.3.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/search/tika-parser-pdf-module-3.3.3.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -733,7 +733,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/tika-parser-html-module-3.2.3.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/search/tika-parser-html-module-3.3.3.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -742,7 +742,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/tika-parser-text-module-3.2.3.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/search/tika-parser-text-module-3.3.3.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -751,7 +751,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/jsoup-1.18.3.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/search/jsoup-1.23.2.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -778,25 +778,25 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/tika-parser-xmp-commons-3.2.3.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/search/tika-parser-xmp-commons-3.3.3.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
       </library>
     </orderEntry>
     <orderEntry type="module-library" exported="">
-      <library name="jackson-databind-2.21.6.jar">
+      <library name="jackson-databind-2.21.7.jar">
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/jackson-databind-2.21.6.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/jackson-databind-2.21.7.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
       </library>
     </orderEntry>
     <orderEntry type="module-library" exported="">
-      <library name="jackson-core-2.21.6.jar">
+      <library name="jackson-core-2.21.7.jar">
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/jackson-core-2.21.6.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/jackson-core-2.21.7.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />

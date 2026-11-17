@@ -1,4 +1,4 @@
-jsoup 1.18.3 - Java HTML Parser
+jsoup 1.23.2 - Java HTML Parser
 https://jsoup.org/
 
 Copyright 2009-2025 Jonathan Hedley
