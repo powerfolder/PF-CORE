@@ -23,8 +23,6 @@ import de.dal33t.powerfolder.util.IdGenerator;
 import de.dal33t.powerfolder.util.LoginUtil;
 import de.dal33t.powerfolder.util.Reject;
 import de.dal33t.powerfolder.util.StringUtils;
-import org.hibernate.annotations.Cache;
-import org.hibernate.annotations.CacheConcurrencyStrategy;
 
 import javax.persistence.Column;
 import javax.persistence.Entity;
@@ -34,16 +32,20 @@ import javax.persistence.Table;
 import java.io.Serializable;
 import java.util.Date;
 
+/**
+ * PFC-3577: A short-lived OAuth2 authorization code (PKCE, S256 only - other methods are rejected before a code is
+ * issued). Only the salted hash of the code is stored.
+ * <p>
+ * Single-use: redeeming deletes the code in the database first, and only the caller whose delete removed it may
+ * mint tokens. Therefore no second-level cache - a cached copy could outlive that delete.
+ */
 @Entity
 @Table(name = "OAuth2AuthCode", indexes = {
     @Index(name = "IDX_OA2CODE_VALID_TO", columnList = OAuth2AuthCode.PROPERTYNAME_VALID_TO)
 })
-@Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 public class OAuth2AuthCode implements Serializable {
 
     private static final long serialVersionUID = 100L;
-
-    public static final String CHALLENGE_METHOD_S256 = "S256";
 
     public static final String PROPERTYNAME_ID = "id";
     public static final String PROPERTYNAME_CODE_HASH = "codeHash";
@@ -65,6 +67,7 @@ public class OAuth2AuthCode implements Serializable {
     @Column(length = 1024)
     private String redirectURI;
 
+    /** The S256 PKCE challenge: BASE64URL(SHA-256(code_verifier)). */
     @Column(length = 255)
     private String codeChallenge;
 
@@ -107,22 +110,13 @@ public class OAuth2AuthCode implements Serializable {
 
     public String generateCode() {
         Reject.ifTrue(hasCode(), "Auth code already generated");
-        String code = id + '-' + Token.generate(validTo);
+        String code = Token.newSecret(id, validTo);
         this.codeHash = LoginUtil.hashAndSalt(code);
         return code;
     }
 
     public boolean matches(String codeCandidate) {
-        if (StringUtils.isBlank(codeCandidate)) {
-            return false;
-        }
-        if (!hasCode()) {
-            return false;
-        }
-        if (!id.equals(extractId(codeCandidate))) {
-            return false;
-        }
-        return LoginUtil.matches(codeCandidate.toCharArray(), codeHash);
+        return Token.matchesSecret(id, codeHash, codeCandidate);
     }
 
     public boolean validate(String codeCandidate) {

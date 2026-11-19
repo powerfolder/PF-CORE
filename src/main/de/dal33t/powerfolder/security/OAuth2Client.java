@@ -21,15 +21,21 @@ package de.dal33t.powerfolder.security;
 
 import de.dal33t.powerfolder.util.IdGenerator;
 import de.dal33t.powerfolder.util.Reject;
+import de.dal33t.powerfolder.util.StringUtils;
 import org.hibernate.annotations.Cache;
 import org.hibernate.annotations.CacheConcurrencyStrategy;
+import org.json.JSONArray;
+import org.json.JSONException;
 
 import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.Id;
 import javax.persistence.Table;
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 
 @Entity
 @Table(name = "OAuth2Client")
@@ -56,9 +62,11 @@ public class OAuth2Client implements Serializable {
     @Column(length = 255)
     private String clientName;
 
+    /** JSON array of the registered redirect URIs, see {@link #encodeRedirectURIs(List)}. */
     @Column(length = 2048)
     private String redirectURIs;
 
+    /** Always {@link #AUTH_METHOD_NONE} (public clients only); kept because dynamic registration echoes it. */
     private String tokenEndpointAuthMethod;
 
     private String scope;
@@ -96,8 +104,40 @@ public class OAuth2Client implements Serializable {
         return clientName;
     }
 
+    /** @return the stored JSON array of redirect URIs. Use {@link #getRedirectURIList()} to read them. */
     public String getRedirectURIs() {
         return redirectURIs;
+    }
+
+    /**
+     * PFC-3577: The single place that parses the stored redirect URIs. Validation (https-only etc.) happens on
+     * registration, not here.
+     *
+     * @return the non-blank string elements of the stored JSON array; empty, never null, if it is unreadable.
+     */
+    public List<String> getRedirectURIList() {
+        if (StringUtils.isBlank(redirectURIs)) {
+            return Collections.emptyList();
+        }
+        try {
+            JSONArray array = new JSONArray(redirectURIs);
+            List<String> uris = new ArrayList<>(array.length());
+            for (int i = 0; i < array.length(); i++) {
+                Object uri = array.opt(i);
+                if (uri instanceof String && StringUtils.isNotBlank((String) uri)) {
+                    uris.add((String) uri);
+                }
+            }
+            return uris;
+        } catch (JSONException e) {
+            return Collections.emptyList();
+        }
+    }
+
+    /** PFC-3577: The JSON array to store as redirect URIs, read back by {@link #getRedirectURIList()}. */
+    public static String encodeRedirectURIs(List<String> uris) {
+        Reject.ifNull(uris, "Redirect URIs");
+        return new JSONArray(uris).toString();
     }
 
     public String getTokenEndpointAuthMethod() {
@@ -120,6 +160,7 @@ public class OAuth2Client implements Serializable {
         this.lastUsed = new Date();
     }
 
+    /** @return true for a public client (no client secret, PKCE only) - currently every registered client. */
     public boolean isPublicClient() {
         return AUTH_METHOD_NONE.equals(tokenEndpointAuthMethod);
     }
