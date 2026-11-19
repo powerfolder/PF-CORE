@@ -21,6 +21,9 @@ package de.dal33t.powerfolder.security;
 
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Field;
+import java.util.Date;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 public class OAuth2AuthCodeTest {
@@ -80,6 +83,37 @@ public class OAuth2AuthCodeTest {
             fail("Auth code must not generate another code");
         } catch (Exception e) {
         }
+    }
+
+    @Test
+    public void testValidateRefusesExpiredCode() throws Exception {
+        OAuth2AuthCode authCode = newAuthCode(300000L);
+        String code = authCode.generateCode();
+
+        assertFalse(authCode.isExpired());
+        assertTrue(authCode.validate(code));
+
+        Field validTo = OAuth2AuthCode.class.getDeclaredField(OAuth2AuthCode.PROPERTYNAME_VALID_TO);
+        validTo.setAccessible(true);
+        validTo.set(authCode, new Date(System.currentTimeMillis() - 1000L));
+
+        assertTrue(authCode.isExpired());
+        assertTrue(authCode.matches(code));
+        assertFalse(authCode.validate(code));
+    }
+
+    @Test
+    public void testValidateRefusesWrongCodeOfSameId() {
+        OAuth2AuthCode authCode = newAuthCode(300000L);
+        String code = authCode.generateCode();
+        String forged = authCode.getId() + "-" + Token.generate(authCode.getValidTo());
+
+        assertEquals(authCode.getId(), OAuth2AuthCode.extractId(forged));
+        assertNotEquals(code, forged);
+        assertFalse(authCode.matches(forged));
+        assertFalse(authCode.validate(forged));
+        assertFalse(authCode.validate(code + "x"));
+        assertTrue(authCode.validate(code));
     }
 
     @Test

@@ -23,7 +23,10 @@ package de.dal33t.powerfolder.security;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 import de.dal33t.powerfolder.light.AccountInfo;
+import de.dal33t.powerfolder.util.LoginUtil;
 import de.dal33t.powerfolder.util.test.TestHelper;
+
+import java.util.Date;
 public class TokenTest {
 
     @Test
@@ -182,6 +185,92 @@ public class TokenTest {
             fail("MCP token without client id must not be generated");
         } catch (Exception e) {
         }
+    }
+
+    @Test
+    public void testMCPTokenKindMarkersUnchanged() {
+        assertEquals("access_token", Token.NOTES_ACCESS_TOKEN);
+        assertEquals("refresh_token", Token.NOTES_REFRESH_TOKEN);
+    }
+
+    @Test
+    public void testMCPRefreshTokenWithCRLFNotes() {
+        Token token = Token.newMCPRefreshToken(150000L, testAccount(), "client-abc");
+        token.setNotes(Token.NOTES_REFRESH_TOKEN + "\r\n" + Token.NOTES_MCP_PREFIX + "client-abc");
+
+        assertTrue(token.isMCP());
+        assertTrue(token.isMCPRefreshToken());
+        assertEquals("client-abc", token.getMCPClientId());
+    }
+
+    @Test
+    public void testMCPAccessTokenWithRefreshTokenInLaterNotesLine() {
+        Token token = Token.newMCPAccessToken(150000L, testAccount(), "client-abc");
+        token.addNotesWithDate("rotated from refresh_token");
+
+        assertTrue(token.getNotes().contains(Token.NOTES_REFRESH_TOKEN));
+        assertTrue(token.isMCP());
+        assertFalse(token.isMCPRefreshToken());
+
+        token.setNotes(Token.NOTES_ACCESS_TOKEN + "\r\n" + Token.NOTES_MCP_PREFIX + "client-abc\r\n"
+            + Token.NOTES_REFRESH_TOKEN);
+        assertTrue(token.isMCP());
+        assertFalse(token.isMCPRefreshToken());
+    }
+
+    @Test
+    public void testMCPClientIdWithCRLFNotes() {
+        Token token = Token.newMCPAccessToken(150000L, testAccount(), "client-abc");
+        token.setNotes("access_token\r\nmcp:x");
+
+        assertEquals("x", token.getMCPClientId());
+        assertTrue(token.isMCP());
+        assertFalse(token.isMCPRefreshToken());
+    }
+
+    @Test
+    public void testPlainOAuthRefreshTokenIsNotMCPRefreshToken() {
+        Token token = Token.newOAuthRefreshToken(testAccount());
+
+        assertFalse(token.isMCP());
+        assertFalse(token.isMCPRefreshToken());
+    }
+
+    @Test
+    public void testSecretHelpers() {
+        Date validTo = new Date(System.currentTimeMillis() + 150000L);
+        String secret = Token.newSecret("id-1", validTo);
+        String hash = LoginUtil.hashAndSalt(secret);
+
+        assertEquals("id-1", Token.extractId(secret));
+        assertEquals(validTo.getTime(), Token.getValidTo(secret));
+        assertNotEquals(secret, hash);
+        assertTrue(Token.matchesSecret("id-1", hash, secret));
+
+        assertFalse(Token.matchesSecret("id-1", hash, null));
+        assertFalse(Token.matchesSecret("id-1", hash, ""));
+        assertFalse(Token.matchesSecret("id-1", hash, "   "));
+        assertFalse(Token.matchesSecret("id-1", hash, Token.newSecret("id-1", validTo)));
+        assertFalse(Token.matchesSecret("id-2", hash, secret));
+        assertFalse(Token.matchesSecret("id-1", null, secret));
+        assertFalse(Token.matchesSecret("id-1", "", secret));
+    }
+
+    @Test
+    public void testSecretFormatAndHashingUnchanged() {
+        Token token = Token.newAccessToken(150000L, testAccount());
+        String secret = token.generateSecret();
+
+        // Format: <id>-<Base58 of validTo + random>, stored as LoginUtil salted hash.
+        assertTrue(secret.startsWith(token.getId() + "-"));
+        assertEquals(token.getValidTo().getTime(), Token.getValidTo(secret));
+        assertTrue(LoginUtil.matches(secret.toCharArray(), token.getSecret()));
+
+        // A secret built and hashed the pre-PFC-3577 way still validates.
+        Token legacy = Token.newAccessToken(150000L, testAccount());
+        String legacySecret = legacy.getId() + "-" + Token.generate(legacy.getValidTo());
+        String legacyHash = LoginUtil.hashAndSalt(legacySecret);
+        assertTrue(Token.matchesSecret(legacy.getId(), legacyHash, legacySecret));
     }
 
     private static AccountInfo testAccount() {
