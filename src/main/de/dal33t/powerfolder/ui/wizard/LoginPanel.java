@@ -127,7 +127,8 @@ public class LoginPanel extends PFWizardPanel {
             layoutRows = "15dlu, 7dlu, 15dlu, 7dlu, 15dlu, 7dlu, 15dlu, 3dlu, 15dlu, 3dlu, 15dlu, 34dlu, pref, 3dlu, pref, 20dlu, pref, 3dlu, pref";
         }
 
-        FormLayout layout = new FormLayout("50dlu, 3dlu, 110dlu, 40dlu, pref", layoutRows);
+        // Label column grows with longer translations; 50dlu minimum
+        FormLayout layout = new FormLayout("max(50dlu;pref), 3dlu, 110dlu, 40dlu, pref", layoutRows);
         PanelBuilder builder = new PanelBuilder(layout);
         builder.setBorder(createFewContentBorder());
         CellConstraints cc = new CellConstraints();
@@ -404,10 +405,10 @@ public class LoginPanel extends PFWizardPanel {
                 }
 
             } catch (SecurityException e) {
-                LOG.log(Level.SEVERE, "Problem logging in: " + e.getMessage());
+                LOG.log(Level.WARNING, "Problem logging in: " + e.getMessage());
                 throw e;
             } catch (Exception e) {
-                LOG.log(Level.SEVERE, "Problem logging in: " + e, e);
+                LOG.log(Level.WARNING, "Problem logging in: " + e, e);
                 throw new SecurityException(e.getMessage() == null ? e.toString() : e.getMessage());
             }
         }

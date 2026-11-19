@@ -28,6 +28,7 @@ import de.dal33t.powerfolder.event.TransferManagerEvent;
 import de.dal33t.powerfolder.event.TransferManagerListener;
 import de.dal33t.powerfolder.event.api.DownloadedFile;
 import de.dal33t.powerfolder.event.api.UploadedFile;
+import de.dal33t.powerfolder.light.AccountInfo;
 import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.light.FileInfoKey;
 import de.dal33t.powerfolder.light.FileInfoKey.Type;
@@ -737,7 +738,15 @@ public class TransferManager extends PFComponent {
 
             assert getActiveUploads(fInfo).isEmpty();
 
-            if (folder.scanDownloadFile(fInfo, dlManager.getTempFile())) {
+            // PFC-3661: The member the file came from, its session decides - not the modifier named in the file info
+            AccountInfo sourceAccount = null;
+            for (Download source : dlManager.getSources()) {
+                if (source.getPartner() != null) {
+                    sourceAccount = source.getPartner().getAccountInfo();
+                    break;
+                }
+            }
+            if (folder.scanDownloadFile(fInfo, dlManager.getTempFile(), sourceAccount)) {
                 if (StringUtils.isNotBlank(folder.getDownloadScript())) {
                     Runnable scriptRunner = () -> {
                         // PFS-1766
@@ -1183,7 +1192,14 @@ public class TransferManager extends PFComponent {
         }
 
         FolderRepository repo = getController().getFolderRepository();
-        Path diskFile = dl.file.getDiskFile(repo);
+        Path diskFile;
+        try {
+            diskFile = dl.file.getDiskFile(repo);
+        } catch (SecurityException e) {
+            // INT-1844
+            logWarning(e.getMessage() + ". Illegal download request from " + from.getNick());
+            return null;
+        }
         boolean fileInSyncWithDisk = diskFile != null
             && dl.file.inSyncWithDisk(diskFile);
         if (!fileInSyncWithDisk) {
@@ -1670,6 +1686,11 @@ public class TransferManager extends PFComponent {
             FileInfo fileToDl = newestVersionFile != null
                 ? newestVersionFile
                 : fInfo;
+
+            // PFC-3661: A directory that may not make room for the file stays, the file is not downloaded
+            if (fileToDl.isFile() && !folder.isReplaceableByFile(fileToDl)) {
+                return null;
+            }
 
             // Check if we have the file already downloaded in the meantime.
             // Or we have this file actual on disk but not in own db yet.

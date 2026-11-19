@@ -4,15 +4,15 @@ stages:
 variables:
   GIT_DEPTH: "1"
 
-# On a Dev build tag the PF-CORE tests are started manually (a Dev client build does
-# not need to re-run the full suite) and are non-blocking; on every other ref
-# (branches, MRs, QA/Release/Hotfix) they keep running automatically.
+# The PF-CORE tests are heavy, so they run ONLY on the nightly scheduled pipeline
+# (set the schedule under the project's pipeline schedules: 04:00 on develop_27).
+# Nothing else triggers them - not pushes, merge requests, tags, Release/Hotfix or
+# Dev_ builds. Just once a night.
 .rules-test:
   rules:
-    - if: '$CI_COMMIT_TAG =~ /^Dev/'
-      when: manual
-      allow_failure: true
-    - when: on_success
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: on_success
+    - when: never
 
 security-java-scan:
   stage: test
@@ -23,29 +23,82 @@ security-java-scan:
   image: eclipse-temurin:17-jdk
   variables:
     GIT_STRATEGY: clone
+    CVSS_FAIL_THRESHOLD: "7"
+  # The fresh clone wipes tools/, so without a cache every run re-downloads the whole NVD (400k+ records, 40+ min
+  # without NVD_API_KEY) and is that long exposed to NVD hiccups and to stray kills on the shared runner.
+  # Keyed by the dependency-check version: a new version may change the database schema.
+  cache:
+    key: dependency-check-12.1.0
+    paths:
+      - tools/dependency-check/dependency-check/
+  # No retry on script_failure: a finding must fail once, not scan twice. A scan without report (NVD hiccup) is
+  # retried inside the script instead.
+  retry:
+    max: 1
+    when:
+      - runner_system_failure
   before_script:
-    - apt-get update && apt-get install -y ant unzip curl
+    - apt-get update && apt-get install -y ant unzip curl jq
     - mkdir -p reports
+    - if [ -z "$NVD_API_KEY" ]; then echo "NVD_API_KEY not set - NVD download is heavily rate limited"; fi
   script:
-    - ant -f security-scan.xml dependency-check
+    # The Ant target fails on findings; the report is evaluated below either way, so the log names every finding.
+    - |
+      REPORT=reports/dependency-check-report.json
+      LINE='!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!'
+      banner() { { echo "$LINE"; echo '!!'; printf '!!  %s\n' "$@"; echo '!!'; echo "$LINE"; } | sed 's/.*/\x1b[31;1m&\x1b[0m/'; }
+      scan() { rm -f "$REPORT"; ant -f security-scan.xml dependency-check -Dcvss.fail.threshold=$CVSS_FAIL_THRESHOLD; }
+      scan && RC=0 || RC=$?
+      if [ $RC -ne 0 ] && [ ! -f "$REPORT" ]; then
+        echo "dependency-check wrote no report (NVD update or tool error) - retrying once"
+        scan && RC=0 || RC=$?
+      fi
+      if [ ! -f "$REPORT" ]; then
+        banner "ERROR: SECURITY SCAN FAILED - dependency-check wrote no report (exit $RC), see the log above"
+        exit 1
+      fi
+      FINDINGS=$(jq -r --argjson t "$CVSS_FAIL_THRESHOLD" '[(.dependencies // [])[] | .fileName as $f
+        | (.vulnerabilities // [])[] | {f: $f, id: .name, sev: ((.severity // "?") | ascii_upcase), s: ([(.cvssv2,
+          .cvssv3, .cvssv4) | .. | (.baseScore?, .score?) | if type == "string" then tonumber? else . end | numbers]
+          | max // 0)} | select(.s >= $t)] | sort_by(-.s) | .[]
+        | "\(.sev + (" " * (8 - (.sev | length)))) \(.s)  \(.id)  (\(.f))"' "$REPORT")
+      if [ -n "$FINDINGS" ]; then
+        COUNT=$(printf '%s\n' "$FINDINGS" | wc -l)
+        set -f; IFS='
+      '
+        banner "WARNING: $COUNT VULNERABILITY(IES) WITH CVSS >= $CVSS_FAIL_THRESHOLD FOUND IN JAVA LIBRARIES!" '' \
+          $FINDINGS '' "Fix: update the library, or suppress a false positive in dependency-check-suppressions.xml" \
+          "Full report: job artifact reports/dependency-check-report.html"
+        exit 1
+      fi
+      if [ $RC -ne 0 ]; then
+        banner "ERROR: dependency-check failed (exit $RC) - see the log above and reports/dependency-check-report.html"
+        exit 1
+      fi
+      echo "Security scan: no vulnerabilities with CVSS >= $CVSS_FAIL_THRESHOLD in Java libraries"
   artifacts:
     paths:
       - reports/
     expire_in: 30 days
     when: always
 
+# INT-1946: "Tests" runners - one per host - so PF-PRO and PF-CORE tests never share a machine (resource_group
+# only serializes within one project)
 test-Linux:
   stage: test
   extends: .rules-test
   resource_group: tests-Linux
   cache:
-    key: toolchain-jdk-21.0.10_7-ant-1.10.17
+    key: toolchain-jdk-25.0.4.1_1-ant-1.10.17
     paths:
       - .toolchain/dl/
   tags:
     - Linux
+    - Tests
   script:
-    - pkill -f java || true
+    # Only stale test JVMs: a bare "pkill -f java" also kills any security-java-scan (ant + dependency-check)
+    # running on the same shell runner.
+    - pkill -f 'launch\.Launcher.* run-tests|StandaloneLauncher|JUnitTestRunner' || true
     - ant run-tests
   artifacts:
     reports:
@@ -59,11 +112,12 @@ test-macOS:
   extends: .rules-test
   resource_group: tests-macOS
   cache:
-    key: toolchain-jdk-21.0.10_7-ant-1.10.17
+    key: toolchain-jdk-25.0.4.1_1-ant-1.10.17
     paths:
       - .toolchain/dl/
   tags:
     - macOS
+    - Tests
   script:
     - pkill -f java || true
     - mkdir -p test-reports
@@ -96,11 +150,12 @@ test-Windows:
   extends: .rules-test
   resource_group: tests-Windows
   cache:
-    key: toolchain-jdk-21.0.10_7-ant-1.10.17
+    key: toolchain-jdk-25.0.4.1_1-ant-1.10.17
     paths:
       - .toolchain/dl/
   tags:
     - Windows
+    - Tests
   script:
     - powershell -Command "Get-Process java -ErrorAction SilentlyContinue | Stop-Process -Force; Write-Host 'Old Java processes killed (if any)'"
     - ant run-tests

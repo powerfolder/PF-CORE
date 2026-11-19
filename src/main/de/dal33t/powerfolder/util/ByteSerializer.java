@@ -30,7 +30,10 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
-import java.util.zip.GZIPInputStream;
+import java.util.zip.DataFormatException;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
+import java.util.zip.ZipException;
 
 /**
  * Helper class which serializes and deserializes java objects into byte arrays
@@ -184,6 +187,14 @@ public class ByteSerializer extends Loggable {
             // if (isFiner()) {
             // logFiner("Uncached buffer: " + expectedSize);
             // }
+            if (expectedSize > 1024 * 1024) {
+                // INT-1851: Grows with the bytes received, so a forged size can't reserve 10 MB per connection.
+                byteIn = in.readNBytes(expectedSize);
+                if (byteIn.length < expectedSize) {
+                    throw new EOFException("EOF, nothing more to read");
+                }
+                return byteIn;
+            }
             byteIn = new byte[expectedSize];
             // Read into receivebuffer
             StreamUtils.read(in, byteIn, 0, expectedSize);
@@ -256,6 +267,9 @@ public class ByteSerializer extends Loggable {
         Object result;
         try {
             result = deserialize0(base, expectCompression);
+        } catch (InvalidObjectException | InvalidClassException e) {
+            // INT-1844/INT-1851: Stream was fine, its content was refused. The other compression can't help.
+            throw e;
         } catch (IOException e) {
             try {
                 result = deserialize0(base, !expectCompression);
@@ -305,16 +319,12 @@ public class ByteSerializer extends Loggable {
         ObjectInputStream in = null;
         Object result = null;
         try {
-            InputStream targetIn;
-            // deserialize from the array.......u
-            ByteArrayInputStream bin = new ByteArrayInputStream(base);
             if (compressed) {
-                GZIPInputStream zipIn = new GZIPInputStream(bin);
-                targetIn = zipIn;
+                ByteArrayOutputStream inflated = inflate(base);
+                in = new LookAheadObjectInputStream(inflated.toInputStream(), inflated.size());
             } else {
-                targetIn = bin;
+                in = new LookAheadObjectInputStream(new ByteArrayInputStream(base), base.length);
             }
-            in = new LookAheadObjectInputStream(targetIn);
             result = in.readUnshared();
             return result;
         } finally {
@@ -333,6 +343,87 @@ public class ByteSerializer extends Loggable {
                 CLASS_STATS.put(result.getClass(), count);
             }
         }
+    }
+
+    /**
+     * INT-1851: Inflates up front, so the stream filter knows the real size. Stops at the end of the deflate data and
+     * never reads a GZIP trailer: {@link PFZIPOutputStream} writes none, and the receive buffer of
+     * {@link #read(InputStream, int)} may hold bytes of an older message behind this one.
+     */
+    private static ByteArrayOutputStream inflate(byte[] base) throws IOException {
+        Inflater inflater = new Inflater(true);
+        try {
+            int offset = gzipHeaderLength(base);
+            inflater.setInput(base, offset, base.length - offset);
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            while (!inflater.finished()) {
+                int read = inflater.inflate(buf);
+                if (read == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
+                    throw new EOFException("Message: Compressed data ends before the end of the deflate data");
+                }
+                if (out.size() + read > LookAheadObjectInputStream.MAX_STREAM_BYTES) {
+                    LOG.warning("Message: Refused deserialization, inflates to more than "
+                        + LookAheadObjectInputStream.MAX_STREAM_BYTES + " bytes");
+                    throw new InvalidClassException("Message inflates to more than "
+                        + LookAheadObjectInputStream.MAX_STREAM_BYTES + " bytes");
+                }
+                out.write(buf, 0, read);
+            }
+            return out;
+        } catch (DataFormatException e) {
+            throw new ZipException("Message: Corrupt deflate data: " + e.getMessage());
+        } finally {
+            inflater.end();
+        }
+    }
+
+    private static final int GZIP_MAGIC = 0x8b1f;
+    private static final int FHCRC = 2;
+    private static final int FEXTRA = 4;
+    private static final int FNAME = 8;
+    private static final int FCOMMENT = 16;
+
+    /**
+     * @return the length of the GZIP header (RFC 1952) at the start of {@code base}, its optional fields included
+     */
+    private static int gzipHeaderLength(byte[] base) throws IOException {
+        if (base.length < 10 || ((base[0] & 0xff) | (base[1] & 0xff) << 8) != GZIP_MAGIC) {
+            throw new ZipException("Not in GZIP format");
+        }
+        if (base[2] != Deflater.DEFLATED) {
+            throw new ZipException("Unsupported compression method");
+        }
+        int flags = base[3] & 0xff;
+        int offset = 10;
+        if ((flags & FEXTRA) != 0) {
+            offset = checkedOffset(base, offset + 2);
+            offset = checkedOffset(base, offset + ((base[offset - 2] & 0xff) | (base[offset - 1] & 0xff) << 8));
+        }
+        if ((flags & FNAME) != 0) {
+            offset = skipZeroTerminated(base, offset);
+        }
+        if ((flags & FCOMMENT) != 0) {
+            offset = skipZeroTerminated(base, offset);
+        }
+        if ((flags & FHCRC) != 0) {
+            offset = checkedOffset(base, offset + 2);
+        }
+        return offset;
+    }
+
+    private static int skipZeroTerminated(byte[] base, int offset) throws EOFException {
+        while (offset < base.length && base[offset] != 0) {
+            offset++;
+        }
+        return checkedOffset(base, offset + 1);
+    }
+
+    private static int checkedOffset(byte[] base, int offset) throws EOFException {
+        if (offset > base.length) {
+            throw new EOFException("Message: GZIP header longer than the data");
+        }
+        return offset;
     }
 
     // Helper code ************************************************************

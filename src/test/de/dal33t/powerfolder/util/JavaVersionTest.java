@@ -135,4 +135,23 @@ public class JavaVersionTest {
         assertTrue( javaVersion1 == javaVersion2
                 && javaVersion1.equals(javaVersion2),"Singleton");
     }
+
+    /** PFS-5994: only the shipped release (25) is supported */
+    @Test
+    public void testSupportedReleases() {
+        assertFalse(JavaVersion.isSupportedRelease(21));
+        assertTrue(JavaVersion.isSupportedRelease(25));
+        assertFalse(JavaVersion.isSupportedRelease(17));
+        assertFalse(JavaVersion.isSupportedRelease(22));
+        assertFalse(JavaVersion.isSupportedRelease(26));
+        assertEquals(Runtime.version().feature(), JavaVersion.systemRelease());
+        String reason = JavaVersion.unsupportedReason();
+        assertEquals(JavaVersion.isSupportedRelease(JavaVersion.systemRelease()), reason == null);
+        if (reason != null) {
+            assertTrue(reason.contains("Java " + JavaVersion.systemRelease()), reason);
+        }
+        assertNull(JavaVersion.unsupportedReason(25, "/opt/jre64"));
+        assertEquals("Java 21 (/usr/lib/jvm/jdk-21) is not supported. Supported: 25",
+            JavaVersion.unsupportedReason(21, "/usr/lib/jvm/jdk-21"));
+    }
 }

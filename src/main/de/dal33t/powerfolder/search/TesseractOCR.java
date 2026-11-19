@@ -29,12 +29,15 @@ import org.apache.pdfbox.rendering.ImageType;
 import org.apache.pdfbox.rendering.PDFRenderer;
 
 import java.awt.image.BufferedImage;
+import javax.imageio.IIOImage;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.*;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.BlockingQueue;
@@ -46,9 +49,9 @@ import java.util.stream.Stream;
  * Singleton wrapper around the Tesseract OCR engine.
  * <p>
  * Manages a pool of Tesseract instances so multiple folders can perform OCR
- * concurrently without serializing behind a single lock. Each instance in
- * the pool is individually not thread-safe (Tesseract limitation), but the
- * pool itself is thread-safe via a {@link BlockingQueue}.
+ * concurrently without serializing behind a single lock. The pool bounds how many
+ * OCR runs go at once; every instance taken from it is used for one run and then
+ * replaced by a fresh one (PFC-3626, see {@link #refillPool()}).
  * <p>
  * Automatically initializes based on PowerFolder's supported locales and
  * extracts bundled .traineddata files from /tesseract_ocr_trainingdata
@@ -129,6 +132,9 @@ public class TesseractOCR extends Loggable {
      * worker for the better part of an hour.
      */
     private static final int MAX_PAGES = 50;
+
+    /** PFC-3626: pages per doOCR call - one native handle each, about 2 MB per grey page at 150 dpi. */
+    private static final int PAGES_PER_RUN = 5;
 
     // ------------------------------------------------------------------------
     // Initialization
@@ -248,8 +254,9 @@ public class TesseractOCR extends Loggable {
      * Performs OCR on the given file, or returns null if OCR is disabled,
      * the file exceeds the size limit, or the operation times out.
      * <p>
-     * Borrows a Tesseract instance from the pool, performs OCR, and returns
-     * the instance. Runs inline on the calling thread (the indexing thread pool).
+     * Takes a Tesseract instance from the pool, performs OCR with it and puts a
+     * fresh one back (PFC-3626). Runs inline on the calling thread (the indexing
+     * thread pool).
      *
      * @param file path to the image or PDF
      * @return recognized text content, or null if OCR is disabled, skipped,
@@ -274,7 +281,6 @@ public class TesseractOCR extends Loggable {
         }
 
         Tesseract tess = null;
-        boolean healthy = false;
         try {
             // Indexing is a background batch job — waiting is better than
             // permanently dropping the file's searchable content. With the pool
@@ -288,7 +294,6 @@ public class TesseractOCR extends Loggable {
 
             long start = System.currentTimeMillis();
             String result = isPdf(file) ? doOcrOnPdf(tess, file) : tess.doOCR(file.toFile());
-            healthy = true;
             long elapsed = System.currentTimeMillis() - start;
             if (result != null && !result.isBlank()) {
                 if (isFine()) {
@@ -310,7 +315,7 @@ public class TesseractOCR extends Loggable {
             return null;
         } finally {
             if (tess != null) {
-                returnToPool(tess, healthy);
+                refillPool();
             }
         }
     }
@@ -342,15 +347,32 @@ public class TesseractOCR extends Loggable {
                 logFine("OCR reads the first " + MAX_PAGES + " of " + document.getNumberOfPages()
                         + " pages of " + file.getFileName());
             }
-            for (int page = 0; page < pages; page++) {
-                BufferedImage image = renderer.renderImageWithDPI(page, RENDER_DPI, ImageType.GRAY);
+            /* PFC-3626: a few pages per doOCR, each block on a fresh instance. The list variant creates the
+             * native handle before its dispose-finally, so a fresh object cannot free an old handle; one
+             * handle per block instead of per page saves loading the language models again and again. */
+            Tesseract engine = tess;
+            for (int first = 0; first < pages; first += PAGES_PER_RUN) {
+                List<IIOImage> images = new ArrayList<>(PAGES_PER_RUN);
                 try {
-                    String pageText = tess.doOCR(image);
-                    if (pageText != null && !pageText.isBlank()) {
-                        text.append(pageText).append('\n');
+                    for (int page = first; page < Math.min(pages, first + PAGES_PER_RUN); page++) {
+                        images.add(new IIOImage(renderer.renderImageWithDPI(page, RENDER_DPI, ImageType.GRAY),
+                                null, null));
+                    }
+                    if (engine == null) {
+                        engine = newInstance();
+                        if (engine == null) {
+                            break;
+                        }
+                    }
+                    String blockText = engine.doOCR(images, null, null);
+                    engine = null;
+                    if (blockText != null && !blockText.isBlank()) {
+                        text.append(blockText).append('\n');
                     }
                 } finally {
-                    image.flush();
+                    for (IIOImage image : images) {
+                        ((BufferedImage) image.getRenderedImage()).flush();
+                    }
                 }
             }
         }
@@ -378,31 +400,34 @@ public class TesseractOCR extends Loggable {
     }
 
     /**
-     * An instance whose {@code doOCR} did not return cleanly is thrown away instead of put back. Tess4J
-     * deletes the native handle in a finally INSIDE doOCR, so after a failure nobody knows whether that
-     * handle is gone, half-built or garbage - and the next call on the same object runs
-     * TessBaseAPIDelete on it. That is not an exception one can catch: it is a SIGSEGV in C that takes
-     * the whole server down, which is what the crash file of 2026-07-10 shows
-     * (TessBaseAPIDelete+0xc, called from Tesseract.dispose, called from doOCR).
+     * A used instance is never put back. It is dropped and the pool is refilled with a fresh one.
      * <p>
-     * If no replacement can be built the pool simply gets smaller. Less OCR is the better outcome:
-     * a pool that runs empty logs "pool exhausted" and skips the content, an instance that kills the
+     * {@code Tesseract.dispose()} calls {@code TessBaseAPIDelete} and then leaves the handle field
+     * pointing at the memory it just freed; only {@code init()} ever replaces it. In
+     * {@code doOCR(File, List)} the {@code finally} that calls {@code dispose()} also covers the image
+     * loading that runs BEFORE {@code init()}. So when a file cannot be decoded - a truncated TIFF, a
+     * JPEG that is not one - the handle of the PREVIOUS run is freed a second time. On a fresh object
+     * that field is null and the same {@code dispose()} does nothing, which is why only a reused
+     * instance can die this way, and why it is the second use that dies and not the failing first one.
+     * <p>
+     * A double free is not an exception one can catch: it is the SIGSEGV in TessBaseAPIDelete of the
+     * crash file of 2026-07-10, and it takes the whole server down. Reusing a Tesseract object saves
+     * nothing in return - the native handle is built inside doOCR and destroyed before it returns, so
+     * an unused instance is a few strings.
+     * <p>
+     * If no replacement can be built the pool simply gets smaller. Less OCR is the better outcome: a
+     * pool that runs empty logs "pool exhausted" and skips the content, an instance that kills the
      * process takes everything with it.
      */
-    private void returnToPool(Tesseract tess, boolean healthy) {
-        if (healthy) {
-            pool.offer(tess);
-            return;
-        }
+    private void refillPool() {
         if (!ocrEnabled) {
             return;
         }
         Tesseract fresh = newInstance();
         if (fresh != null) {
             pool.offer(fresh);
-            logFine("Replaced a Tesseract instance after a failed OCR run");
         } else {
-            logWarning("A Tesseract instance failed and could not be replaced - the OCR pool holds "
+            logWarning("A Tesseract instance could not be replaced - the OCR pool holds "
                     + pool.size() + " instance(s) now");
         }
     }
@@ -575,7 +600,11 @@ public class TesseractOCR extends Loggable {
             "en,de,fr,es,it,pt,nl,pl,ru,tr,sv,no,da,fi,hu,cs,sk,sl,ro,bg,"
                     + "el,uk,sr,hr,bs,lt,lv,et,ar,fa,he,zh,ja,ko,vi,id,ms,hi,th,ga,mt";
 
-    private static String resolveLanguageConfig(String input) {
+    /**
+     * PFC-3626: the Tesseract language string ("eng+deu") of a configured value, also when the engine is not
+     * built yet - the index metadata compares it to find added languages.
+     */
+    static String resolveLanguageConfig(String input) {
         String resolved;
         switch (input.trim().toLowerCase(Locale.ROOT)) {
             case "fast": resolved = PRESET_FAST; break;

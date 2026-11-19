@@ -23,15 +23,22 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.EventQueue;
 import java.awt.Graphics;
+import java.awt.Image;
 import java.awt.Toolkit;
+import java.awt.image.BaseMultiResolutionImage;
 import java.lang.reflect.InvocationTargetException;
+import java.net.URL;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 import javax.swing.BorderFactory;
+import javax.swing.Icon;
+import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JProgressBar;
 import javax.swing.JWindow;
@@ -80,10 +87,28 @@ public class SplashScreen extends JWindow {
         long lastStartTookMS = controller.getPreferences().getLong(
             "lastStartTookMS", 1000);
 
-        image = new JLabel(Icons.getIconById(Icons.SPLASH));
+        image = new JLabel(splashIcon());
         image.setBorder(BorderFactory.createEmptyBorder());
+        // PFC-3643: smooth continuous loading bar filled in the brand accent colour
+        // on a light track (FlatLaf rounds it), matching the new wallpaper splash.
+        // Same on all platforms.
         bar = new JProgressBar(SwingConstants.HORIZONTAL, 0, 100);
         bar.setBorder(BorderFactory.createEmptyBorder());
+        bar.setBorderPainted(false);
+        bar.setStringPainted(false);
+        bar.setOpaque(true);
+        // PFC-3652: match the bar to the splash image width so the window has no
+        // empty (white) strip beside the image, and fill it in the brand/logo
+        // accent colour on a quiet track in both light and dark mode.
+        bar.setPreferredSize(new java.awt.Dimension(image.getPreferredSize().width, 10));
+        java.awt.Color accent = LookAndFeelSupport.getAccentColor();
+        boolean dark = LookAndFeelSupport.isDarkMode();
+        java.awt.Color track = dark ? new java.awt.Color(0x2B2B2B) : new java.awt.Color(0xEDF1F5);
+        // A dark brand accent (navy, slate) vanishes on the dark track: then the light neutral of the dark-mode
+        // badges fills the bar, as Icons.neutralBadgeColor does.
+        bar.setForeground(dark && contrast(accent, track) < 3 ? new java.awt.Color(0xA9B8C8) : accent);
+        bar.setBackground(track);
+        bar.putClientProperty("JProgressBar.largeHeight", Boolean.TRUE);
 
         getContentPane().add(image, BorderLayout.NORTH);
         getContentPane().add(bar, BorderLayout.SOUTH);
@@ -155,6 +180,58 @@ public class SplashScreen extends JWindow {
      *
      * @param absPerc
      */
+    /**
+     * The splash of the active skin plus the {@code @1.5x} / {@code @2x} files next to it, so it is sharp on scaled
+     * displays. Without such files (branded clients) the plain splash icon.
+     */
+    private static Icon splashIcon() {
+        Icon icon = Icons.getIconById(Icons.SPLASH);
+        String path = Icons.getIconProperties().getProperty(Icons.SPLASH);
+        ClassLoader cl = Thread.currentThread().getContextClassLoader();
+        // In dark mode prefer the branding's dark splash (and its @1.5x / @2x
+        // siblings) when it ships one; light-only brandings are unaffected.
+        boolean darkSplash = false;
+        if (LookAndFeelSupport.isDarkMode() && path != null && path.endsWith(".png")) {
+            String darkPath = Icons.darkVariantPath(path);
+            if (darkPath != null && cl.getResource(darkPath) != null) {
+                path = darkPath;
+                darkSplash = true;
+            }
+        }
+        URL baseURL = path != null && path.endsWith(".png") ? cl.getResource(path) : null;
+        if (baseURL == null) {
+            return icon;
+        }
+        String base = path.substring(0, path.length() - ".png".length());
+        List<Image> variants = new ArrayList<>();
+        variants.add(new ImageIcon(baseURL).getImage());
+        for (String suffix : new String[]{"@1.5x.png", "@2x.png"}) {
+            URL url = cl.getResource(base + suffix);
+            if (url != null) {
+                variants.add(new ImageIcon(url).getImage());
+            }
+        }
+        if (variants.size() == 1) {
+            // A dark splash without @1.5x / @2x files is still the dark one.
+            return darkSplash ? new ImageIcon(baseURL) : icon;
+        }
+        return new ImageIcon(new BaseMultiResolutionImage(variants.toArray(new Image[0])));
+    }
+
+    /** @return the WCAG contrast ratio of two colours, 1 (none) to 21 (black on white). */
+    static double contrast(java.awt.Color a, java.awt.Color b) {
+        double la = luminance(a), lb = luminance(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    }
+
+    private static double luminance(java.awt.Color c) {
+        double[] rgb = {c.getRed() / 255.0, c.getGreen() / 255.0, c.getBlue() / 255.0};
+        for (int i = 0; i < 3; i++) {
+            rgb[i] = rgb[i] <= 0.03928 ? rgb[i] / 12.92 : Math.pow((rgb[i] + 0.055) / 1.055, 2.4);
+        }
+        return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    }
+
     public void setCompletionPercentage(final int absPerc, int nextPerc) {
         if (startTime == null) {
             // Started
@@ -174,15 +251,8 @@ public class SplashScreen extends JWindow {
             EventQueue.invokeAndWait(new Runnable() {
                 public void run() {
                     bar.setValue(absPerc);
-                    // draw version number only once (cannot do in init, no yet
-                    // Graphics there)
-
-                    Graphics g = image.getGraphics();
-                    if (g == null) {
-                        return;
-                    }
-                    String version = Controller.PROGRAM_VERSION;
-                    g.drawString(version, 20, getHeight() - 25);
+                    // PFC-3652: no version number drawn on the splash - the branded splash
+                    // mirrors the login page and the version is shown in the window title.
                 }
             });
         } catch (InterruptedException e) {

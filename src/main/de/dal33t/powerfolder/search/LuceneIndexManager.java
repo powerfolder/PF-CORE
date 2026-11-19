@@ -279,8 +279,6 @@ public class LuceneIndexManager extends PFComponent {
     private volatile IndexWriter writer;
     private volatile SearcherManager searcherManager;
     private final Object openLock = new Object();
-    /** PFC-3626: built by {@link #ocrEngine()} when a file is to be read by it, and shared by all folders. */
-    private static volatile boolean ocrRequested;
 
     private final LinkedBlockingQueue<FileInfo> indexQueue = new LinkedBlockingQueue<>();
     private final LinkedBlockingQueue<FileInfo> contentQueue = new LinkedBlockingQueue<>();
@@ -464,6 +462,15 @@ public class LuceneIndexManager extends PFComponent {
      *
      * @return the engine, or {@code null} if it cannot be built here
      */
+    /**
+     * PFC-3626: the configured OCR languages as the engine resolves them - read from the configuration, because the
+     * engine is only built when the first file asks for it.
+     */
+    private String ocrLanguages() {
+        return TesseractOCR.resolveLanguageConfig(
+            ConfigurationEntry.SEARCH_INDEX_OCR_LANGUAGES.getValue(getController()));
+    }
+
     private TesseractOCR ocrEngine() {
         TesseractOCR engine = TesseractOCR.getInstance();
         if (engine != null) {
@@ -475,10 +482,6 @@ public class LuceneIndexManager extends PFComponent {
          * always available and the pool cannot run dry. */
         int poolSize = Math.max(1, ConfigurationEntry.SEARCH_INDEX_MAX_THREADS.getValueInt(controller));
         int maxFileSizeMB = ConfigurationEntry.SEARCH_INDEX_OCR_MAX_FILE_SIZE_MB.getValueInt(controller);
-        if (!ocrRequested) {
-            ocrRequested = true;
-            logInfo(folder + ": A file asks to be read by OCR - starting the engine");
-        }
         TesseractOCR.initInstance(languages, poolSize, maxFileSizeMB);
         return TesseractOCR.getInstance();
     }
@@ -587,8 +590,7 @@ public class LuceneIndexManager extends PFComponent {
 
         // 6) OCR languages expanded — new languages added require re-OCR
         String prevOcrLangs = meta.getProperty("ocr.languages", "");
-        TesseractOCR builtEngine = TesseractOCR.getInstance();
-        String currentOcrLangs = builtEngine != null ? builtEngine.getLanguageConfig() : "";
+        String currentOcrLangs = ocrLanguages();
         if (isOcrEnabled() && !currentOcrLangs.isEmpty() && !prevOcrLangs.isEmpty()) {
             Set<String> prevSet = new HashSet<>(Arrays.asList(prevOcrLangs.split("\\+")));
             Set<String> currentSet = new HashSet<>(Arrays.asList(currentOcrLangs.split("\\+")));
@@ -626,9 +628,8 @@ public class LuceneIndexManager extends PFComponent {
         props.setProperty("lastRebuilt", String.valueOf(System.currentTimeMillis()));
         props.setProperty("contentExtraction.enabled", String.valueOf(isExtractContentEnabled()));
         props.setProperty("ocr.enabled", String.valueOf(isOcrEnabled()));
-        TesseractOCR engine = TesseractOCR.getInstance();
-        if (engine != null) {
-            props.setProperty("ocr.languages", engine.getLanguageConfig());
+        if (isOcrEnabled()) {
+            props.setProperty("ocr.languages", ocrLanguages());
         }
 
         try (OutputStream out = Files.newOutputStream(metaFile)) {

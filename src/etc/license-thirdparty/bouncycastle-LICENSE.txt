@@ -1,4 +1,4 @@
-Bouncy Castle Crypto APIs 1.52
+Bouncy Castle Crypto APIs 1.85
 https://www.bouncycastle.org/
 
 Includes: bcprov-ext-jdk15on, bcpkix-jdk15on, bcpg-jdk15on, bcmail-jdk15on

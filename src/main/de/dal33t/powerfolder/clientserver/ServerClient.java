@@ -50,6 +50,7 @@ import org.ietf.jgss.*;
 
 import javax.security.auth.Subject;
 import javax.security.auth.login.LoginContext;
+import java.awt.image.BufferedImage;
 import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
@@ -58,6 +59,7 @@ import java.nio.file.Path;
 import java.security.PrivilegedExceptionAction;
 import java.security.PublicKey;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -133,6 +135,9 @@ public class ServerClient extends PFComponent {
 
     // PFC-3203: Update folder repo with account on login/refresh
     private boolean updateFolders = true;
+    // INT-1931: A child client logs in with the federation token its home server holds. A renewed token differs from
+    // that one, and every account refresh would log the child in again.
+    private boolean renewLoginToken = true;
 
     /**
      * #2366: Quick login during handshake supported
@@ -164,6 +169,15 @@ public class ServerClient extends PFComponent {
      * PF-102: Federated client login server connect timeout:
      */
     private static final long DEFAULT_SERVER_CONNECT_TIMEOUT_MS = 5000;
+    // INT-1829: Renew a token at login when it expires within a week ...
+    private static final long TOKEN_RENEW_BEFORE_MS = 1000L * 60 * 60 * 24 * 7;
+    // ... or lives longer than the server allows today (1 year, issued before the cap)
+    private static final long TOKEN_MAX_MS = 1000L * 60 * 60 * 24 * 366;
+    // INT-1829: false once an older server handed out a token beyond TOKEN_MAX_MS - do not renew those on every login
+    private volatile boolean serverCapsTokens = true;
+    // INT-1829: Lifetime of the tokens received in this run - renewed when less than half of it is left, not on every
+    // login (server admins: 24 hours). After a restart unknown: the week above applies.
+    private final Map<String, Long> receivedTokenLifetimes = new ConcurrentHashMap<>();
 
     // Construction ***********************************************************
 
@@ -628,9 +642,7 @@ public class ServerClient extends PFComponent {
         try {
             String otp = getSecurityService().requestOTP();
             if (isFine()) {
-                logFine("Retrieved OTP for "
-                        + accountDetails.getAccount().getUsername() + ": "
-                        + otp);
+                logFine(accountDetails.getAccount().getUsername() + ": OTP retrieved");
             }
             if (LoginUtil.isOTPValid(otp)) {
                 return LoginUtil.decorateURL(
@@ -841,7 +853,11 @@ public class ServerClient extends PFComponent {
             return null;
         }
         StringBuilder url = new StringBuilder();
-        url.append("/avatars/user/");
+        // The server (ThumbnailServlet) treats everything after "/avatars/" as the
+        // account OID (findByID). A "user/" path segment would make the OID
+        // "user/<oid>" -> no match -> 403, so the avatar never loads. Match the
+        // server and the Android client: /avatars/<oid>.
+        url.append("/avatars/");
         url.append(aInfo.getOID());
         if (thumbnail) {
             url.append("?thumbnail=true");
@@ -1157,12 +1173,15 @@ public class ServerClient extends PFComponent {
                     }
                     // PFC-2548
                     if (isKeepLoggedIn()) {
-                        if (StringUtils.isBlank(tokenSecret)) {
-                            tokenSecret = requestAndSaveToken();
-                            if (isNotBlank(tokenSecret) && !Token.isExpired(tokenSecret)) {
+                        boolean renew = renewLoginToken && isTokenDueForRenewal(tokenSecret);
+                        if (StringUtils.isBlank(tokenSecret) || renew) {
+                            String newTokenSecret = requestAndSaveToken();
+                            if (isNotBlank(newTokenSecret) && !Token.isExpired(newTokenSecret)) {
+                                tokenReceived(tokenSecret, newTokenSecret);
+                                tokenSecret = newTokenSecret;
                                 passwordObf = null;
                                 ConfigurationEntry.SERVER_CONNECT_TOKEN.setValue(config, tokenSecret);
-                            } else {
+                            } else if (StringUtils.isBlank(tokenSecret)) {
                                 ConfigurationEntry.SERVER_CONNECT_TOKEN.removeValue(config);
                             }
                         }
@@ -1174,11 +1193,14 @@ public class ServerClient extends PFComponent {
                         saveLastKnowLogin(username, null);
                     }
 
-                    if (Token.isExpired(getWebDAVToken())) {
-                        webdavToken = requestWebDAVToken();
-                        if (isNotBlank(webdavToken) && !Token.isExpired(webdavToken)) {
+                    if (isTokenDueForRenewal(getWebDAVToken())) {
+                        String newWebDAVToken = requestWebDAVToken();
+                        if (isNotBlank(newWebDAVToken) && !Token.isExpired(newWebDAVToken)) {
+                            tokenReceived(getWebDAVToken(), newWebDAVToken);
+                            webdavToken = newWebDAVToken;
                             ConfigurationEntry.SERVER_CONNECT_TOKEN_WEBDAV.setValue(config, webdavToken);
-                        } else {
+                        } else if (Token.isExpired(getWebDAVToken())) {
+                            webdavToken = null;
                             ConfigurationEntry.SERVER_CONNECT_TOKEN_WEBDAV.removeValue(config);
                         }
                     }
@@ -1226,6 +1248,27 @@ public class ServerClient extends PFComponent {
                 loggingIn.set(false);
             }
         }
+    }
+
+    /**
+     * INT-1829: The server caps token lifetimes (server admins: 24 hours) and caps tokens from before on use. A token
+     * close to its end or from before the cap is replaced at login, so a client keeps working without a password.
+     */
+    private boolean isTokenDueForRenewal(String token) {
+        Long lifetime = token != null ? receivedTokenLifetimes.get(token) : null;
+        long renewBefore = lifetime != null ? Math.min(TOKEN_RENEW_BEFORE_MS, lifetime / 2) : TOKEN_RENEW_BEFORE_MS;
+        return Token.isDueForRenewal(token, renewBefore, serverCapsTokens ? TOKEN_MAX_MS : Long.MAX_VALUE);
+    }
+
+    private void tokenReceived(String oldToken, String newToken) {
+        long lifetime = Token.getValidTo(newToken) - System.currentTimeMillis();
+        if (lifetime > TOKEN_MAX_MS) {
+            serverCapsTokens = false;
+        }
+        if (oldToken != null) {
+            receivedTokenLifetimes.remove(oldToken);
+        }
+        receivedTokenLifetimes.put(newToken, lifetime);
     }
 
     /**
@@ -1532,10 +1575,10 @@ public class ServerClient extends PFComponent {
                     logInfo("Switching to new server: " + server);
                     try {
                         setServer(server, allowServerChange);
-                        if (!wasConnected) {
-                            // PFC-2676
-                            primaryServerConnected(server);
-                        }
+                        // PFC-2676: announce the new primary server. Also when it was already connected: its
+                        // handshake ran while it was not the primary, so nobody announced it - no status update,
+                        // no login wizard (first start against a cluster whose configured server is not reachable).
+                        primaryServerConnected(server);
                         break;
                     } catch (Exception e) {
                         logWarning("Unable to switch server to "
@@ -1850,6 +1893,58 @@ public class ServerClient extends PFComponent {
     }
 
     /**
+     * PFC-3643: loads the avatar image of an account. Authenticates with the WebDAV token from the login only; without
+     * one the load is skipped. Must be called off the EDT.
+     *
+     * @return the image, or {@code null} without a WebDAV token, without a web URL or on any non-200 response.
+     */
+    public BufferedImage loadAvatar(AccountInfo aInfo) throws IOException {
+        String url = aInfo != null ? getAvatarURL(aInfo, true) : null;
+        String authorization = getAvatarAuthorization();
+        if (url == null || authorization == null) {
+            return null;
+        }
+        HttpURLConnection con = openAvatarConnection(url, "GET", 10_000, authorization);
+        try {
+            int code = con.getResponseCode();
+            if (code != HttpURLConnection.HTTP_OK) {
+                logFine(aInfo + ": Avatar not loaded, HTTP " + code);
+                return null;
+            }
+            try (InputStream in = con.getInputStream()) {
+                return javax.imageio.ImageIO.read(in);
+            }
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    /**
+     * The {@code Authorization} header for the avatar endpoint: the WebDAV token from the login as {@code Bearer}.
+     * The device token is bound to this node and only valid on the P2P connection - over HTTP the server answers 403.
+     * Never mints a token, never sends the password.
+     *
+     * @return the header value, or {@code null} without a valid WebDAV token.
+     */
+    private String getAvatarAuthorization() {
+        String token = webdavToken;
+        return StringUtils.isNotBlank(token) && !Token.isExpired(token) ? "Bearer " + token : null;
+    }
+
+    /** Redirects are not followed: HttpURLConnection would re-send the Authorization header to the redirect host. */
+    private static HttpURLConnection openAvatarConnection(String url, String method, int readTimeout,
+        String authorization) throws IOException
+    {
+        HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
+        con.setRequestMethod(method);
+        con.setInstanceFollowRedirects(false);
+        con.setConnectTimeout(10_000);
+        con.setReadTimeout(readTimeout);
+        con.setRequestProperty("Authorization", authorization);
+        return con;
+    }
+
+    /**
      * ATTENTION: This password must not be used for long. It cannot be
      * purged/cleared from memory.
      *
@@ -2027,6 +2122,7 @@ public class ServerClient extends PFComponent {
             ConfigurationEntry.SERVER_FEDERATED_LOGIN.setValue(config, false);
             ServerClient client = new ServerClient(getController(), config);
             client.updateFolders = false;
+            client.renewLoginToken = false;
             return client;
         } catch (IOException e) {
             logWarning("Unable to connect to " + serviceInfo + ". " + e);
@@ -2198,6 +2294,8 @@ public class ServerClient extends PFComponent {
      * @return true if the cloud has joined the folder.
      */
     public boolean joinedByCloud(Folder folder) {
+        // Only servers of this cloud count, connected or not, plus federated ones (PFC-3203). A server from a
+        // copied folder database (another cloud) must not keep the folder from being backed up here.
         if (folder.hasMember(server)) {
             return true;
         }
@@ -2206,9 +2304,8 @@ public class ServerClient extends PFComponent {
                 return true;
             }
         }
-        // PFC-3203: Also check for other servers, possibly federation
-        for (Member member: folder.getMembersAsCollection()) {
-            if (member.isServer()) {
+        for (Member member : folder.getMembersAsCollection()) {
+            if (isClusterServer(member) || isFederatedServer(member)) {
                 return true;
             }
         }
@@ -2316,6 +2413,10 @@ public class ServerClient extends PFComponent {
                 }
                 hostingServer.updateInfo(hostingServerInfo);
                 hostingServer.setServer(true);
+                // Named by our server: part of this cloud, also before the node list arrived
+                if (!servers.contains(hostingServer)) {
+                    servers.add(hostingServer);
+                }
 
                 if (hostingServer.isConnected() || hostingServer.isConnecting()
                         || hostingServer.equals(server)) {

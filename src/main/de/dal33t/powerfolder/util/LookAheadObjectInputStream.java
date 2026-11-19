@@ -21,6 +21,7 @@ package de.dal33t.powerfolder.util;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InvalidClassException;
+import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectStreamClass;
 import java.util.logging.Level;
@@ -35,6 +36,16 @@ import java.util.logging.Logger;
 public class LookAheadObjectInputStream extends ObjectInputStream {
     private static final Logger LOG = Logger
         .getLogger(LookAheadObjectInputStream.class.getName());
+
+    // INT-1851: Bounds against allocation and CPU bombs. Legit messages stay far below (depth about 10).
+    static final long MAX_STREAM_BYTES = 64L * 1024 * 1024;
+    // Nested hash sets double the CPU per level: 24 keeps a bomb below a second. JVM option to raise it if ever needed.
+    static final long MAX_DEPTH = Long.getLong("powerfolder.deserialization.maxdepth", 24);
+    static final long MAX_REFERENCES = 4_000_000;
+    // Slack for arrays: block-data look-ahead and hash table rounding of small collections.
+    static final long ARRAY_SLACK_BYTES = 64 * 1024;
+
+    private final long streamSize;
 
     @Override
     protected Class<?> resolveClass(ObjectStreamClass desc)
@@ -58,6 +69,56 @@ public class LookAheadObjectInputStream extends ObjectInputStream {
     }
 
     public LookAheadObjectInputStream(InputStream in) throws IOException {
+        this(in, MAX_STREAM_BYTES);
+    }
+
+    /**
+     * @param streamSize
+     *            the bytes the stream holds at most. Arrays and collections must fit into the rest of it.
+     */
+    public LookAheadObjectInputStream(InputStream in, long streamSize) throws IOException {
         super(in);
+        this.streamSize = Math.min(streamSize, MAX_STREAM_BYTES);
+        ObjectInputFilter global = getObjectInputFilter();
+        ObjectInputFilter limits = this::checkLimits;
+        setObjectInputFilter(global == null ? limits : ObjectInputFilter.merge(limits, global));
+    }
+
+    private ObjectInputFilter.Status checkLimits(ObjectInputFilter.FilterInfo info) {
+        String refusal = null;
+        if (info.depth() > MAX_DEPTH) {
+            refusal = "nested deeper than " + MAX_DEPTH;
+        } else if (info.references() > MAX_REFERENCES) {
+            refusal = "more than " + MAX_REFERENCES + " objects";
+        } else if (info.streamBytes() > streamSize) {
+            refusal = "more than " + streamSize + " bytes";
+        } else if (info.arrayLength() > 0) {
+            // Each element takes at least its size in the stream (references one byte), so it must fit the rest.
+            long remaining = streamSize - info.streamBytes();
+            long elementBytes = elementBytes(info.serialClass());
+            if (info.arrayLength() * elementBytes > remaining + ARRAY_SLACK_BYTES) {
+                refusal = "array of " + info.arrayLength() + " elements exceeds the remaining " + remaining
+                    + " bytes";
+            }
+        }
+        if (refusal == null) {
+            return ObjectInputFilter.Status.UNDECIDED;
+        }
+        Class<?> serialClass = info.serialClass();
+        LOG.warning((serialClass != null ? serialClass.getName() : "Stream") + ": Refused deserialization, "
+            + refusal);
+        return ObjectInputFilter.Status.REJECTED;
+    }
+
+    private static long elementBytes(Class<?> arrayClass) {
+        Class<?> type = arrayClass != null ? arrayClass.getComponentType() : null;
+        if (type == long.class || type == double.class) {
+            return 8;
+        } else if (type == int.class || type == float.class) {
+            return 4;
+        } else if (type == short.class || type == char.class) {
+            return 2;
+        }
+        return 1;
     }
 }

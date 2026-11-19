@@ -76,6 +76,10 @@ public class Token implements Serializable {
     private static final long ACCOUNT_REGISTER_TIMEOUT = 1000L * 60 * 60 * 24 * 365;
     // PF-895: 1 day:
     private static final long OAUTH_ACCESS_TOKEN_VALIDITY = 1000L * 60 * 60 * 24;
+    // INT-1829: 1 year - used to be the 1337 years of a service token
+    private static final long OAUTH_REFRESH_TOKEN_VALIDITY = 1000L * 60 * 60 * 24 * 365;
+    // INT-1836: OAuth2 authorization codes are short-lived and single-use
+    private static final long OAUTH_CODE_TIMEOUT = 1000L * 60;
     // PF-615: OCM
     private static final long OCM_TOKEN_TIMEOUT = 1000L * 60 * 30;
     // Password-reset links: single-use and short-lived (OWASP Forgot Password recommendation)
@@ -86,6 +90,15 @@ public class Token implements Serializable {
     private static final long MIGRATION_PASSWORD_TOKEN_TIMEOUT = 1000L * 60 * 60 * 24 * 28;
 
     public static final String NOTES_PASSWORD_RESET_PREFIX = "password_reset:";
+    public static final String NOTES_OAUTH_CODE_PREFIX = "oauth_code:";
+    public static final String NOTES_WOPI_PREFIX = "wopi:";
+    // INT-1902: the file name comes last, so it may contain the separator
+    private static final String WOPI_SEPARATOR = "\n";
+    /** INT-1902: positions in {@link #getWOPIBinding()}. */
+    public static final int WOPI_ACCOUNT = 0, WOPI_LINK = 1, WOPI_FOLDER = 2, WOPI_CAN_WRITE = 3,
+        WOPI_LINK_PASSWORD = 4, WOPI_FILE = 5;
+    /** Length of the notes column. */
+    public static final int NOTES_MAX_LENGTH = 1024;
 
     public static final String NOTES_MCP_PREFIX = "mcp:";
 
@@ -111,7 +124,7 @@ public class Token implements Serializable {
     @JoinColumn(name = "serviceInfo_id")
     private ServerInfo serviceInfo;
 
-    @Column(length = 1024)
+    @Column(length = NOTES_MAX_LENGTH)
     private String notes;
 
     private Token() {
@@ -243,14 +256,14 @@ public class Token implements Serializable {
     }
 
     /**
-     * An infinitely long valid refresh token to get a new valid OAuth access token.
+     * A refresh token (1 year) to get a new valid OAuth access token.
      *
      * @param aInfo
      * @return The refresh token.
      */
     public static Token newOAuthRefreshToken(AccountInfo aInfo) {
 
-        Token token = newAccessToken(SERVICE_TOKEN_TIMEOUT, aInfo);
+        Token token = newAccessToken(OAUTH_REFRESH_TOKEN_VALIDITY, aInfo);
         token.setNotes("refresh_token");
         return token;
     }
@@ -268,6 +281,95 @@ public class Token implements Serializable {
         Token token = newAccessToken(validMS, aInfo);
         token.setNotes(kind + "\n" + NOTES_MCP_PREFIX + clientId);
         return token;
+    }
+
+    /**
+     * INT-1836: A single-use OAuth2 authorization code (60 seconds). Like a password-reset token it carries NO
+     * accountInfo, so it can never be used to log in; account, client ID and redirect URI are bound via the notes.
+     */
+    public static Token newOAuthCode(String accountOID, String clientID, String redirectURI) {
+        Reject.ifFalse(isOAuthCodeBindable(accountOID, clientID, redirectURI), "OAuth code binding invalid");
+        Token token = new Token(new Date(System.currentTimeMillis() + OAUTH_CODE_TIMEOUT), null, null, null);
+        token.setNotes(oAuthCodeNotes(accountOID, clientID, redirectURI));
+        return token;
+    }
+
+    /**
+     * @return true if an OAuth2 authorization code can be bound to these values: none blank, no line break in
+     *         account OID or client ID, and all of it fits into the notes.
+     */
+    public static boolean isOAuthCodeBindable(String accountOID, String clientID, String redirectURI) {
+        return StringUtils.isNotBlank(accountOID) && StringUtils.isNotBlank(clientID)
+            && StringUtils.isNotBlank(redirectURI) && (accountOID + clientID).indexOf('\n') < 0
+            && oAuthCodeNotes(accountOID, clientID, redirectURI).length() <= NOTES_MAX_LENGTH;
+    }
+
+    private static String oAuthCodeNotes(String accountOID, String clientID, String redirectURI) {
+        return NOTES_OAUTH_CODE_PREFIX + accountOID + "\n" + clientID + "\n" + redirectURI;
+    }
+
+    /**
+     * @return the OID of the account this OAuth2 authorization code is bound to, or null if this is no such code.
+     */
+    public String getOAuthCodeAccountOID() {
+        String[] binding = getOAuthCodeBinding();
+        return binding != null ? binding[0] : null;
+    }
+
+    /**
+     * @return true if this is an OAuth2 authorization code issued to exactly this client ID and redirect URI.
+     */
+    public boolean isOAuthCodeFor(String clientID, String redirectURI) {
+        String[] binding = getOAuthCodeBinding();
+        return binding != null && binding[1].equals(clientID) && binding[2].equals(redirectURI);
+    }
+
+    private String[] getOAuthCodeBinding() {
+        if (accountInfo != null || notes == null || !notes.startsWith(NOTES_OAUTH_CODE_PREFIX)) {
+            return null;
+        }
+        String[] binding = notes.substring(NOTES_OAUTH_CODE_PREFIX.length()).split("\n", 3);
+        return binding.length == 3 ? binding : null;
+    }
+
+    /**
+     * INT-1902: A WOPI access token for one file. Like an OAuth code it carries NO accountInfo, so it can never be
+     * used to log in; account (blank for a link visitor), file link with its password fingerprint, folder, file and
+     * write right are bound via notes.
+     *
+     * @throws IllegalArgumentException if the binding does not fit into the notes ({@link #NOTES_MAX_LENGTH}).
+     */
+    public static Token newWOPIToken(long validMS, String accountOID, String fileLinkID, String linkPassword,
+        String folderID, String relativeName, boolean canWrite)
+    {
+        Reject.ifFalse(validMS > 0, "Invalid time");
+        Reject.ifBlank(folderID, "Folder ID");
+        Reject.ifBlank(relativeName, "Relative name");
+        Reject.ifTrue(StringUtils.isBlank(accountOID) && StringUtils.isBlank(fileLinkID), "Neither account nor link");
+        String notes = NOTES_WOPI_PREFIX + String.join(WOPI_SEPARATOR, accountOID == null ? "" : accountOID,
+            fileLinkID == null ? "" : fileLinkID, folderID, String.valueOf(canWrite),
+            linkPassword == null ? "" : linkPassword, relativeName);
+        Reject.ifTrue(notes.length() > NOTES_MAX_LENGTH, "File name too long for a WOPI token");
+        Token token = new Token(new Date(System.currentTimeMillis() + validMS), null, null, null);
+        token.setNotes(notes);
+        return token;
+    }
+
+    /**
+     * @return the binding of this WOPI token, indexed by {@link #WOPI_ACCOUNT} ... {@link #WOPI_FILE} (account, link
+     *         and link password may be empty), or null if this is no WOPI token.
+     */
+    /** @return how the notes of every WOPI token of the account start. */
+    public static String getWOPINotesPrefix(String accountOID) {
+        return NOTES_WOPI_PREFIX + accountOID + WOPI_SEPARATOR;
+    }
+
+    public String[] getWOPIBinding() {
+        if (accountInfo != null || notes == null || !notes.startsWith(NOTES_WOPI_PREFIX)) {
+            return null;
+        }
+        String[] binding = notes.substring(NOTES_WOPI_PREFIX.length()).split(WOPI_SEPARATOR, WOPI_FILE + 1);
+        return binding.length == WOPI_FILE + 1 ? binding : null;
     }
 
     /**
@@ -336,6 +438,15 @@ public class Token implements Serializable {
                 && matches(secretCandiate);
     }
 
+    /**
+     * INT-1902: {@link #validate(String)} that remembers a correct secret for a while ({@link LoginUtil#matchesCached})
+     * - for a token checked on every request of a session. Expiry and revocation are checked every time.
+     */
+    public boolean validateCached(String secretCandidate) {
+        return !isExpired(secretCandidate) && isValid() && getId().equals(extractId(secretCandidate))
+            && LoginUtil.matchesCached(secretCandidate, secrect);
+    }
+
     public boolean isValid() {
         return hasSecret() && !revoked && !isExpired();
     }
@@ -366,6 +477,22 @@ public class Token implements Serializable {
 
     public Date getValidTo() {
         return validTo;
+    }
+
+    /**
+     * INT-1829: Shortens the lifetime to at most maxMS from now. Never extends it. The expiry encoded in an already
+     * generated secret stays, the stored one rules.
+     *
+     * @return true if the expiry was lowered.
+     */
+    public boolean capValidTo(long maxMS) {
+        Reject.ifFalse(maxMS > 0, "Invalid time");
+        long latest = System.currentTimeMillis() + maxMS;
+        if (validTo.getTime() <= latest) {
+            return false;
+        }
+        validTo = new Date(latest);
+        return true;
     }
 
     public MemberInfo getNodeInfo() {
@@ -501,8 +628,29 @@ public class Token implements Serializable {
     }
 
     public static boolean isExpired(String tokenString) {
-        if (StringUtils.isBlank(tokenString)) {
+        return System.currentTimeMillis() > getValidTo(tokenString);
+    }
+
+    /**
+     * INT-1829: Whether a client should request a fresh token instead of this one: expired, expiring within
+     * renewBeforeMS, or encoding an expiry more than maxMS ahead (issued before the server capped lifetimes).
+     */
+    public static boolean isDueForRenewal(String tokenString, long renewBeforeMS, long maxMS) {
+        long validTo = getValidTo(tokenString);
+        if (validTo == Long.MIN_VALUE) {
             return true;
+        }
+        long remaining = validTo - System.currentTimeMillis();
+        return remaining < renewBeforeMS || remaining > maxMS;
+    }
+
+    /**
+     * @return the expiry encoded in a token secret (ms), or {@link Long#MIN_VALUE} if not decodable. Does NOT
+     *         validate the secret.
+     */
+    public static long getValidTo(String tokenString) {
+        if (StringUtils.isBlank(tokenString)) {
+            return Long.MIN_VALUE;
         }
         int i = tokenString.lastIndexOf(SEPARATOR);
         if (i >= 0) {
@@ -513,21 +661,19 @@ public class Token implements Serializable {
             otpArr = Base58.decode(tokenString);
         } catch (Exception e) {
             // Illegal OTP
-            return true;
+            return Long.MIN_VALUE;
         }
         if (otpArr.length < 8) {
-            return true;
+            return Long.MIN_VALUE;
         }
-        long validTo;
         try {
             ByteBuffer buffer = ByteBuffer.allocate(8);
             buffer.put(otpArr, 0, 8);
             buffer.flip();// need flip
-            validTo = buffer.getLong();
+            return buffer.getLong();
         } catch (Exception e) {
-            return true;
+            return Long.MIN_VALUE;
         }
-        return System.currentTimeMillis() > validTo;
     }
 
     @Override

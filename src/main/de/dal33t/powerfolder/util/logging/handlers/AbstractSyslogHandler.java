@@ -29,6 +29,7 @@ import java.util.logging.ErrorManager;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
+import java.util.regex.Pattern;
 
 /**
  * Base class for syslog handlers (UDP, TCP, TLS).
@@ -47,6 +48,9 @@ import java.util.logging.LogRecord;
  * @author <a href="mailto:sprajc@powerfolder.com">Christian Sprajc</a>
  */
 public abstract class AbstractSyslogHandler extends Handler {
+
+    /** A line break and the indentation after it, e.g. before "at" in a stack trace. */
+    private static final Pattern LINE_BREAK = Pattern.compile("\\R\\s*");
 
     private String prefix;
     private SimpleDateFormat smf;
@@ -172,16 +176,20 @@ public abstract class AbstractSyslogHandler extends Handler {
                 ? getFormatter().formatMessage(record)
                 : record.getMessage();
 
-        if (baseMessage != null) {
-            message.append(baseMessage.replace("\0", ""));
-        }
-
+        String text = baseMessage != null ? baseMessage : "";
         if (record.getThrown() != null) {
-            message.append(System.lineSeparator());
-            message.append(stackTraceToString(record.getThrown()));
+            text += System.lineSeparator() + stackTraceToString(record.getThrown());
         }
-
+        message.append(oneLine(text));
         return message.toString();
+    }
+
+    /**
+     * One record, one syslog message: a receiver splits at every line break (TCP framing ends a message with one),
+     * so the lines of a message or stack trace are joined with " | ".
+     */
+    static String oneLine(String text) {
+        return LINE_BREAK.matcher(text.replace("\0", "").strip()).replaceAll(" | ");
     }
 
     protected byte[] concat(byte[] headerData, byte[] messageData) {
@@ -230,7 +238,7 @@ public abstract class AbstractSyslogHandler extends Handler {
         PrintWriter pw = new PrintWriter(sw);
         throwable.printStackTrace(pw);
         pw.flush();
-        return sw.toString().replace("\0", "");
+        return sw.toString();
     }
 
     private String getPID(String fallback) {

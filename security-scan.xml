@@ -49,15 +49,19 @@
             <arg value="JSON"/>
             <arg value="--failOnCVSS"/>
             <arg value="${cvss.fail.threshold}"/>
+            <arg value="--suppression"/>
+            <arg value="${basedir}/dependency-check-suppressions.xml"/>
             <arg value="--disableAssembly"/>
             <arg value="--disableOssIndex"/>
             <arg value="--nvdApiKey" if:set="nvd.api.key.set"/>
             <arg value="${env.NVD_API_KEY}" if:set="nvd.api.key.set"/>
         </exec>
-        <condition property="dc.vulnerabilities.found">
-            <not><equals arg1="${dc.result}" arg2="0"/></not>
-        </condition>
-        <echo if:set="dc.vulnerabilities.found" level="warning" message="WARNING: Vulnerabilities with CVSS >= ${cvss.fail.threshold} were found! Check reports in ${reports.dir}"/>
+        <!-- A non-zero exit is a finding (CVSS >= threshold) or a scan error (e.g. NVD update): both fail the build -->
+        <fail message="dependency-check exit ${dc.result}: CVSS &gt;= ${cvss.fail.threshold} findings or scan error">
+            <condition>
+                <not><equals arg1="${dc.result}" arg2="0"/></not>
+            </condition>
+        </fail>
     </target>
 
     <target name="clean">

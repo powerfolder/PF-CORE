@@ -45,6 +45,7 @@ import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 
 /**
  * Shared implementation of download managers. This class leaves details on what
@@ -389,9 +390,12 @@ public abstract class AbstractDownloadManager extends PFComponent implements
     }
 
     protected boolean isNeedingFilePartsRecord() {
-        return !isCompleted() && remotePartRecord == null
-            && fileInfo.getSize() >= Constants.MIN_SIZE_FOR_PARTTRANSFERS
-            && fileInfo.diskFileExists(getController());
+        if (isCompleted() || remotePartRecord != null || fileInfo.getSize() < Constants.MIN_SIZE_FOR_PARTTRANSFERS) {
+            return false;
+        }
+        // PFC-3661: Only a local file can be matched. A directory at this path is replaced by the full download.
+        Path file = getFile();
+        return file != null && Files.isRegularFile(file);
     }
 
     protected void matchAndCopyData() throws BrokenDownloadException,
@@ -406,10 +410,11 @@ public abstract class AbstractDownloadManager extends PFComponent implements
                     setTransferState(percentageReached);
                 }
             };
-            Callable<List<MatchInfo>> mInfoWorker = new MatchResultWorker(
-                remotePartRecord, src, transferObs);
-            List<MatchInfo> mInfoRes = null;
-            mInfoRes = mInfoWorker.call();
+            // PFC-3660: A broken, aborted or superseded download, or one without sources, stops matching right away
+            BooleanSupplier cancelled = () -> isDone() || getSources().isEmpty();
+            Callable<List<MatchInfo>> mInfoWorker = new MatchResultWorker(remotePartRecord, src, transferObs,
+                cancelled);
+            List<MatchInfo> mInfoRes = mInfoWorker.call();
 
             if (isFine()) {
                 logFine("Matches: "
@@ -420,8 +425,8 @@ public abstract class AbstractDownloadManager extends PFComponent implements
                     + fileInfo.toDetailString());
             }
             setTransferState(TransferState.COPYING);
-            Callable<FilePartsState> pStateWorker = new MatchCopyWorker(src,
-                getTempFile(), remotePartRecord, mInfoRes, transferObs);
+            Callable<FilePartsState> pStateWorker = new MatchCopyWorker(src, getTempFile(), remotePartRecord, mInfoRes,
+                transferObs, cancelled);
             FilePartsState calcedState = pStateWorker.call();
             if (calcedState.getFileLength() != fileInfo.getSize()) {
 
@@ -440,7 +445,7 @@ public abstract class AbstractDownloadManager extends PFComponent implements
         } catch (EOFException e) {
             throw new BrokenDownloadException(TransferProblem.IO_EXCEPTION, e);
         } catch (IOException e) {
-            logWarning(this + ": testDeltaFileChangedMultiple BrokenDownloadException: " + e, e);
+            logWarning(this + ": Delta matching failed: " + e, e);
             throw new BrokenDownloadException(TransferProblem.IO_EXCEPTION, e);
         } catch (InterruptedException e) {
             throw e;
@@ -1126,6 +1131,10 @@ public abstract class AbstractDownloadManager extends PFComponent implements
                                 e.toString());
                         } catch (InterruptedException e) {
                             logFiner("InterruptedException", e);
+                            // PFC-3660: Matching stopped because the last source left
+                            if (!isDone() && getSources().isEmpty()) {
+                                setBroken(TransferProblem.BROKEN_DOWNLOAD, "Out of sources");
+                            }
                         }
                     }
                 });

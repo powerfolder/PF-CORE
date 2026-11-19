@@ -31,11 +31,17 @@ import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CharsetEncoder;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -55,25 +61,31 @@ public class LoginUtil {
     public static final String ARGON2_DIGEST = "ARGON2ID";
 
     /**
-     * PFS-5539: Argon2id password hashing (RFC 9106).
-     * Controlled by server config "security.password.argon2" (default: true).
-     * When disabled, falls back to SHA-256 for new passwords and skips migration.
+     * PFS-5539: Argon2id password hashing (RFC 9106). INT-1829: new passwords are always hashed with Argon2id - there
+     * is no fallback to SHA-256 anymore. MD5 / SHA-256 hashes are only verified, never created.
      */
-    private static volatile boolean useArgon2 = true;
-
-    public static void setUseArgon2(boolean enabled) {
-        useArgon2 = enabled;
-    }
-
-    public static boolean isArgon2Enabled() {
-        return useArgon2;
-    }
-
     private static final int ARGON2_ITERATIONS = 5;
     private static final int ARGON2_MEMORY_KB = 65536;
     private static final int ARGON2_PARALLELISM = 1;
     private static final int ARGON2_HASH_LENGTH = 32;
     private static final int ARGON2_SALT_LENGTH = 16;
+
+    // PFS-5980: correct passwords remembered by matchesCached
+    private static final int VERIFIED_PASSWORDS_MAX = 10_000;
+    private static final SimpleCache<String, Boolean> VERIFIED_PASSWORDS = new SimpleCache<>(
+        Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Pair<Date, Boolean>> eldest) {
+                return size() > VERIFIED_PASSWORDS_MAX;
+            }
+        }), 10, TimeUnit.MINUTES);
+    private static final byte[] VERIFIED_PASSWORD_PEPPER = new byte[16];
+    /** Test hook: verifications run by matchesCached. */
+    static final AtomicInteger VERIFICATIONS = new AtomicInteger();
+
+    static {
+        new SecureRandom().nextBytes(VERIFIED_PASSWORD_PEPPER);
+    }
     /**
      * PFS-862: OTP validity
      */
@@ -238,6 +250,49 @@ public class LoginUtil {
         return false;
     }
 
+    /**
+     * PFS-5980: {@link #matches(char[], String)} that remembers a correct password for a while, keyed by a peppered
+     * digest of hash and candidate - never in clear, and a changed hash never matches an old entry. Wrong passwords
+     * are never remembered.
+     */
+    public static boolean matchesCached(String pwCandidate, String hashedPW) {
+        if (pwCandidate == null || StringUtils.isBlank(hashedPW)) {
+            return matches(Util.toCharArray(pwCandidate), hashedPW);
+        }
+        String key = verifiedPasswordKey(pwCandidate, hashedPW);
+        if (VERIFIED_PASSWORDS.getValidEntry(key) != null) {
+            return true;
+        }
+        boolean correct = verify(pwCandidate, hashedPW);
+        if (correct) {
+            VERIFIED_PASSWORDS.put(key, Boolean.TRUE);
+        }
+        return correct;
+    }
+
+    private static boolean verify(String pwCandidate, String hashedPW) {
+        VERIFICATIONS.incrementAndGet();
+        return matches(pwCandidate.toCharArray(), hashedPW);
+    }
+
+    /** Test hook: forget all remembered passwords. */
+    static void clearVerifiedPasswords() {
+        VERIFIED_PASSWORDS.invalidateAll();
+    }
+
+    private static String verifiedPasswordKey(String pwCandidate, String hashedPW) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance(SHA256_HASH_DIGEST);
+            digest.update(VERIFIED_PASSWORD_PEPPER);
+            digest.update(hashedPW.getBytes(StandardCharsets.UTF_8));
+            digest.update((byte) 0);
+            digest.update(pwCandidate.getBytes(StandardCharsets.UTF_8));
+            return java.util.Base64.getEncoder().encodeToString(digest.digest());
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private static boolean matchesArgon2(char[] pwCandidate, String saltBase64, String expectedHashBase64) {
         try {
             byte[] salt = Base64.decode(saltBase64);
@@ -265,15 +320,27 @@ public class LoginUtil {
     }
 
     /**
-     * @return true if the stored hash uses a legacy algorithm and should be
-     *         re-hashed with Argon2id on next successful login.
-     */
-    /**
-     * @return true if the password should be migrated to Argon2id.
-     * Returns false when Argon2 is disabled or the password is already Argon2id.
+     * @return true if the password should be migrated to Argon2id: it is stored in any other form.
      */
     public static boolean needsRehash(String hashedPW) {
-        return useArgon2 && hashedPW != null && !hashedPW.startsWith(ARGON2_DIGEST + ":");
+        return hashedPW != null && !hashedPW.startsWith(ARGON2_DIGEST + ":");
+    }
+
+    /**
+     * INT-1829: @return true if the stored password is a legacy MD5 / SHA-256 hash (crackable offline) or clear text.
+     *         Blank and Argon2id passwords are not legacy; neither are non-password markers like a Shibboleth token.
+     */
+    public static boolean isLegacyHash(String hashedPW) {
+        if (StringUtils.isBlank(hashedPW) || hashedPW.startsWith(ARGON2_DIGEST + ":")) {
+            return false;
+        }
+        String[] parts = hashedPW.split(":");
+        if (parts.length == 3) {
+            return parts[0].equalsIgnoreCase(MD5_HASH_DIGEST) || parts[0].equalsIgnoreCase(SHA256_HASH_DIGEST);
+        }
+        // Clear text, the same rule as matches()
+        return !hashedPW.startsWith(MD5_HASH_DIGEST) && !hashedPW.startsWith(SHA256_HASH_DIGEST)
+            && !hashedPW.contains(":");
     }
 
     public static boolean isHashed(String password) {
@@ -293,17 +360,13 @@ public class LoginUtil {
     }
 
     /**
-     * Hashes a password with Argon2id (if enabled) or SHA-256 (legacy fallback).
-     * Format: "ARGON2ID:base64(salt):base64(hash)" or "SHA-256:salt:base64(hash)"
+     * Hashes a password with Argon2id. Format: "ARGON2ID:base64(salt):base64(hash)"
      */
     public static String hashAndSalt(char[] password) {
         if (password == null || password.length == 0) {
             return null;
         }
-        if (useArgon2) {
-            return hashArgon2(password);
-        }
-        return hashAndSaltLegacy(new String(password));
+        return hashArgon2(password);
     }
 
     private static String hashArgon2(char[] password) {
@@ -326,13 +389,9 @@ public class LoginUtil {
         return ARGON2_DIGEST + ':' + Base64.encodeBytes(salt) + ':' + Base64.encodeBytes(hash);
     }
 
-    private static String hashAndSaltLegacy(String password) {
-        String salt = IdGenerator.makeId();
-        String digest = getPreferredDigest().getAlgorithm();
-        return digest + ':' + salt + ':' + hash(digest, password, salt);
-    }
-
     /**
+     * Legacy digest (1597 plain rounds): only to verify stored MD5 / SHA-256 hashes - never to store a new password.
+     *
      * @param password
      *            the password to process
      * @return the hashed password and salt.
@@ -504,17 +563,6 @@ public class LoginUtil {
         } catch (NoSuchAlgorithmException e) {
             throw new RuntimeException(e.getMessage());
         }
-    }
-
-    /**
-     * Returns an MD5 MessageDigest.
-     * 
-     * @return An MD5 digest instance.
-     * @throws RuntimeException
-     *             when a {@link NoSuchAlgorithmException} is caught,
-     */
-    private static MessageDigest getPreferredDigest() {
-        return getDigest(SHA256_HASH_DIGEST);
     }
 
     /**

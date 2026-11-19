@@ -246,6 +246,11 @@ public class Debug {
             b.append("\nOS: " + System.getProperty("os.name"));
             b.append("\nJava: " + JavaVersion.systemVersion().toString() + " ("
                 + System.getProperty("java.vendor") + ')');
+            // PFS-5994
+            String unsupportedJava = JavaVersion.unsupportedReason();
+            if (unsupportedJava != null) {
+                b.append("\nWARNING: " + unsupportedJava);
+            }
             long usedMemory =  Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory();
             b.append("\nMemory: " + Format.formatBytesShort(usedMemory)
                     + "/" + Format.formatBytesShort(Runtime.getRuntime().totalMemory())
@@ -415,20 +420,7 @@ public class Debug {
             for (Object sortedConfigKey : sortedConfigKeys) {
                 String key = (String) sortedConfigKey;
                 String value = config.getProperty(key);
-                // Erase all passwords
-                if (key.toLowerCase().contains("password")) {
-                    value = "XXX-erased-XXX";
-                }
-                if (key.toLowerCase().contains("passphrase")) {
-                    value = "XXX-erased-XXX";
-                }
-                if (key.toLowerCase().contains("license")) {
-                    value = "XXX-erased-XXX";
-                }
-                if (key.toLowerCase().contains("login.admin.iplist")) {
-                    value = "XXX-erased-XXX";
-                }
-                if (key.toLowerCase().contains("secret.key")) {
+                if (isSecretKey(key)) {
                     value = "XXX-erased-XXX";
                 }
                 b.append("\n" + key + "=" + value);
@@ -1165,5 +1157,29 @@ public class Debug {
         protected DateFormat initialValue() {
             return new SimpleDateFormat("dd-MM-yyyy HH:mm");
         }
+    }
+
+    /**
+     * INT-1907: config keys whose value never goes into a debug report. A part of the key name decides - tokens, JWT
+     * and API keys slipped through when only passwords and "secret.key" were masked. "secrect" catches the misspelt
+     * avangate key. Not "auth" or "bind" alone: they would hide settings support needs (authentication order,
+     * net.bindaddress, cmis.binding). Keys ending in ".seconds" are lifetimes, not secrets.
+     */
+    private static final String[] SECRET_KEY_PARTS = {"password", "passphrase", "license", "login.admin.iplist",
+        "secret", "secrect", "token", "jwt", "apikey", "api.key", "api_key", "credential", "bind.dn", "binddn",
+        "private.key", "privatekey"};
+
+    /** INT-1907: whether the value of this config key is masked in the debug report. */
+    public static boolean isSecretKey(String key) {
+        String lower = key.toLowerCase();
+        if (lower.endsWith(".seconds")) {
+            return false;
+        }
+        for (String part : SECRET_KEY_PARTS) {
+            if (lower.contains(part)) {
+                return true;
+            }
+        }
+        return false;
     }
 }

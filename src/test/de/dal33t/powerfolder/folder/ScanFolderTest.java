@@ -84,6 +84,44 @@ public class ScanFolderTest extends ControllerTestCase {
         }
     }
 
+    /**
+     * INT-1844: Second line of defence - even a name that got past FileInfo never resolves outside the folder.
+     */
+    @Test
+    public void testDiskFileStaysInsideFolder() throws Exception {
+        java.lang.reflect.Field field = FileInfo.class.getDeclaredField("fileName");
+        field.setAccessible(true);
+        // Windows: encodeIllegalChars already defuses "../", but a backslash separates there.
+        String sep = OSUtil.isWindowsSystem() ? "\\" : "/";
+        for (String name : new String[]{".." + sep + "x.txt", "a" + sep + ".." + sep + ".." + sep + "x.txt"}) {
+            FileInfo fInfo = FileInfoFactory.lookupInstance(getFolder().getInfo(), "a/escape.txt");
+            field.set(fInfo, name);
+            assertThrows(SecurityException.class, () -> getFolder().getDiskFile(fInfo), name);
+        }
+        FileInfo inside = FileInfoFactory.lookupInstance(getFolder().getInfo(), "a/..hidden/b..c.txt");
+        assertEquals(getFolder().getLocalBase().resolve("a/..hidden/b..c.txt"), getFolder().getDiskFile(inside));
+        // INT-1840: A drive-relative name ("C:x") is a plain name inside the folder, never a path on drive C:.
+        FileInfo driveLike = FileInfoFactory.lookupInstance(getFolder().getInfo(), "C:x/y.txt");
+        assertTrue(getFolder().getDiskFile(driveLike).normalize().startsWith(getFolder().getLocalBase().normalize()));
+    }
+
+    /**
+     * INT-1844: A download whose name escapes the folder is dropped, nothing is written outside of the folder.
+     */
+    @Test
+    public void testEscapingDownloadIsNotScanned() throws Exception {
+        java.lang.reflect.Field field = FileInfo.class.getDeclaredField("fileName");
+        field.setAccessible(true);
+        String sep = OSUtil.isWindowsSystem() ? "\\" : "/";
+        String name = ".." + sep + "INT-1844-escaped.txt";
+        FileInfo fInfo = FileInfoFactory.lookupInstance(getFolder().getInfo(), "escape.txt");
+        field.set(fInfo, name);
+        Path tempFile = TestHelper.createRandomFile(getFolder().getSystemSubDir(), 100);
+
+        assertFalse(getFolder().scanDownloadFile(fInfo, tempFile));
+        assertFalse(Files.exists(getFolder().getLocalBase().getParent().resolve("INT-1844-escaped.txt")));
+    }
+
     @Test
     public void testScanChangedFileMethod() throws IOException {
         Path file = TestHelper.createRandomFile(getFolder().getLocalBase(),
