@@ -18,16 +18,22 @@
 package de.dal33t.powerfolder.ui.e2ee;
 
 import java.awt.Component;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.nio.file.Path;
 import java.util.List;
 
+import javax.swing.Box;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
-import javax.swing.JTextField;
+import javax.swing.JPanel;
+import javax.swing.JProgressBar;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 import com.jgoodies.forms.builder.PanelBuilder;
@@ -42,9 +48,9 @@ import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
 import de.dal33t.powerfolder.util.Translation;
 
 /**
- * PF-1968: Shows the values for the Cryptomator vault wizard (vault name, location), launches Cryptomator and waits
- * until the vault exists. The values stay visible while the user works in Cryptomator. The user may also select a
- * vault created elsewhere.
+ * PF-1968: Starts Cryptomator right away (vault name already in the clipboard) and shows the steps of its vault
+ * wizard with the two values to enter, while it waits until the vault exists. The user may also select a vault
+ * created elsewhere.
  */
 public class CryptomatorVaultDialog extends BaseDialog {
 
@@ -78,6 +84,11 @@ public class CryptomatorVaultDialog extends BaseDialog {
      * @return the root directory of the vault or null if cancelled.
      */
     public Path waitForVault() {
+        // The user needs the name first: it is already in the clipboard when Cryptomator comes up
+        copyToClipboard(vaultName);
+        if (!CryptomatorSupport.launch()) {
+            SwingUtilities.invokeLater(this::showStartFailed);
+        }
         pollTimer.start();
         try {
             open();
@@ -97,65 +108,92 @@ public class CryptomatorVaultDialog extends BaseDialog {
         return null;
     }
 
+    /**
+     * A heading and the four steps of Cryptomator's wizard; the two values to enter each with a copy button.
+     */
     @Override
     protected JComponent getContent() {
-        String location = baseDir.toAbsolutePath().toString();
-        JLabel intro = wrappedLabel(Translation.get("e2ee.create.intro"), false);
-        JLabel mountWarning = wrappedLabel(Translation.get("e2ee.create.mount_warning", location), true);
-
-        openCryptomatorButton = new JButton(Translation.get("e2ee.create.open_cryptomator"));
-        openCryptomatorButton.addActionListener(e -> {
-            if (!CryptomatorSupport.launch()) {
-                DialogFactory.genericDialog(getController(), getTitle(), Translation.get("e2ee.create.start_failed"),
-                    GenericDialogType.WARN);
-            }
-        });
-
-        FormLayout layout = new FormLayout("pref, 3dlu, fill:120dlu:grow, 3dlu, pref",
-            "pref, 7dlu, pref, 3dlu, pref, 7dlu, pref, 7dlu, pref, 7dlu, pref");
+        FormLayout layout = new FormLayout("right:pref, 4dlu, pref, 4dlu, fill:pref:grow, 4dlu, pref",
+            "pref, 9dlu, pref, 6dlu, pref, 6dlu, pref, 6dlu, pref, 12dlu, pref");
         PanelBuilder builder = new PanelBuilder(layout);
         CellConstraints cc = new CellConstraints();
 
-        builder.add(intro, cc.xyw(1, 1, 5));
-        addCopyRow(builder, cc, 3, Translation.get("e2ee.create.vault_name"), vaultName);
-        addCopyRow(builder, cc, 5, Translation.get("e2ee.create.location"), location);
-        builder.add(mountWarning, cc.xyw(1, 7, 5));
-        builder.add(openCryptomatorButton, cc.xyw(1, 9, 5, "left, center"));
-        builder.add(new JLabel(Translation.get("e2ee.create.waiting")), cc.xyw(1, 11, 5));
+        JLabel heading = new JLabel(Translation.get("e2ee.create.heading"));
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD, heading.getFont().getSize2D() * 1.15f));
+        builder.add(heading, cc.xyw(1, 1, 7));
+
+        addStep(builder, cc, 3, 1, wrappedLabel(Translation.get("e2ee.create.step_add")), null);
+        addStep(builder, cc, 5, 2, new JLabel(Translation.get("e2ee.create.step_name")), vaultName);
+        addStep(builder, cc, 7, 3, new JLabel(Translation.get("e2ee.create.step_location")),
+            baseDir.toAbsolutePath().toString());
+        addStep(builder, cc, 9, 4, wrappedLabel(Translation.get("e2ee.create.step_password")), null);
+
+        JProgressBar progress = new JProgressBar();
+        progress.setIndeterminate(true);
+        progress.setPreferredSize(new Dimension(48, progress.getPreferredSize().height));
+        JPanel waiting = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        waiting.setOpaque(false);
+        waiting.add(progress);
+        waiting.add(Box.createHorizontalStrut(8));
+        waiting.add(new JLabel(Translation.get("e2ee.create.waiting")));
+        builder.add(waiting, cc.xyw(1, 11, 7));
         return builder.getPanel();
     }
 
-    /** A label that wraps its text at {@link #TEXT_WIDTH}, as high as the text needs. */
-    private static JLabel wrappedLabel(String text, boolean bold) {
-        String html = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-        if (bold) {
-            html = "<b>" + html + "</b>";
+    /**
+     * One numbered step: the text, and if a value is given the value in bold plus a copy button.
+     */
+    private static void addStep(PanelBuilder builder, CellConstraints cc, int row, int number, JLabel text,
+        String value)
+    {
+        JLabel numberLabel = new JLabel(number + ".");
+        numberLabel.setFont(numberLabel.getFont().deriveFont(Font.BOLD));
+        builder.add(numberLabel, cc.xy(1, row, "right, top"));
+        if (value == null) {
+            builder.add(text, cc.xyw(3, row, 5));
+            return;
         }
+        JLabel valueLabel = new JLabel(value);
+        valueLabel.setFont(valueLabel.getFont().deriveFont(Font.BOLD));
+        JButton copyButton = new JButton(Translation.get("e2ee.create.copy"));
+        copyButton.addActionListener(e -> copyToClipboard(value));
+        builder.add(text, cc.xy(3, row));
+        builder.add(valueLabel, cc.xy(5, row));
+        builder.add(copyButton, cc.xy(7, row));
+    }
+
+    /** A label that wraps its text at {@link #TEXT_WIDTH}, as high as the text needs. */
+    private static JLabel wrappedLabel(String text) {
+        String html = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
         return new JLabel("<html><body style='width: " + TEXT_WIDTH + "px'>" + html + "</body></html>");
     }
 
-    private static void addCopyRow(PanelBuilder builder, CellConstraints cc, int row, String label, String value) {
-        JTextField field = new JTextField(value);
-        field.setEditable(false);
-        JButton copyButton = new JButton(Translation.get("e2ee.create.copy"));
-        copyButton.addActionListener(
-            e -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(value), null));
-        builder.add(new JLabel(label), cc.xy(1, row));
-        builder.add(field, cc.xy(3, row));
-        builder.add(copyButton, cc.xy(5, row));
+    private static void copyToClipboard(String value) {
+        Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(value), null);
+    }
+
+    private void showStartFailed() {
+        DialogFactory.genericDialog(getController(), getTitle(), Translation.get("e2ee.create.start_failed"),
+            GenericDialogType.WARN);
     }
 
     @Override
     protected JButton getDefaultButton() {
-        return openCryptomatorButton;
+        return null;
     }
 
     @Override
     protected Component getButtonBar() {
+        JButton openButton = new JButton(Translation.get("e2ee.create.open_cryptomator"));
+        openButton.addActionListener(e -> {
+            if (!CryptomatorSupport.launch()) {
+                showStartFailed();
+            }
+        });
         JButton selectButton = new JButton(Translation.get("e2ee.create.select_manually"));
         selectButton.addActionListener(e -> selectManually());
         JButton cancelButton = createCancelButton(e -> close());
-        return ButtonBarFactory.buildCenteredBar(selectButton, cancelButton);
+        return ButtonBarFactory.buildCenteredBar(openButton, selectButton, cancelButton);
     }
 
     private void checkVault() {

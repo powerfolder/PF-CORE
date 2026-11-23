@@ -101,6 +101,17 @@ public final class CryptomatorSupport {
     }
 
     /**
+     * Cryptomator accepts only letters, digits, {@code -} and {@code _} in a vault name.
+     *
+     * @param name the user given folder name.
+     * @return the name for the vault: every other run of characters replaced by {@code _}.
+     */
+    public static String vaultName(String name) {
+        String vaultName = name.trim().replaceAll("[^\\p{L}\\p{N}_-]+", "_").replaceAll("^_+|_+$", "");
+        return vaultName.isEmpty() ? "Vault" : vaultName;
+    }
+
+    /**
      * {@code .crypto} marks the server-side storage encryption. An end-to-end encrypted folder must never carry it.
      *
      * @param name the folder or directory name.

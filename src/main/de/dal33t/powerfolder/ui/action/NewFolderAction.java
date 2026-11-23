@@ -93,12 +93,17 @@ public class NewFolderAction extends BaseAction {
                     Path baseDir = folderRepository.getFoldersBasedir();
                     Path newFolderPath;
                     if (input.e2ee()) {
-                        // PF-1968: The folder is set up on the vault directory Cryptomator created.
-                        newFolderPath = setupVault(folderName, baseDir);
+                        // PF-1968: The folder is set up on the vault directory Cryptomator created. Cryptomator
+                        // allows no dots in a vault name, so the directory is named differently than the folder.
+                        Path expectedVaultDir = freeVaultDir(folderName, baseDir);
+                        newFolderPath = setupVault(CryptomatorSupport.withSuffix(folderName), expectedVaultDir);
                         if (newFolderPath == null) {
                             return;
                         }
-                        folderName = CryptomatorSupport.withSuffix(newFolderPath.getFileName().toString());
+                        // A vault selected manually elsewhere is named after its directory
+                        String name = newFolderPath.equals(expectedVaultDir) ? folderName
+                            : newFolderPath.getFileName().toString();
+                        folderName = CryptomatorSupport.withSuffix(name);
                         if (!checkE2EEFolder(folderName, newFolderPath)) {
                             return;
                         }
@@ -202,25 +207,30 @@ public class NewFolderAction extends BaseAction {
     }
 
     /**
-     * PF-1968: Lets the user create the Cryptomator vault {@code <name>.e2ee} in the base dir and waits for it.
+     * PF-1968: The directory for the new vault in the base dir: named as Cryptomator accepts it, an existing vault of
+     * that name is reused, an existing other directory is skipped ({@code _2}, {@code _3} ...) because Cryptomator
+     * creates a vault only in a new directory.
+     */
+    private static Path freeVaultDir(String name, Path baseDir) {
+        String vaultName = CryptomatorSupport.vaultName(name);
+        Path vaultDir = baseDir.resolve(vaultName);
+        for (int i = 2; Files.exists(vaultDir) && !CryptomatorSupport.hasVault(vaultDir); i++) {
+            vaultDir = baseDir.resolve(vaultName + "_" + i);
+        }
+        return vaultDir;
+    }
+
+    /**
+     * PF-1968: Lets the user create the Cryptomator vault in the given directory and waits for it.
      *
      * @return the root directory of the vault or null if rejected or cancelled (nothing created).
      */
-    private Path setupVault(String name, Path baseDir) {
-        String folderName = CryptomatorSupport.withSuffix(name);
-        String vaultName = PathUtils.removeInvalidFilenameChars(folderName);
-        Path vaultDir = baseDir.resolve(vaultName);
+    private Path setupVault(String folderName, Path vaultDir) {
         if (!checkE2EEFolder(folderName, vaultDir)) {
             return null;
         }
-        // Cryptomator refuses to create a vault in an existing directory.
-        if (Files.exists(vaultDir) && !CryptomatorSupport.hasVault(vaultDir)) {
-            DialogFactory.genericDialog(getController(), Translation.get("e2ee.create.title"),
-                Translation.get("e2ee.create.directory_exists", vaultDir.toAbsolutePath().toString()),
-                GenericDialogType.ERROR);
-            return null;
-        }
-        return new CryptomatorVaultDialog(getController(), baseDir, vaultName).waitForVault();
+        return new CryptomatorVaultDialog(getController(), vaultDir.getParent(), vaultDir.getFileName().toString())
+            .waitForVault();
     }
 
     /**
