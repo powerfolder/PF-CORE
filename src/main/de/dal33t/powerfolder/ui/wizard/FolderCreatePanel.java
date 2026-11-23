@@ -186,6 +186,15 @@ public class FolderCreatePanel extends SwingWorkerPanel {
                 configurations.put(folderInfo, folderSettings);
             }
 
+            // PF-1968: No drive if not allowed. Nothing is created; the wizard shows the problem.
+            for (FolderSettings folderSettings : configurations.values()) {
+                Path localBase = folderSettings.getLocalBaseDir();
+                if (getController().getFolderRepository().isDriveRefused(localBase)) {
+                    throw new IllegalStateException(
+                        Translation.get("dialog.folder.drive_not_allowed", localBase.toAbsolutePath().toString()));
+                }
+            }
+
             // Reset
             folders.clear();
             updateButtons();

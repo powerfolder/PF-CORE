@@ -24,6 +24,8 @@ import java.nio.file.Paths;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import javax.swing.SwingUtilities;
+
 import jwf.WizardPanel;
 
 import com.liferay.nativity.modules.contextmenu.model.ContextMenuAction;
@@ -37,6 +39,8 @@ import de.dal33t.powerfolder.disk.FolderSettings;
 import de.dal33t.powerfolder.disk.SyncProfile;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.task.CreateFolderOnServerTask;
+import de.dal33t.powerfolder.ui.dialog.DialogFactory;
+import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
 import de.dal33t.powerfolder.ui.wizard.ChooseDiskLocationPanel;
 import de.dal33t.powerfolder.ui.wizard.FolderCreatePanel;
 import de.dal33t.powerfolder.ui.wizard.PFWizard;
@@ -92,6 +96,17 @@ class ShareFolderAction extends ContextMenuAction {
                 Path path = Paths.get(pathName);
 
                 if (!Files.isDirectory(path)) {
+                    continue;
+                }
+                // PF-1968: No drive if not allowed.
+                if (repository.isDriveRefused(path)) {
+                    log.warning(path + ": drive, not set up as folder");
+                    if (controller.isUIEnabled()) {
+                        SwingUtilities.invokeLater(() -> DialogFactory.genericDialog(controller,
+                            Translation.get("general.directory"),
+                            Translation.get("dialog.folder.drive_not_allowed", path.toAbsolutePath().toString()),
+                            GenericDialogType.ERROR));
+                    }
                     continue;
                 }
 
