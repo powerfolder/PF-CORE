@@ -31,6 +31,7 @@ import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.disk.FolderRepository;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.security.FolderRemovePermission;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.util.SimpleComponentFactory;
 import de.dal33t.powerfolder.util.PathUtils;
 import de.dal33t.powerfolder.util.Reject;
@@ -117,13 +118,13 @@ public class FolderRemoveDialog extends BaseDialog {
         }
         if (syncFlag) {
             folderLeaveText = Translation.get(removeKey,
-                foInfo.getLocalizedName())
+                CryptomatorSupport.displayName(foInfo.getLocalizedName()))
                 + '\n'
                 + Translation
                     .get("folder_remove.dialog.sync_warning");
         } else {
             folderLeaveText = Translation
-                .get(removeKey, foInfo.getLocalizedName());
+                .get(removeKey, CryptomatorSupport.displayName(foInfo.getLocalizedName()));
         }
         messageLabel = new JLabel(folderLeaveText);
 

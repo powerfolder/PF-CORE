@@ -25,6 +25,7 @@ import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.GeneralPath;
 import java.awt.geom.Line2D;
@@ -42,7 +43,7 @@ import java.awt.geom.RoundRectangle2D;
 public final class ActionIcons {
 
     public enum Type {
-        PAUSE, PLAY, PREFERENCES, CREATE_FOLDER, CLOSE
+        PAUSE, PLAY, PREFERENCES, CREATE_FOLDER, CLOSE, LOCK
     }
 
     private ActionIcons() {
@@ -113,6 +114,15 @@ public final class ActionIcons {
             case CLOSE :
                 g.draw(new Line2D.Double(5, 5, 17, 17));
                 g.draw(new Line2D.Double(17, 5, 5, 17));
+                break;
+            case LOCK :
+                // PF-1968: end-to-end encrypted folder. Body, shackle and keyhole.
+                g.draw(new RoundRectangle2D.Double(4, 10, 14, 10, 3, 3));
+                g.draw(new Arc2D.Double(7, 3, 8, 10, 0, 180, Arc2D.OPEN));
+                g.draw(new Line2D.Double(7, 8, 7, 10));
+                g.draw(new Line2D.Double(15, 8, 15, 10));
+                g.fill(new Ellipse2D.Double(9.75, 13, 2.5, 2.5));
+                g.draw(new Line2D.Double(11, 15, 11, 17));
                 break;
             default :
                 break;

@@ -1,0 +1,301 @@
+/*
+ * Copyright 2024 - 2026 EINBERG UG (haftungsbeschränkt). All rights reserved.
+ *
+ * This file is part of PowerFolder.
+ *
+ * PowerFolder is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation.
+ *
+ * PowerFolder is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with PowerFolder. If not, see <http://www.gnu.org/licenses/>.
+ */
+package de.dal33t.powerfolder.ui.e2ee;
+
+import static de.dal33t.powerfolder.util.StringUtils.isBlank;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
+import java.util.logging.Logger;
+
+import de.dal33t.powerfolder.Constants;
+import de.dal33t.powerfolder.Controller;
+import de.dal33t.powerfolder.PreferencesEntry;
+import de.dal33t.powerfolder.disk.Folder;
+import de.dal33t.powerfolder.disk.FolderStatistic;
+import de.dal33t.powerfolder.ui.dialog.DialogFactory;
+import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.util.NeverAskAgainResponse;
+import de.dal33t.powerfolder.util.PathUtils;
+import de.dal33t.powerfolder.util.Translation;
+import de.dal33t.powerfolder.util.os.OSUtil;
+
+/**
+ * PF-1968: End-to-end encrypted folders by a separately installed Cryptomator. Such a folder is named
+ * {@code <name>.e2ee} and its root directory is a Cryptomator vault. PowerFolder only syncs the ciphertext; it
+ * launches Cryptomator to create a vault and opens {@code vault.cryptomator} with the default handler to unlock it.
+ * <p>
+ * Not related to the server-side storage encryption ({@link Constants#FOLDER_ENCRYPTION_SUFFIX}).
+ */
+public final class CryptomatorSupport {
+    private static final Logger LOG = Logger.getLogger(CryptomatorSupport.class.getName());
+
+    /** The file Cryptomator places in the root directory of every vault. */
+    public static final String VAULT_FILE = "vault.cryptomator";
+    public static final String DOWNLOAD_URL = "https://cryptomator.org/downloads/";
+
+    private static final String EXE_NAME = "Cryptomator.exe";
+    private static final Path MAC_APP = Paths.get("/Applications/Cryptomator.app");
+    private static final long REG_QUERY_TIMEOUT_SECONDS = 5;
+    private static final long NOT_INSTALLED_TTL_MILLIS = 30_000L;
+
+    /** Found once = installed for the session. */
+    private static volatile boolean installed;
+    /** Not found: look again after {@link #NOT_INSTALLED_TTL_MILLIS} (no process per click). */
+    private static volatile long notInstalledUntil;
+
+    private CryptomatorSupport() {
+    }
+
+    // Naming *****************************************************************
+
+    /**
+     * @param folderName the name of a folder.
+     * @return true if the folder is an end-to-end encrypted folder (Cryptomator vault).
+     */
+    public static boolean isE2EEFolderName(String folderName) {
+        return suffixIndex(folderName) >= 0;
+    }
+
+    /**
+     * @param folderName the name of a folder.
+     * @return the name to display: without the {@link Constants#FOLDER_E2EE_SUFFIX}.
+     */
+    public static String displayName(String folderName) {
+        int i = suffixIndex(folderName);
+        if (i < 0) {
+            return folderName;
+        }
+        return folderName.substring(0, i) + folderName.substring(i + Constants.FOLDER_E2EE_SUFFIX.length());
+    }
+
+    /**
+     * @param name the user given name.
+     * @return the name with exactly one {@link Constants#FOLDER_E2EE_SUFFIX} at its end.
+     */
+    public static String withSuffix(String name) {
+        String trimmed = name.trim();
+        if (trimmed.toLowerCase(Locale.ROOT).endsWith(Constants.FOLDER_E2EE_SUFFIX)) {
+            return trimmed;
+        }
+        return trimmed + Constants.FOLDER_E2EE_SUFFIX;
+    }
+
+    /**
+     * {@code .crypto} marks the server-side storage encryption. An end-to-end encrypted folder must never carry it.
+     *
+     * @param name the folder or directory name.
+     * @return true if the name must be rejected for an end-to-end encrypted folder.
+     */
+    public static boolean containsStorageEncryptionSuffix(String name) {
+        return name != null && name.toLowerCase(Locale.ROOT).contains(Constants.FOLDER_ENCRYPTION_SUFFIX);
+    }
+
+    /**
+     * Matches {@code <name>.e2ee} as well as a name with an owner in brackets: {@code <name>.e2ee (owner)}.
+     */
+    private static int suffixIndex(String folderName) {
+        if (folderName == null) {
+            return -1;
+        }
+        String lower = folderName.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(Constants.FOLDER_E2EE_SUFFIX)) {
+            return lower.length() - Constants.FOLDER_E2EE_SUFFIX.length();
+        }
+        return lower.lastIndexOf(Constants.FOLDER_E2EE_SUFFIX + " (");
+    }
+
+    // Vault ******************************************************************
+
+    /**
+     * @param directory the directory to check.
+     * @return true if the directory is the root of a Cryptomator vault.
+     */
+    public static boolean hasVault(Path directory) {
+        return directory != null && Files.isRegularFile(directory.resolve(VAULT_FILE));
+    }
+
+    // Installation ***********************************************************
+
+    /**
+     * @return true if Cryptomator is installed: install path or {@code .cryptomator} file association found.
+     */
+    public static boolean isInstalled() {
+        if (installed) {
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        if (now < notInstalledUntil) {
+            return false;
+        }
+        boolean found = findExecutable() != null || isVaultFileAssociated();
+        if (found) {
+            installed = true;
+        } else {
+            notInstalledUntil = now + NOT_INSTALLED_TTL_MILLIS;
+        }
+        return found;
+    }
+
+    /**
+     * @return the Cryptomator executable (Windows) or app bundle (macOS) or null if not found.
+     */
+    public static Path findExecutable() {
+        if (OSUtil.isWindowsSystem()) {
+            for (String env : new String[]{"ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"}) {
+                Path exe = executableIn(System.getenv(env));
+                if (exe != null) {
+                    return exe;
+                }
+            }
+            // Per-user installation
+            String localAppData = System.getenv("LOCALAPPDATA");
+            return isBlank(localAppData) ? null : executableIn(Paths.get(localAppData, "Programs").toString());
+        }
+        if (OSUtil.isMacOS() && Files.isDirectory(MAC_APP)) {
+            return MAC_APP;
+        }
+        return null;
+    }
+
+    private static Path executableIn(String programsDir) {
+        if (isBlank(programsDir)) {
+            return null;
+        }
+        Path exe = Paths.get(programsDir, "Cryptomator", EXE_NAME);
+        return Files.isRegularFile(exe) ? exe : null;
+    }
+
+    /**
+     * @return true if Windows opens {@code .cryptomator} files with a registered application.
+     */
+    private static boolean isVaultFileAssociated() {
+        if (!OSUtil.isWindowsSystem()) {
+            return false;
+        }
+        try {
+            Process p = new ProcessBuilder("reg", "query", "HKCR\\.cryptomator").redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            if (!p.waitFor(REG_QUERY_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                p.destroy();
+                LOG.warning(".cryptomator: Registry query timed out");
+                return false;
+            }
+            return p.exitValue() == 0;
+        } catch (IOException e) {
+            LOG.warning(".cryptomator: Unable to query file association. " + e);
+            return false;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /**
+     * Starts Cryptomator. Starting it again while it runs brings the running instance to front.
+     *
+     * @return true if started, false if no executable was found or the start failed.
+     */
+    public static boolean launch() {
+        Path exe = findExecutable();
+        if (exe == null) {
+            LOG.warning("Cryptomator: Executable not found");
+            return false;
+        }
+        if (OSUtil.isMacOS()) {
+            return PathUtils.openFile(exe);
+        }
+        try {
+            new ProcessBuilder(exe.toString()).redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            return true;
+        } catch (IOException e) {
+            LOG.warning(exe + ": Unable to start Cryptomator. " + e);
+            return false;
+        }
+    }
+
+    // Unlock *****************************************************************
+
+    /**
+     * @param folder the folder.
+     * @return true if this device has not yet received all files of the folder.
+     */
+    public static boolean isSyncing(Folder folder) {
+        if (folder.isDownloading()) {
+            return true;
+        }
+        double sync = folder.getStatistic().getLocalSyncPercentage();
+        return sync != FolderStatistic.UNKNOWN_SYNC_STATUS && Double.compare(sync, 100.0d) < 0;
+    }
+
+    /**
+     * Unlocks the vault of an end-to-end encrypted folder: opens {@code vault.cryptomator} with the default handler
+     * (Cryptomator adds an unknown vault and shows its unlock dialog). Shows a notice instead if Cryptomator is not
+     * installed; asks if the folder is still syncing; warns (until "never ask again") not to mount the plaintext
+     * inside the base dir. Call on the event dispatch thread.
+     *
+     * @param controller the controller.
+     * @param folder     the end-to-end encrypted folder.
+     */
+    public static void unlock(Controller controller, Folder folder) {
+        String title = Translation.get("e2ee.unlock.title");
+        if (!isInstalled()) {
+            DialogFactory.genericDialog(controller, title, Translation.get("e2ee.not_installed", DOWNLOAD_URL),
+                GenericDialogType.WARN);
+            return;
+        }
+        if (isSyncing(folder)) {
+            // A stuck file must never lock the user out: unlock anyway on request.
+            String[] options = {Translation.get("general.yes"), Translation.get("general.no")};
+            int choice = DialogFactory.genericDialog(controller, title, Translation.get("e2ee.unlock.syncing"), options,
+                1, GenericDialogType.QUESTION);
+            if (choice != 0) {
+                return;
+            }
+        }
+        Path vaultFile = folder.getLocalBase().resolve(VAULT_FILE);
+        if (!Files.isRegularFile(vaultFile)) {
+            DialogFactory.genericDialog(controller, title,
+                Translation.get("e2ee.unlock.no_vault", displayName(folder.getName())), GenericDialogType.WARN);
+            return;
+        }
+        if (PreferencesEntry.SHOW_E2EE_MOUNT_WARNING.getValueBoolean(controller)) {
+            String baseDir = controller.getFolderRepository().getFoldersBasedir().toAbsolutePath().toString();
+            String[] options = {Translation.get("general.ok"), Translation.get("general.cancel")};
+            NeverAskAgainResponse response = DialogFactory.genericDialog(controller, title,
+                Translation.get("e2ee.unlock.mount_warning", baseDir), options, 0, GenericDialogType.WARN,
+                Translation.get("general.neverAskAgain"));
+            if (response.getButtonIndex() != 0) {
+                return;
+            }
+            if (response.isNeverAskAgain()) {
+                PreferencesEntry.SHOW_E2EE_MOUNT_WARNING.setValue(controller, false);
+            }
+        }
+        controller.getIOProvider().startIO(() -> {
+            if (!PathUtils.openFile(vaultFile)) {
+                LOG.warning(vaultFile + ": Unable to open vault with Cryptomator");
+            }
+        });
+    }
+}
