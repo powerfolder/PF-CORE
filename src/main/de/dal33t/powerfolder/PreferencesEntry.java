@@ -142,6 +142,11 @@ public enum PreferencesEntry {
 
     SHOW_ASK_FOR_PAUSE("show.ask.for.pause", true),
 
+    /**
+     * PF-1968: Warn on unlocking an end-to-end encrypted folder not to mount the plaintext inside the base dir.
+     */
+    SHOW_E2EE_MOUNT_WARNING("show.e2ee.mount.warning", true),
+
     MAIN_FRAME_MAXIMIZED("mainframe.maximized", false),
 
     FILE_SEARCH_MODE("file.search.mode",

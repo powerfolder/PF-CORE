@@ -29,10 +29,12 @@ import java.util.logging.Logger;
 
 import de.dal33t.powerfolder.Constants;
 import de.dal33t.powerfolder.Controller;
+import de.dal33t.powerfolder.PreferencesEntry;
 import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.disk.FolderStatistic;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.util.NeverAskAgainResponse;
 import de.dal33t.powerfolder.util.PathUtils;
 import de.dal33t.powerfolder.util.Translation;
 import de.dal33t.powerfolder.util.os.OSUtil;
@@ -54,6 +56,12 @@ public final class CryptomatorSupport {
     private static final String EXE_NAME = "Cryptomator.exe";
     private static final Path MAC_APP = Paths.get("/Applications/Cryptomator.app");
     private static final long REG_QUERY_TIMEOUT_SECONDS = 5;
+    private static final long NOT_INSTALLED_TTL_MILLIS = 30_000L;
+
+    /** Found once = installed for the session. */
+    private static volatile boolean installed;
+    /** Not found: look again after {@link #NOT_INSTALLED_TTL_MILLIS} (no process per click). */
+    private static volatile long notInstalledUntil;
 
     private CryptomatorSupport() {
     }
@@ -132,7 +140,20 @@ public final class CryptomatorSupport {
      * @return true if Cryptomator is installed: install path or {@code .cryptomator} file association found.
      */
     public static boolean isInstalled() {
-        return findExecutable() != null || isVaultFileAssociated();
+        if (installed) {
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        if (now < notInstalledUntil) {
+            return false;
+        }
+        boolean found = findExecutable() != null || isVaultFileAssociated();
+        if (found) {
+            installed = true;
+        } else {
+            notInstalledUntil = now + NOT_INSTALLED_TTL_MILLIS;
+        }
+        return found;
     }
 
     /**
@@ -204,7 +225,8 @@ public final class CryptomatorSupport {
             return PathUtils.openFile(exe);
         }
         try {
-            new ProcessBuilder(exe.toString()).start();
+            new ProcessBuilder(exe.toString()).redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
             return true;
         } catch (IOException e) {
             LOG.warning(exe + ": Unable to start Cryptomator. " + e);
@@ -219,7 +241,7 @@ public final class CryptomatorSupport {
      * @return true if this device has not yet received all files of the folder.
      */
     public static boolean isSyncing(Folder folder) {
-        if (folder.isTransferring()) {
+        if (folder.isDownloading()) {
             return true;
         }
         double sync = folder.getStatistic().getLocalSyncPercentage();
@@ -229,7 +251,8 @@ public final class CryptomatorSupport {
     /**
      * Unlocks the vault of an end-to-end encrypted folder: opens {@code vault.cryptomator} with the default handler
      * (Cryptomator adds an unknown vault and shows its unlock dialog). Shows a notice instead if Cryptomator is not
-     * installed or the folder is still syncing. Call on the event dispatch thread.
+     * installed; asks if the folder is still syncing; warns (until "never ask again") not to mount the plaintext
+     * inside the base dir. Call on the event dispatch thread.
      *
      * @param controller the controller.
      * @param folder     the end-to-end encrypted folder.
@@ -242,15 +265,32 @@ public final class CryptomatorSupport {
             return;
         }
         if (isSyncing(folder)) {
-            DialogFactory.genericDialog(controller, title, Translation.get("e2ee.unlock.syncing"),
-                GenericDialogType.INFO);
-            return;
+            // A stuck file must never lock the user out: unlock anyway on request.
+            String[] options = {Translation.get("general.yes"), Translation.get("general.no")};
+            int choice = DialogFactory.genericDialog(controller, title, Translation.get("e2ee.unlock.syncing"), options,
+                1, GenericDialogType.QUESTION);
+            if (choice != 0) {
+                return;
+            }
         }
         Path vaultFile = folder.getLocalBase().resolve(VAULT_FILE);
         if (!Files.isRegularFile(vaultFile)) {
             DialogFactory.genericDialog(controller, title,
                 Translation.get("e2ee.unlock.no_vault", displayName(folder.getName())), GenericDialogType.WARN);
             return;
+        }
+        if (PreferencesEntry.SHOW_E2EE_MOUNT_WARNING.getValueBoolean(controller)) {
+            String baseDir = controller.getFolderRepository().getFoldersBasedir().toAbsolutePath().toString();
+            String[] options = {Translation.get("general.ok"), Translation.get("general.cancel")};
+            NeverAskAgainResponse response = DialogFactory.genericDialog(controller, title,
+                Translation.get("e2ee.unlock.mount_warning", baseDir), options, 0, GenericDialogType.WARN,
+                Translation.get("general.neverAskAgain"));
+            if (response.getButtonIndex() != 0) {
+                return;
+            }
+            if (response.isNeverAskAgain()) {
+                PreferencesEntry.SHOW_E2EE_MOUNT_WARNING.setValue(controller, false);
+            }
         }
         controller.getIOProvider().startIO(() -> {
             if (!PathUtils.openFile(vaultFile)) {

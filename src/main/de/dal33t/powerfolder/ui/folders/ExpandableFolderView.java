@@ -1348,7 +1348,14 @@ public class ExpandableFolderView extends PFUIComponent implements
 
         // PF-1968: An end-to-end encrypted folder shows without its suffix, with a lock.
         String folderName = CryptomatorSupport.displayName(folderInfo.getLocalizedName());
-        nameLabel.setIcon(isE2EE() ? ActionIcons.get(ActionIcons.Type.LOCK, 14) : null);
+        boolean e2ee = isE2EE();
+        nameLabel.setIcon(e2ee ? ActionIcons.get(ActionIcons.Type.LOCK, 14) : null);
+        String e2eeTip = e2ee ? Translation.get("exp_folder_view.e2ee_tip") : null;
+        nameLabel.getAccessibleContext().setAccessibleDescription(e2eeTip);
+        if (e2ee) {
+            String tip = nameLabel.getToolTipText();
+            nameLabel.setToolTipText(StringUtils.isBlank(tip) ? e2eeTip : e2eeTip + " - " + tip);
+        }
 
         if (StringUtils.isNotBlank(ownerDisplayname)) {
             ownerAddition += " (" + ownerDisplayname + ")";
@@ -1805,10 +1812,11 @@ public class ExpandableFolderView extends PFUIComponent implements
                     collapse();
                 } else {
                     expand();
-                    if (type == Type.Local) {
+                    // PF-1968: No files or explorer of a local E2EE folder (ciphertext). Double-click unlocks.
+                    if (type == Type.Local && !isE2EE()) {
                         boolean openedTab = getController().getUIController()
                             .openFilesInformation(folderInfo);
-                        if (!openedTab && !isE2EE()) {
+                        if (!openedTab) {
                             getApplicationModel().openExplorer(folder);
                         }
                     }

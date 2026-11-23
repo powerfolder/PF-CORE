@@ -35,6 +35,7 @@ import de.dal33t.powerfolder.disk.problem.Problem;
 import de.dal33t.powerfolder.disk.problem.ProblemListener;
 import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.light.FolderInfo;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.information.InformationCard;
 import de.dal33t.powerfolder.ui.information.InformationCardType;
 import de.dal33t.powerfolder.ui.information.folder.files.FilesTab;
@@ -271,7 +272,8 @@ public class FolderInformationCard extends InformationCard {
      * @return
      */
     public String getCardTitle() {
-        return folderInfo.getLocalizedName();
+        // PF-1968: without the suffix of an end-to-end encrypted folder
+        return CryptomatorSupport.displayName(folderInfo.getLocalizedName());
     }
 
     /**

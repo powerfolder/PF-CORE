@@ -207,22 +207,15 @@ public class NewFolderAction extends BaseAction {
      * @return the root directory of the vault or null if rejected or cancelled (nothing created).
      */
     private Path setupVault(String name, Path baseDir) {
-        String title = Translation.get("e2ee.create.title");
-        if (CryptomatorSupport.containsStorageEncryptionSuffix(name)) {
-            DialogFactory.genericDialog(getController(), title, Translation.get("e2ee.create.crypto_name"),
-                GenericDialogType.ERROR);
-            return null;
-        }
         String folderName = CryptomatorSupport.withSuffix(name);
         String vaultName = PathUtils.removeInvalidFilenameChars(folderName);
         Path vaultDir = baseDir.resolve(vaultName);
-        if (syncFolderWithSamePath(vaultDir) || ownsFolderWithSameName(folderName)) {
-            showFolderExists(folderName);
+        if (!checkE2EEFolder(folderName, vaultDir)) {
             return null;
         }
         // Cryptomator refuses to create a vault in an existing directory.
         if (Files.exists(vaultDir) && !CryptomatorSupport.hasVault(vaultDir)) {
-            DialogFactory.genericDialog(getController(), title,
+            DialogFactory.genericDialog(getController(), Translation.get("e2ee.create.title"),
                 Translation.get("e2ee.create.directory_exists", vaultDir.toAbsolutePath().toString()),
                 GenericDialogType.ERROR);
             return null;
@@ -231,7 +224,9 @@ public class NewFolderAction extends BaseAction {
     }
 
     /**
-     * PF-1968: Checks a vault the user may have selected manually: name and location.
+     * PF-1968: Checks name and location of the vault, before the vault dialog (expected vault) and after it (the vault
+     * found or selected manually): no {@code .crypto}, no existing folder of that name or directory, neither inside
+     * nor around an existing folder.
      *
      * @return true if the folder may be set up on the vault directory.
      */
@@ -242,11 +237,22 @@ public class NewFolderAction extends BaseAction {
                 GenericDialogType.ERROR);
             return false;
         }
-        for (Folder folder : getController().getFolderRepository().getFolders()) {
-            Path localBase = folder.getLocalBase();
-            if (!vaultDir.equals(localBase) && vaultDir.startsWith(localBase)) {
-                DialogFactory.genericDialog(getController(), title, Translation.get("e2ee.create.inside_folder",
-                    vaultDir.toAbsolutePath().toString(), folder.getName()), GenericDialogType.ERROR);
+        if (syncFolderWithSamePath(vaultDir) || ownsFolderWithSameName(folderName)) {
+            showFolderExists(folderName);
+            return false;
+        }
+        FolderRepository folderRepository = getController().getFolderRepository();
+        Path vaultPath = vaultDir.toAbsolutePath();
+        Folder containing = folderRepository.findContainingFolder(vaultPath);
+        if (containing != null) {
+            DialogFactory.genericDialog(getController(), title, Translation.get("e2ee.create.inside_folder",
+                vaultPath.toString(), CryptomatorSupport.displayName(containing.getName())), GenericDialogType.ERROR);
+            return false;
+        }
+        for (Folder folder : folderRepository.getFolders()) {
+            if (folder.getLocalBase().toAbsolutePath().startsWith(vaultPath)) {
+                DialogFactory.genericDialog(getController(), title, Translation.get("e2ee.create.contains_folder",
+                    vaultPath.toString(), CryptomatorSupport.displayName(folder.getName())), GenericDialogType.ERROR);
                 return false;
             }
         }
@@ -257,7 +263,7 @@ public class NewFolderAction extends BaseAction {
         DialogFactory.genericDialog(
                 getController(),
                 Translation.get("general.directory"),
-                Translation.get("general.folder_already_exists", folderName),
+                Translation.get("general.folder_already_exists", CryptomatorSupport.displayName(folderName)),
                 GenericDialogType.ERROR);
     }
 

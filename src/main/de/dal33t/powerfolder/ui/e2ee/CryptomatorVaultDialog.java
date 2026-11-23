@@ -27,10 +27,8 @@ import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
-import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.Timer;
-import javax.swing.UIManager;
 
 import com.jgoodies.forms.builder.PanelBuilder;
 import com.jgoodies.forms.factories.ButtonBarFactory;
@@ -51,6 +49,8 @@ import de.dal33t.powerfolder.util.Translation;
 public class CryptomatorVaultDialog extends BaseDialog {
 
     private static final int POLL_MILLIS = 1000;
+    /** Width of the wrapped texts in pixels; their height follows the text (any language). */
+    private static final int TEXT_WIDTH = 420;
 
     private final Path baseDir;
     private final String vaultName;
@@ -99,13 +99,9 @@ public class CryptomatorVaultDialog extends BaseDialog {
 
     @Override
     protected JComponent getContent() {
-        JTextArea intro = new JTextArea(Translation.get("e2ee.create.intro"), 4, 40);
-        intro.setLineWrap(true);
-        intro.setWrapStyleWord(true);
-        intro.setEditable(false);
-        intro.setFocusable(false);
-        intro.setOpaque(false);
-        intro.setFont(UIManager.getFont("Label.font"));
+        String location = baseDir.toAbsolutePath().toString();
+        JLabel intro = wrappedLabel(Translation.get("e2ee.create.intro"), false);
+        JLabel mountWarning = wrappedLabel(Translation.get("e2ee.create.mount_warning", location), true);
 
         openCryptomatorButton = new JButton(Translation.get("e2ee.create.open_cryptomator"));
         openCryptomatorButton.addActionListener(e -> {
@@ -116,16 +112,26 @@ public class CryptomatorVaultDialog extends BaseDialog {
         });
 
         FormLayout layout = new FormLayout("pref, 3dlu, fill:120dlu:grow, 3dlu, pref",
-            "pref, 7dlu, pref, 3dlu, pref, 7dlu, pref, 7dlu, pref");
+            "pref, 7dlu, pref, 3dlu, pref, 7dlu, pref, 7dlu, pref, 7dlu, pref");
         PanelBuilder builder = new PanelBuilder(layout);
         CellConstraints cc = new CellConstraints();
 
         builder.add(intro, cc.xyw(1, 1, 5));
         addCopyRow(builder, cc, 3, Translation.get("e2ee.create.vault_name"), vaultName);
-        addCopyRow(builder, cc, 5, Translation.get("e2ee.create.location"), baseDir.toAbsolutePath().toString());
-        builder.add(openCryptomatorButton, cc.xyw(1, 7, 5, "left, center"));
-        builder.add(new JLabel(Translation.get("e2ee.create.waiting")), cc.xyw(1, 9, 5));
+        addCopyRow(builder, cc, 5, Translation.get("e2ee.create.location"), location);
+        builder.add(mountWarning, cc.xyw(1, 7, 5));
+        builder.add(openCryptomatorButton, cc.xyw(1, 9, 5, "left, center"));
+        builder.add(new JLabel(Translation.get("e2ee.create.waiting")), cc.xyw(1, 11, 5));
         return builder.getPanel();
+    }
+
+    /** A label that wraps its text at {@link #TEXT_WIDTH}, as high as the text needs. */
+    private static JLabel wrappedLabel(String text, boolean bold) {
+        String html = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        if (bold) {
+            html = "<b>" + html + "</b>";
+        }
+        return new JLabel("<html><body style='width: " + TEXT_WIDTH + "px'>" + html + "</body></html>");
     }
 
     private static void addCopyRow(PanelBuilder builder, CellConstraints cc, int row, String label, String value) {
