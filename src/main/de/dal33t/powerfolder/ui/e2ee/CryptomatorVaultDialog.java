@@ -109,12 +109,13 @@ public class CryptomatorVaultDialog extends BaseDialog {
     }
 
     /**
-     * A heading and the four steps of Cryptomator's wizard; the two values to enter each with a copy button.
+     * A heading and the steps in the order the user takes them: open Cryptomator (button to reopen it), then the four
+     * steps of its wizard; the two values to enter each with a copy button.
      */
     @Override
     protected JComponent getContent() {
         FormLayout layout = new FormLayout("right:pref, 4dlu, pref, 4dlu, fill:pref:grow, 4dlu, pref",
-            "pref, 9dlu, pref, 6dlu, pref, 6dlu, pref, 6dlu, pref, 12dlu, pref");
+            "pref, 9dlu, pref, 6dlu, pref, 6dlu, pref, 6dlu, pref, 6dlu, pref, 12dlu, pref");
         PanelBuilder builder = new PanelBuilder(layout);
         CellConstraints cc = new CellConstraints();
 
@@ -122,11 +123,22 @@ public class CryptomatorVaultDialog extends BaseDialog {
         heading.setFont(heading.getFont().deriveFont(Font.BOLD, heading.getFont().getSize2D() * 1.15f));
         builder.add(heading, cc.xyw(1, 1, 7));
 
-        addStep(builder, cc, 3, 1, wrappedLabel(Translation.get("e2ee.create.step_add")), null);
-        addStep(builder, cc, 5, 2, new JLabel(Translation.get("e2ee.create.step_name")), vaultName);
-        addStep(builder, cc, 7, 3, new JLabel(Translation.get("e2ee.create.step_location")),
+        // 1. Cryptomator was started when the dialog opened; the button brings it back.
+        JButton openButton = new JButton(Translation.get("e2ee.create.open_cryptomator"));
+        openButton.addActionListener(e -> {
+            if (!CryptomatorSupport.launch()) {
+                showStartFailed();
+            }
+        });
+        addNumber(builder, cc, 3, 1);
+        builder.add(new JLabel(Translation.get("e2ee.create.step_open")), cc.xyw(3, 3, 3));
+        builder.add(openButton, cc.xy(7, 3));
+
+        addStep(builder, cc, 5, 2, wrappedLabel(Translation.get("e2ee.create.step_add")), null);
+        addStep(builder, cc, 7, 3, new JLabel(Translation.get("e2ee.create.step_name")), vaultName);
+        addStep(builder, cc, 9, 4, new JLabel(Translation.get("e2ee.create.step_location")),
             baseDir.toAbsolutePath().toString());
-        addStep(builder, cc, 9, 4, wrappedLabel(Translation.get("e2ee.create.step_password")), null);
+        addStep(builder, cc, 11, 5, wrappedLabel(Translation.get("e2ee.create.step_password")), null);
 
         JProgressBar progress = new JProgressBar();
         progress.setIndeterminate(true);
@@ -136,7 +148,7 @@ public class CryptomatorVaultDialog extends BaseDialog {
         waiting.add(progress);
         waiting.add(Box.createHorizontalStrut(8));
         waiting.add(new JLabel(Translation.get("e2ee.create.waiting")));
-        builder.add(waiting, cc.xyw(1, 11, 7));
+        builder.add(waiting, cc.xyw(1, 13, 7));
         return builder.getPanel();
     }
 
@@ -146,9 +158,7 @@ public class CryptomatorVaultDialog extends BaseDialog {
     private static void addStep(PanelBuilder builder, CellConstraints cc, int row, int number, JLabel text,
         String value)
     {
-        JLabel numberLabel = new JLabel(number + ".");
-        numberLabel.setFont(numberLabel.getFont().deriveFont(Font.BOLD));
-        builder.add(numberLabel, cc.xy(1, row, "right, top"));
+        addNumber(builder, cc, row, number);
         if (value == null) {
             builder.add(text, cc.xyw(3, row, 5));
             return;
@@ -160,6 +170,12 @@ public class CryptomatorVaultDialog extends BaseDialog {
         builder.add(text, cc.xy(3, row));
         builder.add(valueLabel, cc.xy(5, row));
         builder.add(copyButton, cc.xy(7, row));
+    }
+
+    private static void addNumber(PanelBuilder builder, CellConstraints cc, int row, int number) {
+        JLabel numberLabel = new JLabel(number + ".");
+        numberLabel.setFont(numberLabel.getFont().deriveFont(Font.BOLD));
+        builder.add(numberLabel, cc.xy(1, row, "right, top"));
     }
 
     /** A label that wraps its text at {@link #TEXT_WIDTH}, as high as the text needs. */
@@ -184,16 +200,10 @@ public class CryptomatorVaultDialog extends BaseDialog {
 
     @Override
     protected Component getButtonBar() {
-        JButton openButton = new JButton(Translation.get("e2ee.create.open_cryptomator"));
-        openButton.addActionListener(e -> {
-            if (!CryptomatorSupport.launch()) {
-                showStartFailed();
-            }
-        });
         JButton selectButton = new JButton(Translation.get("e2ee.create.select_manually"));
         selectButton.addActionListener(e -> selectManually());
         JButton cancelButton = createCancelButton(e -> close());
-        return ButtonBarFactory.buildCenteredBar(openButton, selectButton, cancelButton);
+        return ButtonBarFactory.buildCenteredBar(selectButton, cancelButton);
     }
 
     private void checkVault() {

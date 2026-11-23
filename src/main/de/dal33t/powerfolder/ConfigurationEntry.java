@@ -1399,6 +1399,12 @@ public enum ConfigurationEntry {
     FOLDER_CREATE_ALLOW_NETWORK("create.folder.allow.network", true),
 
     /**
+     * PF-1968: Set to false to keep drives out of sync: no folder is set up or shared on a file system root or the
+     * mount point of another volume (e.g. an unlocked Cryptomator vault). Existing folders still mount.
+     */
+    FOLDER_CREATE_DRIVE_ALLOWED("folder.create.drive.allowed", true),
+
+    /**
      * PFC-2226: Option to restrict new folder creation to the default storage
      * path PFC-2424: If "Beginner mode" is switched on, set to "true"
      */

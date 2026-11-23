@@ -253,6 +253,11 @@ public class NewFolderAction extends BaseAction {
         }
         FolderRepository folderRepository = getController().getFolderRepository();
         Path vaultPath = vaultDir.toAbsolutePath();
+        if (folderRepository.isDriveRefused(vaultPath)) {
+            DialogFactory.genericDialog(getController(), title,
+                Translation.get("dialog.folder.drive_not_allowed", vaultPath.toString()), GenericDialogType.ERROR);
+            return false;
+        }
         Folder containing = folderRepository.findContainingFolder(vaultPath);
         if (containing != null) {
             DialogFactory.genericDialog(getController(), title, Translation.get("e2ee.create.inside_folder",

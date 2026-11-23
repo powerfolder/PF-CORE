@@ -2778,7 +2778,6 @@ public class FolderRepository extends PFComponent implements Runnable {
         if (Files.notExists(baseDir) || !Files.isReadable(baseDir)) {
             return false;
         }
-        FileStore baseDirStore = fileStoreOf(baseDir);
 
         // Get all directories
         Filter<Path> filter = entry -> {
@@ -2803,7 +2802,8 @@ public class FolderRepository extends PFComponent implements Runnable {
             if (!Files.isDirectory(entry)) {
                 return false;
             }
-            if (isMountedVolume(entry, baseDirStore)) {
+            // PF-1968: e.g. an unlocked Cryptomator vault mounted there - plaintext. Regardless of the config entry.
+            if (isDrive(entry)) {
                 logFine(entry + ": mounted volume in base dir, not set up as folder");
                 return false;
             }
@@ -3421,7 +3421,6 @@ public class FolderRepository extends PFComponent implements Runnable {
         if (Files.notExists(baseDir) || !Files.isReadable(baseDir)) {
             return false;
         }
-        FileStore baseDirStore = fileStoreOf(baseDir);
         final Set<String> ignoredFoldersLC = new HashSet<>();
         Account a = getController().getOSClient().getAccount();
         for (FolderInfo foInfo : a.getFolders()) {
@@ -3451,7 +3450,7 @@ public class FolderRepository extends PFComponent implements Runnable {
             if (!Files.isDirectory(entry)) {
                 return false;
             }
-            if (isMountedVolume(entry, baseDirStore)) {
+            if (isDrive(entry)) {
                 logFine(entry + ": mounted volume in base dir, not removed");
                 return false;
             }
@@ -3496,16 +3495,39 @@ public class FolderRepository extends PFComponent implements Runnable {
     }
 
     /**
-     * PF-1968: A directory in the base dir that is the mount point of another volume, e.g. an unlocked Cryptomator
-     * vault mounted there. It may hold plaintext: never set up as folder, never removed. A symbolic link is not a
-     * mount point (PFS-2871). Unknown file store = a normal directory.
+     * PF-1968: Is the directory a drive: the root of a file system (e.g. {@code X:\}) or the mount point of another
+     * volume (its file store differs from the one of its parent directory), e.g. an unlocked Cryptomator vault? A
+     * symbolic link is no drive (PFS-2871), neither is a directory whose file store is unknown (e.g. not existing).
+     *
+     * @param dir the directory.
+     * @return true if the directory is a drive.
      */
-    private static boolean isMountedVolume(Path dir, FileStore baseDirStore) {
-        if (baseDirStore == null || Files.isSymbolicLink(dir)) {
+    public static boolean isDrive(Path dir) {
+        if (dir == null) {
             return false;
         }
-        FileStore dirStore = fileStoreOf(dir);
-        return dirStore != null && !baseDirStore.equals(dirStore);
+        Path path = dir.toAbsolutePath();
+        if (path.equals(path.getRoot())) {
+            return true;
+        }
+        Path parent = path.getParent();
+        if (parent == null || Files.isSymbolicLink(path)) {
+            return false;
+        }
+        FileStore store = fileStoreOf(path);
+        FileStore parentStore = fileStoreOf(parent);
+        return store != null && parentStore != null && !store.equals(parentStore);
+    }
+
+    /**
+     * PF-1968: Drives must not be set up or shared as folder if {@link ConfigurationEntry#FOLDER_CREATE_DRIVE_ALLOWED}
+     * is false. Existing folders still mount.
+     *
+     * @param dir the local directory of a new or shared folder.
+     * @return true if the directory is a drive and drives are not allowed.
+     */
+    public boolean isDriveRefused(Path dir) {
+        return !ConfigurationEntry.FOLDER_CREATE_DRIVE_ALLOWED.getValueBoolean(getController()) && isDrive(dir);
     }
 
     private static FileStore fileStoreOf(Path dir) {
