@@ -25,20 +25,34 @@ import static de.dal33t.powerfolder.ui.wizard.WizardContextAttributes.FOLDER_CRE
 import static de.dal33t.powerfolder.util.StringUtils.isBlank;
 
 import java.awt.event.ActionEvent;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
+import javax.swing.JCheckBox;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import javax.swing.event.AncestorEvent;
+import javax.swing.event.AncestorListener;
+
+import com.jgoodies.forms.builder.PanelBuilder;
+import com.jgoodies.forms.layout.CellConstraints;
+import com.jgoodies.forms.layout.FormLayout;
 
 import de.dal33t.powerfolder.ConfigurationEntry;
 import de.dal33t.powerfolder.Controller;
+import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.disk.FolderRepository;
 import de.dal33t.powerfolder.disk.SyncProfile;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.security.Account;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorVaultDialog;
 import de.dal33t.powerfolder.ui.wizard.FolderCreateItem;
 import de.dal33t.powerfolder.ui.wizard.FolderCreatePanel;
 import de.dal33t.powerfolder.ui.wizard.PFWizard;
@@ -71,25 +85,29 @@ public class NewFolderAction extends BaseAction {
 
                 try {
                     // Benutzereingabe für neuen Ordnernamen
-                    String folderName = DialogFactory.inputDialog(
-                            getController(),
-                            Translation.get("dialog.new_folder_name.title"),
-                            Translation.get("dialog.new_folder_name.prompt"),
-                            "");
-
-                    if (isBlank(folderName)) {
+                    NameInput input = inputName();
+                    if (input == null || isBlank(input.name())) {
                         return;
                     }
-                    folderName = folderName.trim();
+                    String folderName = input.name().trim();
                     Path baseDir = folderRepository.getFoldersBasedir();
-                    Path newFolderPath = baseDir.resolve(PathUtils.removeInvalidFilenameChars(folderName));
+                    Path newFolderPath;
+                    if (input.e2ee()) {
+                        // PF-1968: The folder is set up on the vault directory Cryptomator created.
+                        newFolderPath = setupVault(folderName, baseDir);
+                        if (newFolderPath == null) {
+                            return;
+                        }
+                        folderName = CryptomatorSupport.withSuffix(newFolderPath.getFileName().toString());
+                        if (!checkE2EEFolder(folderName, newFolderPath)) {
+                            return;
+                        }
+                    } else {
+                        newFolderPath = baseDir.resolve(PathUtils.removeInvalidFilenameChars(folderName));
+                    }
 
                     if (syncFolderWithSamePath(newFolderPath) || ownsFolderWithSameName(folderName)) {
-                        DialogFactory.genericDialog(
-                                getController(),
-                                Translation.get("general.directory"),
-                                Translation.get("general.folder_already_exists", folderName),
-                                GenericDialogType.ERROR);
+                        showFolderExists(folderName);
                         return;
                     }
 
@@ -132,6 +150,115 @@ public class NewFolderAction extends BaseAction {
                 }
             }
         });
+    }
+
+    /** The folder name and whether the folder is end-to-end encrypted. */
+    private record NameInput(String name, boolean e2ee) {
+    }
+
+    /**
+     * PF-1968: Offers the end-to-end encryption checkbox only if the distribution enables it and Cryptomator is
+     * installed. Otherwise the dialog stays unchanged.
+     *
+     * @return the input or null if cancelled.
+     */
+    private NameInput inputName() {
+        String title = Translation.get("dialog.new_folder_name.title");
+        String prompt = Translation.get("dialog.new_folder_name.prompt");
+        if (!ConfigurationEntry.E2EE_CRYPTOMATOR_ENABLED.getValueBoolean(getController())
+            || !CryptomatorSupport.isInstalled())
+        {
+            String name = DialogFactory.inputDialog(getController(), title, prompt, "");
+            return name != null ? new NameInput(name, false) : null;
+        }
+
+        JTextField nameField = new JTextField(25);
+        nameField.addAncestorListener(new AncestorListener() {
+            public void ancestorAdded(AncestorEvent event) {
+                SwingUtilities.invokeLater(nameField::requestFocusInWindow);
+            }
+
+            public void ancestorRemoved(AncestorEvent event) {
+            }
+
+            public void ancestorMoved(AncestorEvent event) {
+            }
+        });
+        JCheckBox e2eeBox = new JCheckBox(Translation.get("dialog.new_folder_name.e2ee"));
+
+        FormLayout layout = new FormLayout("pref:grow", "pref, 3dlu, pref, 3dlu, pref");
+        PanelBuilder builder = new PanelBuilder(layout);
+        CellConstraints cc = new CellConstraints();
+        builder.add(new JLabel(prompt), cc.xy(1, 1));
+        builder.add(nameField, cc.xy(1, 3));
+        builder.add(e2eeBox, cc.xy(1, 5));
+
+        int result = JOptionPane.showConfirmDialog(getUIController().getActiveFrame(), builder.getPanel(), title,
+            JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result != JOptionPane.OK_OPTION) {
+            return null;
+        }
+        return new NameInput(nameField.getText(), e2eeBox.isSelected());
+    }
+
+    /**
+     * PF-1968: Lets the user create the Cryptomator vault {@code <name>.e2ee} in the base dir and waits for it.
+     *
+     * @return the root directory of the vault or null if rejected or cancelled (nothing created).
+     */
+    private Path setupVault(String name, Path baseDir) {
+        String title = Translation.get("e2ee.create.title");
+        if (CryptomatorSupport.containsStorageEncryptionSuffix(name)) {
+            DialogFactory.genericDialog(getController(), title, Translation.get("e2ee.create.crypto_name"),
+                GenericDialogType.ERROR);
+            return null;
+        }
+        String folderName = CryptomatorSupport.withSuffix(name);
+        String vaultName = PathUtils.removeInvalidFilenameChars(folderName);
+        Path vaultDir = baseDir.resolve(vaultName);
+        if (syncFolderWithSamePath(vaultDir) || ownsFolderWithSameName(folderName)) {
+            showFolderExists(folderName);
+            return null;
+        }
+        // Cryptomator refuses to create a vault in an existing directory.
+        if (Files.exists(vaultDir) && !CryptomatorSupport.hasVault(vaultDir)) {
+            DialogFactory.genericDialog(getController(), title,
+                Translation.get("e2ee.create.directory_exists", vaultDir.toAbsolutePath().toString()),
+                GenericDialogType.ERROR);
+            return null;
+        }
+        return new CryptomatorVaultDialog(getController(), baseDir, vaultName).waitForVault();
+    }
+
+    /**
+     * PF-1968: Checks a vault the user may have selected manually: name and location.
+     *
+     * @return true if the folder may be set up on the vault directory.
+     */
+    private boolean checkE2EEFolder(String folderName, Path vaultDir) {
+        String title = Translation.get("e2ee.create.title");
+        if (CryptomatorSupport.containsStorageEncryptionSuffix(folderName)) {
+            DialogFactory.genericDialog(getController(), title, Translation.get("e2ee.create.crypto_name"),
+                GenericDialogType.ERROR);
+            return false;
+        }
+        for (Folder folder : getController().getFolderRepository().getFolders()) {
+            Path localBase = folder.getLocalBase();
+            if (!vaultDir.equals(localBase) && vaultDir.startsWith(localBase)) {
+                DialogFactory.genericDialog(getController(), title, Translation.get("e2ee.create.inside_folder",
+                    vaultDir.toAbsolutePath().toString(), folder.getName()), GenericDialogType.ERROR);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private void showFolderExists(String folderName) {
+        DialogFactory.genericDialog(
+                getController(),
+                Translation.get("general.directory"),
+                Translation.get("general.folder_already_exists", folderName),
+                GenericDialogType.ERROR);
     }
 
     private boolean ownsFolderWithSameName(String folderName) {

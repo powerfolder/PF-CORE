@@ -375,6 +375,12 @@ public class Constants {
     public static final String FOLDER_ENCRYPTED_CONTAINER_ROOT_DIR = "/encDir";
 
     /**
+     * PF-1968: Suffix of a folder whose root directory is a Cryptomator vault (end-to-end encrypted on the
+     * device). Must never contain {@link #FOLDER_ENCRYPTION_SUFFIX}.
+     */
+    public static final String FOLDER_E2EE_SUFFIX = ".e2ee";
+
+    /**
      * PFS-1918: Suffix to mark a folder path as WebDAV resource.
      */
     public static final String FOLDER_WEBDAV_SUFFIX = ".webdav";

@@ -1579,6 +1579,12 @@ public enum ConfigurationEntry {
     ENCRYPTED_STORAGE_DEFAULT("encrypted_storage.default", true),
 
     /**
+     * PF-1968: Offers end-to-end encrypted folders (Cryptomator vaults) in the "Create folder" dialog of the client.
+     * Only effective if Cryptomator is installed on the device.
+     */
+    E2EE_CRYPTOMATOR_ENABLED("e2ee.cryptomator.enabled", false),
+
+    /**
      * PFS-2871: Port for client authentication over web requests.
      */
     WEB_CLIENT_PORT("web.client.port", 0),

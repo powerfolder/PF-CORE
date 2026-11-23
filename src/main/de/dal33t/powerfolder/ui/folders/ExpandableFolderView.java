@@ -50,6 +50,7 @@ import de.dal33t.powerfolder.ui.action.BaseAction;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.FolderRemoveDialog;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.event.ExpansionEvent;
 import de.dal33t.powerfolder.ui.event.ExpansionListener;
 import de.dal33t.powerfolder.ui.folders.ExpandableFolderModel.Type;
@@ -154,6 +155,7 @@ public class ExpandableFolderView extends PFUIComponent implements
     private MyMostRecentChangesAction mostRecentChangesAction;
     private MyClearCompletedDownloadsAction clearCompletedDownloadsAction;
     private MyOpenExplorerAction openExplorerAction;
+    private MyUnlockAction unlockAction;
     private MoveFolderAction moveFolderLocalAction;
     private FolderRemoveAction removeFolderLocalAction;
     private FolderOnlineRemoveAction removeFolderOnlineAction;
@@ -579,6 +581,7 @@ public class ExpandableFolderView extends PFUIComponent implements
         clearCompletedDownloadsAction = new MyClearCompletedDownloadsAction(
             getController());
         openExplorerAction = new MyOpenExplorerAction(getController());
+        unlockAction = new MyUnlockAction(getController());
 
         moveFolderLocalAction = new MoveFolderAction(getController());
         // Allow to stop local sync even if no folder remove permissions was
@@ -1200,6 +1203,11 @@ public class ExpandableFolderView extends PFUIComponent implements
         return expanded.get();
     }
 
+    /** PF-1968: Is this an end-to-end encrypted folder (Cryptomator vault)? */
+    private boolean isE2EE() {
+        return folderInfo != null && CryptomatorSupport.isE2EEFolderName(folderInfo.getName());
+    }
+
     public JPopupMenu createPopupMenu() {
         JPopupMenu contextMenu = new JPopupMenu();
         if (type == Type.CloudOnly) {
@@ -1216,9 +1224,17 @@ public class ExpandableFolderView extends PFUIComponent implements
             contextMenu.add(removeFolderOnlineAction).setIcon(null);
         } else {
             // Local folder popup
-            contextMenu.add(openExplorerAction).setIcon(null);
             boolean expert = PreferencesEntry.EXPERT_MODE
                 .getValueBoolean(getController());
+            if (isE2EE()) {
+                // PF-1968: Unlock instead of exploring the ciphertext (experts still may).
+                contextMenu.add(unlockAction).setIcon(null);
+                if (expert) {
+                    contextMenu.add(openExplorerAction).setIcon(null);
+                }
+            } else {
+                contextMenu.add(openExplorerAction).setIcon(null);
+            }
             if (expert) {
                 addSeparatorIfNeeded(contextMenu);
                 if (!folder.getSyncProfile().equals(SyncProfile.AUTOMATIC_SYNCHRONIZATION)) {
@@ -1330,7 +1346,9 @@ public class ExpandableFolderView extends PFUIComponent implements
                 .get("exp_folder_view.folder_online_text"));
         }
 
-        String folderName = folderInfo.getLocalizedName();
+        // PF-1968: An end-to-end encrypted folder shows without its suffix, with a lock.
+        String folderName = CryptomatorSupport.displayName(folderInfo.getLocalizedName());
+        nameLabel.setIcon(isE2EE() ? ActionIcons.get(ActionIcons.Type.LOCK, 14) : null);
 
         if (StringUtils.isNotBlank(ownerDisplayname)) {
             ownerAddition += " (" + ownerDisplayname + ")";
@@ -1774,6 +1792,13 @@ public class ExpandableFolderView extends PFUIComponent implements
         }
 
         public void mouseClicked(MouseEvent e) {
+            if (e.getButton() == MouseEvent.BUTTON1 && e.getClickCount() == 2 && type == Type.Local
+                && folder != null && isE2EE())
+            {
+                // PF-1968: Double-click unlocks the vault instead of toggling the view again.
+                CryptomatorSupport.unlock(getController(), folder);
+                return;
+            }
             if (e.getButton() == MouseEvent.BUTTON1) {
                 setFocus(true);
                 if (expanded.get()) {
@@ -1783,7 +1808,7 @@ public class ExpandableFolderView extends PFUIComponent implements
                     if (type == Type.Local) {
                         boolean openedTab = getController().getUIController()
                             .openFilesInformation(folderInfo);
-                        if (!openedTab) {
+                        if (!openedTab && !isE2EE()) {
                             getApplicationModel().openExplorer(folder);
                         }
                     }
@@ -2005,6 +2030,21 @@ public class ExpandableFolderView extends PFUIComponent implements
         }
     }
 
+    /** PF-1968: Unlocks the Cryptomator vault of an end-to-end encrypted folder. */
+    @SuppressWarnings("serial")
+    private class MyUnlockAction extends BaseAction {
+
+        private MyUnlockAction(Controller controller) {
+            super("action_e2ee_unlock", controller);
+        }
+
+        public void actionPerformed(ActionEvent e) {
+            if (folder != null) {
+                CryptomatorSupport.unlock(getController(), folder);
+            }
+        }
+    }
+
     @SuppressWarnings("serial")
     private class BackupOnlineStorageAction extends BaseAction {
         private BackupOnlineStorageAction(Controller controller) {
@@ -2062,6 +2102,9 @@ public class ExpandableFolderView extends PFUIComponent implements
                 } else {
                     getApplicationModel().openExplorerWebDAVPath(folderInfo);
                 }
+            } else if (type == Type.Local && isE2EE()) {
+                // PF-1968: Local end-to-end encrypted - unlock it instead of opening the ciphertext
+                CryptomatorSupport.unlock(getController(), folder);
             } else if (type == Type.Local) {
                 // Local - open it
                 getApplicationModel().openExplorer(folder);
