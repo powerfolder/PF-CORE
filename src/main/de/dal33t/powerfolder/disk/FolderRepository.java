@@ -128,9 +128,6 @@ public class FolderRepository extends PFComponent implements Runnable {
      */
     private final Set<String> movingFolderIds = ConcurrentHashMap.newKeySet();
 
-    /** PF-1968: mounted volumes in the base dir already logged - see {@link #isMountedVolume(Path, FileStore)}. */
-    private final Set<Path> mountedVolumesLogged = ConcurrentHashMap.newKeySet();
-
     // PFC-3543: index of the currently interrupted subfolders. This repository is
     // the authority for structural changes and refreshes it on folder add/remove/
     // rename (and, later PFC-3565, on interruption toggle).
@@ -2807,7 +2804,7 @@ public class FolderRepository extends PFComponent implements Runnable {
                 return false;
             }
             if (isMountedVolume(entry, baseDirStore)) {
-                logMountedVolume(entry, "not set up as folder");
+                logFine(entry + ": mounted volume in base dir, not set up as folder");
                 return false;
             }
 
@@ -3455,7 +3452,7 @@ public class FolderRepository extends PFComponent implements Runnable {
                 return false;
             }
             if (isMountedVolume(entry, baseDirStore)) {
-                logMountedVolume(entry, "not removed");
+                logFine(entry + ": mounted volume in base dir, not removed");
                 return false;
             }
             return true;
@@ -3516,13 +3513,6 @@ public class FolderRepository extends PFComponent implements Runnable {
             return Files.getFileStore(dir);
         } catch (IOException | RuntimeException e) {
             return null;
-        }
-    }
-
-    /** Logs a mounted volume once, not on every scan of the base dir. */
-    private void logMountedVolume(Path dir, String consequence) {
-        if (mountedVolumesLogged.add(dir)) {
-            logInfo(dir + ": mounted volume in base dir, " + consequence);
         }
     }
 
