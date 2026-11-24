@@ -31,6 +31,7 @@ import de.dal33t.powerfolder.disk.SyncProfile;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.light.FolderInfoFactory;
 import de.dal33t.powerfolder.light.MemberInfo;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.util.*;
 import de.dal33t.powerfolder.util.os.Win32.ShellLink;
 import de.dal33t.powerfolder.util.os.Win32.WinUtils;
@@ -263,6 +264,12 @@ public class FolderCreatePanel extends SwingWorkerPanel {
 
                 folder.addDefaultExcludes();
                 createShortcutToFolder(folderInfo, folderSettings);
+                // PF-1968: A vault still to come from the cloud - tell when it can be unlocked
+                if (CryptomatorSupport.isE2EEFolderName(folder.getName())
+                    && !CryptomatorSupport.hasVault(folder.getLocalBase()))
+                {
+                    CryptomatorSupport.notifyWhenReady(getController(), folder);
+                }
 
                 folders.add(folder);
                 if (configurations.size() == 1) {

@@ -27,12 +27,18 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
+import javax.swing.SwingUtilities;
+
 import de.dal33t.powerfolder.Constants;
 import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.disk.FolderStatistic;
+import de.dal33t.powerfolder.event.FolderAdapter;
+import de.dal33t.powerfolder.event.FolderEvent;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.notices.NoticeSeverity;
+import de.dal33t.powerfolder.ui.notices.RunnableNotice;
 import de.dal33t.powerfolder.util.PathUtils;
 import de.dal33t.powerfolder.util.Translation;
 import de.dal33t.powerfolder.util.os.OSUtil;
@@ -290,6 +296,41 @@ public final class CryptomatorSupport {
         controller.getIOProvider().startIO(() -> {
             if (!PathUtils.openFile(vaultFile)) {
                 LOG.warning(vaultFile + ": Unable to open vault with Cryptomator");
+            }
+        });
+    }
+
+    /**
+     * A vault synced from the cloud can be unlocked only once it is complete. Shows a notice once that is the case;
+     * clicking it unlocks the vault.
+     *
+     * @param controller the controller.
+     * @param folder     the end-to-end encrypted folder just joined.
+     */
+    public static void notifyWhenReady(Controller controller, Folder folder) {
+        folder.addFolderListener(new FolderAdapter() {
+            private boolean notified;
+
+            @Override
+            public void statisticsCalculated(FolderEvent folderEvent) {
+                double sync = folder.getStatistic().getLocalSyncPercentage();
+                if (notified || folder.isDownloading() || Double.compare(sync, 100.0d) < 0
+                    || !hasVault(folder.getLocalBase()))
+                {
+                    return;
+                }
+                notified = true;
+                FolderAdapter listener = this;
+                SwingUtilities.invokeLater(() -> folder.removeFolderListener(listener));
+                String name = displayName(folder.getName());
+                controller.getUIController().getApplicationModel().getNoticesModel().handleNotice(new RunnableNotice(
+                    Translation.get("e2ee.ready.title"), Translation.get("e2ee.ready.text", name),
+                    () -> unlock(controller, folder), NoticeSeverity.INFORMATION));
+            }
+
+            @Override
+            public boolean fireInEventDispatchThread() {
+                return true;
             }
         });
     }
