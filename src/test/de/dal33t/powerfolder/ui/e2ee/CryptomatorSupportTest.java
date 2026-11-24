@@ -49,6 +49,15 @@ public class CryptomatorSupportTest {
     }
 
     @Test
+    public void vaultNameHasOnlyWhatCryptomatorAccepts() {
+        assertEquals("Test_e2ee", CryptomatorSupport.vaultName("!Test e2ee"));
+        assertEquals("1e2ee_e2ee", CryptomatorSupport.vaultName("1e2ee.e2ee"));
+        assertEquals("Über_Ordner", CryptomatorSupport.vaultName(" Über  Ordner "));
+        assertEquals("a-b_c", CryptomatorSupport.vaultName("a-b_c"));
+        assertEquals("Vault", CryptomatorSupport.vaultName("..."));
+    }
+
+    @Test
     public void storageEncryptionMarkerIsRejected() {
         assertTrue(CryptomatorSupport.containsStorageEncryptionSuffix("Docs.crypto"));
         assertTrue(CryptomatorSupport.containsStorageEncryptionSuffix("Docs.CRYPTO.e2ee"));

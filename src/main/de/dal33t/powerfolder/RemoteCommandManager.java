@@ -708,6 +708,18 @@ public class RemoteCommandManager extends PFComponent implements Runnable {
         boolean silent = "true".equalsIgnoreCase(config
             .get(FOLDER_SCRIPT_CONFIG_SILENT));
 
+        // PF-1968: No drive if not allowed. Checked before an old folder may be replaced.
+        if (repository.isDriveRefused(dir)) {
+            logWarning(dir + ": drive, not set up as folder");
+            if (!silent && getController().isUIEnabled()) {
+                DialogFactory.genericDialog(getController(),
+                    Translation.get("remote_command_manager.make_folder.error_title"),
+                    Translation.get("dialog.folder.drive_not_allowed", dir.toAbsolutePath().toString()),
+                    GenericDialogType.ERROR);
+            }
+            return;
+        }
+
         // ID
         String id = config.get(FOLDER_SCRIPT_CONFIG_ID);
 

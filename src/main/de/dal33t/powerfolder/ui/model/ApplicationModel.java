@@ -266,6 +266,14 @@ public class ApplicationModel extends PFUIComponent {
                     return;
                 }
 
+                // PF-1968: No drive if not allowed.
+                if (getController().getFolderRepository().isDriveRefused(newDirectory)) {
+                    DialogFactory.genericDialog(getController(), Translation.get("general.directory"),
+                        Translation.get("dialog.folder.drive_not_allowed", newDirectory.toAbsolutePath().toString()),
+                        GenericDialogType.ERROR);
+                    return;
+                }
+
                 Path foldersBaseDir = getController().getFolderRepository().getFoldersBasedir();
                 if (newDirectory.equals(foldersBaseDir)) {
                     // Can't move a folder to the base directory.
