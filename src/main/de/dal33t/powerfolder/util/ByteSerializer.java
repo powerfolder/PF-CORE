@@ -274,13 +274,16 @@ public class ByteSerializer extends Loggable {
             try {
                 result = deserialize0(base, !expectCompression);
             } catch (StreamCorruptedException e2) {
-                LOG.log(Level.FINE, "While deserializing "
+                // Both decode attempts failed: the bytes are not a valid message (e.g. tail of a dying
+                // connection). Expected probing noise, not an error, so FINER. The caller logs the real
+                // consequence (connection closed) at WARN.
+                LOG.log(Level.FINER, "While deserializing "
                     + (expectCompression ? "compressed" : "uncompressed")
                     + ": " + e);
                 if (!e2.toString().toLowerCase()
                     .contains("invalid stream header: 1f8b0800"))
                 {
-                    LOG.log(Level.FINE, "While deserializing "
+                    LOG.log(Level.FINER, "While deserializing "
                         + (!expectCompression
                             ? "compressed"
                             : "uncompressed") + ": " + e2);
