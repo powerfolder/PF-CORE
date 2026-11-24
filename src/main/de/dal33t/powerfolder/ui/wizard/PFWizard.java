@@ -31,6 +31,7 @@ import de.dal33t.powerfolder.ui.PFUIComponent;
 import de.dal33t.powerfolder.ui.UIController;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.util.Icons;
 import de.dal33t.powerfolder.util.Reject;
 import de.dal33t.powerfolder.util.Translation;
@@ -177,9 +178,13 @@ public class PFWizard extends PFUIComponent {
             WizardContextAttributes.SEND_INVIATION_AFTER_ATTRIBUTE, false);
 
         // Setup success panel of this wizard path
+        String successText = Translation.get("wizard.success_join");
+        // PF-1968: A vault can only be unlocked once it is synchronized - tell how to do that then
+        if (folderInfoList.stream().anyMatch(foInfo -> CryptomatorSupport.isE2EEFolderName(foInfo.getName()))) {
+            successText += "\n" + Translation.get("e2ee.join.unlock_hint", Translation.get("action_e2ee_unlock.name"));
+        }
         TextPanelPanel successPanel = new TextPanelPanel(controller,
-            Translation.get("wizard.setup_success"),
-            Translation.get("wizard.success_join"));
+            Translation.get("wizard.setup_success"), successText);
         wizard.getWizardContext().setAttribute(SUCCESS_PANEL, successPanel);
 
         wizard.open(new MultiOnlineStorageSetupPanel(controller));
