@@ -1226,15 +1226,8 @@ public class ExpandableFolderView extends PFUIComponent implements
             // Local folder popup
             boolean expert = PreferencesEntry.EXPERT_MODE
                 .getValueBoolean(getController());
-            if (isE2EE()) {
-                // PF-1968: Unlock instead of exploring the ciphertext (experts still may).
-                contextMenu.add(unlockAction).setIcon(null);
-                if (expert) {
-                    contextMenu.add(openExplorerAction).setIcon(null);
-                }
-            } else {
-                contextMenu.add(openExplorerAction).setIcon(null);
-            }
+            // PF-1968: A vault is only unlocked - Cryptomator shows its drive. The ciphertext is never opened.
+            contextMenu.add(isE2EE() ? unlockAction : openExplorerAction).setIcon(null);
             if (expert) {
                 addSeparatorIfNeeded(contextMenu);
                 if (!folder.getSyncProfile().equals(SyncProfile.AUTOMATIC_SYNCHRONIZATION)) {
