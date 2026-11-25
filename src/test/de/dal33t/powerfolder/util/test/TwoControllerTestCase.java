@@ -343,8 +343,27 @@ public abstract class TwoControllerTestCase {
             }
 
             if (lisasAccount == null) {
-                lisasAccount = client.getAccountService().register("lisa",
-                    "password", false, null, false);
+                // The node connection is complete here, but bart's server-side account service can
+                // still be initialising, so the register RPC sometimes returns null - the cause of
+                // the sporadic "Unable to register lisa's user account at bart" in setUp. Retry
+                // briefly. register must not be called blindly in a loop: it returns null for an
+                // existing login, so if a timed-out attempt already created the account, recover it
+                // via login instead of registering a second time.
+                for (int attempt = 1; lisasAccount == null && attempt <= 50; attempt++) {
+                    if (client.isConnected()) {
+                        Account registered = client.getAccountService().register("lisa", "password", false, null, false);
+                        if (registered != null && registered.isValid()) {
+                            lisasAccount = registered;
+                            break;
+                        }
+                        Account loggedIn = client.login("lisa", "password".toCharArray());
+                        if (loggedIn != null && loggedIn.isValid()) {
+                            lisasAccount = loggedIn;
+                            break;
+                        }
+                    }
+                    TestHelper.waitMilliSeconds(200);
+                }
                 if (lisasAccount == null || !lisasAccount.isValid()) {
                     fail("Unable to register lisa's user account at bart");
                 }
