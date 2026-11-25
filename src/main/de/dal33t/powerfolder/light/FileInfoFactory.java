@@ -138,7 +138,7 @@ public final class FileInfoFactory {
         }
         String inner = FolderInfo.relativeNameIn(innermost, folder, addressed.getRelativeName());
         if (inner == null || !addressed.isLookupInstance()) {
-            // Not inside it after all, or a stored row: leave it where the caller found it.
+            // Not inside it after all, or a stored fileInfo: leave it where the caller found it.
             return addressed;
         }
         if (inner.isEmpty()) {
