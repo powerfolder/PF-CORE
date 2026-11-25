@@ -2064,6 +2064,11 @@ public class TransferManager extends PFComponent {
     void downloadManagerBroken(DownloadManager manager,
         TransferProblem problem, String message)
     {
+        // PFC-3663: until a download of the file completes, an emptied local file is no new version to sync
+        Folder brokenIn = manager.getFileInfo().getFolder(getController().getFolderRepository());
+        if (brokenIn != null) {
+            brokenIn.downloadBroken(manager.getFileInfo());
+        }
         removeDownloadManager(manager);
         if (!manager.isRequestedAutomatic()) {
             Download download = new Download(this, manager.getFileInfo(),

@@ -628,7 +628,10 @@ public class FolderScanner extends PFComponent {
                         currentScanResult.restoredFiles.add(restoredFile);
                     }
                 } else {
-                    FileInfo changedFile = exists.syncFromDiskIfRequired(currentScanningFolder, fileToScan, null);
+                    // PFC-3663: emptied while its download was broken - no new version that zeroes it for all members
+                    FileInfo changedFile = currentScanningFolder.holdsEmptiedFile(exists, fileToScan)
+                        ? null
+                        : exists.syncFromDiskIfRequired(currentScanningFolder, fileToScan, null);
                     if (changedFile != null) {
                         if (currentScanningFolder.getDiskItemFilter().isRetained(changedFile)) {
                             currentScanningFolder.logFileOperation("CHANGED", exists, changedFile);

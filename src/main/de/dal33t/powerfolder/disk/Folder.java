@@ -137,6 +137,12 @@ public class Folder extends PFComponent {
     /** PFC-3661: Directories kept instead of a newer file at their path (relative names), reported once. */
     private final Set<String> directoriesKept = ConcurrentHashMap.newKeySet();
 
+    /**
+     * PFC-3663: files whose download broke, and none completed since. FileInfo equality: the name, also ignoring the
+     * case where the file system does.
+     */
+    private final Set<FileInfo> brokenDownloads = ConcurrentHashMap.newKeySet();
+
     /** All members of this folder. Key == Value. Use Map for concurrency. */
     private final Map<Member, Member> members;
 
@@ -1078,7 +1084,12 @@ public class Folder extends PFComponent {
             }
             // PFS-981: End
 
-            return scanDownloadFile0(fInfo, tempFile, sourceAccount);
+            boolean placed = scanDownloadFile0(fInfo, tempFile, sourceAccount);
+            if (!placed) {
+                // PFC-3663: marked while the watcher still ignores the file - no scan comes before the mark
+                downloadBroken(fInfo);
+            }
+            return placed;
         } catch (SecurityException e) {
             // INT-1844: Name resolves outside of the folder. Drop the download.
             logWarning(e.getMessage() + ". Download not scanned");
@@ -1188,6 +1199,90 @@ public class Folder extends PFComponent {
         return true;
     }
 
+    /**
+     * PFC-3663: whether the downloaded file has the size of the version it is for.
+     */
+    private boolean isCompleteDownload(FileInfo fInfo, Path tempFile) {
+        long size;
+        try {
+            size = Files.size(tempFile);
+        } catch (IOException e) {
+            logWarning(fInfo.toDetailString() + ": Download not put in place, unable to read " + tempFile + ". " + e);
+            return false;
+        }
+        if (size != fInfo.getSize()) {
+            logWarning(fInfo.toDetailString() + ": Download not put in place, it has " + size + " of " + fInfo.getSize()
+                + " bytes");
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * PFC-3663: a download of this file broke - until one completes, an emptied local file is no new version.
+     */
+    public void downloadBroken(FileInfo fInfo) {
+        brokenDownloads.add(fInfo);
+    }
+
+    /**
+     * PFC-3663: a file emptied while its download was broken is held back - synced, it would zero the content for all
+     * members. The conflict is raised instead, the next completed download puts the content back. Content written
+     * locally again, or the file deleted, ends the hold: that change is the user's.
+     *
+     * @param localFile the version known to this folder
+     * @param diskFile  the file on disk
+     * @return true if the scan must not sync the file
+     */
+    public boolean holdsEmptiedFile(FileInfo localFile, Path diskFile) {
+        if (brokenDownloads.isEmpty() || !brokenDownloads.contains(localFile)) {
+            return false;
+        }
+        long size;
+        try {
+            size = Files.exists(diskFile) ? Files.size(diskFile) : -1;
+        } catch (IOException e) {
+            return false;
+        }
+        if (size != 0 || localFile.isDeleted() || localFile.isDiretory() || localFile.getSize() <= 0) {
+            releaseBrokenDownload(localFile);
+            return false;
+        }
+        FileConflictProblem problem = new FileConflictProblem(localFile);
+        if (!problems.contains(problem)) {
+            logWarning(localFile.toDetailString() + ": Emptied while its download was broken, not synced");
+            addProblem(problem);
+        }
+        return true;
+    }
+
+    private void releaseBrokenDownload(FileInfo fInfo) {
+        if (brokenDownloads.remove(fInfo)) {
+            removeProblem(new FileConflictProblem(fInfo));
+        }
+    }
+
+    /**
+     * PFC-3663: the new version did not get in place after the old one went to the archive - the old one comes back.
+     * Left missing or half written, the next scan synced it to all members as a deletion or a new version.
+     */
+    private void putBackArchived(FileArchiver arch, FileInfo archived, Path targetFile) {
+        if (arch == null || archived == null) {
+            return;
+        }
+        try {
+            if (arch.restore(archived, targetFile)) {
+                // Its own date: in sync with the database again, no new version
+                Files.setLastModifiedTime(targetFile, FileTime.fromMillis(archived.getModifiedDate().getTime()));
+                logInfo(archived.toDetailString() + ": Put back from the archive, the download did not get in place");
+            } else {
+                logWarning(archived.toDetailString() + ": Not in the archive, the download did not get in place");
+            }
+        } catch (IOException e) {
+            logWarning(archived.toDetailString() + ": Unable to put back from the archive. " + e);
+        }
+    }
+
     private boolean scanDownloadFile0(FileInfo fInfo, Path tempFile, AccountInfo sourceAccount) {
         // FIXME What happens if the file was locally modified before the
         // download finished? There should be a check here if the current local
@@ -1249,10 +1344,18 @@ public class Folder extends PFComponent {
                 }
                 return false;
             }
+            // PFC-3663: only the complete download replaces the file - a short one (broken while matching and copying)
+            // would turn into a new, emptied version on the next scan. The local file stays, the download is retried.
+            if (!isCompleteDownload(fInfo, tempFile)) {
+                return false;
+            }
             if (Files.isDirectory(targetFile) && !replaceDirectoryByFile(fInfo, targetFile, sourceAccount)) {
                 return false;
             }
 
+            // PFC-3663: what went to the archive, to put it back when the new version does not get in place
+            FileArchiver archivedTo = null;
+            FileInfo archived = null;
             if (Files.exists(targetFile)) {
                 // if file was a "newer file" the file already exists here
                 // Using local var because of possible race condition!!
@@ -1270,7 +1373,13 @@ public class Folder extends PFComponent {
                                     logSevere("Problem withe conflict detection. " + e);
                                 }
                             }
-                            arch.archive(oldLocalFileInfo, targetFile, false);
+                            // PFC-3663: without versions archive() only deletes the file - the move replaces it,
+                            // and a failed move leaves it in place
+                            if (arch.getVersionsPerFile() != 0) {
+                                arch.archive(oldLocalFileInfo, targetFile, false);
+                                archivedTo = arch;
+                                archived = oldLocalFileInfo;
+                            }
                             if (conflict) {
                                 // PFS-5687: after archiving, so the mail can link the overwritten version
                                 notifyProblemListenersSilently(new FileConflictProblem(fInfo));
@@ -1311,8 +1420,13 @@ public class Folder extends PFComponent {
                 .getValueBoolean(getController())) {
                 try {
                     // PFS-1794: Replace existing target file atomically.
-                    Files.move(tempFile, targetFile,
-                        StandardCopyOption.REPLACE_EXISTING);
+                    // PFC-3663: atomic first - REPLACE_EXISTING deletes the target before moving on Windows, a failed
+                    // move then left the local file missing
+                    try {
+                        Files.move(tempFile, targetFile, StandardCopyOption.ATOMIC_MOVE);
+                    } catch (AtomicMoveNotSupportedException e) {
+                        Files.move(tempFile, targetFile, StandardCopyOption.REPLACE_EXISTING);
+                    }
 
                     // Start: PFS-2427: Setting POSIX file permissions after sync if the client runs on a WDNAS device.
                     if (ConfigurationEntry.WDNAS_CLIENT.getValueBoolean(getController())) {
@@ -1342,6 +1456,7 @@ public class Folder extends PFComponent {
                     // PFS-1794: Does happen 530x
                     logWarning(fInfo + ": Was not able to move tempfile " + tempFile.toAbsolutePath() + " to "
                             + targetFile.toAbsolutePath() + ". " + fInfo.toDetailString() + ". " + ioe);
+                    putBackArchived(archivedTo, archived, targetFile);
                     if (PathUtils.isFilenameTooLong(ioe)) {
                         logWarning(fInfo.toDetailString() + ": moving file to local list of ignored " +
                                 "files to prevent further download attempts");
@@ -1361,6 +1476,7 @@ public class Folder extends PFComponent {
                         + targetFile.toAbsolutePath() + ". " + e.getMessage()
                         + ". " + fInfo.toDetailString() + ". " + e);
                     logFiner(e);
+                    putBackArchived(archivedTo, archived, targetFile);
                     return false;
                 }
 
@@ -1390,6 +1506,8 @@ public class Folder extends PFComponent {
                 store(getMySelf(), correctFolderInfo(fInfo));
                 fileChanged(fInfo);
             }
+            // PFC-3663: the content is back - the file may change locally again, and its conflict is settled
+            releaseBrokenDownload(fInfo);
         }
         return true;
     }
@@ -1955,7 +2073,10 @@ public class Folder extends PFComponent {
                         return fInfo;
                     }
 
-                    FileInfo syncFile = localFile.syncFromDiskIfRequired(this, file, fInfo.getModifiedByAccount());
+                    // PFC-3663: emptied while its download was broken - no new version that zeroes it for all members
+                    FileInfo syncFile = holdsEmptiedFile(localFile, file)
+                        ? null
+                        : localFile.syncFromDiskIfRequired(this, file, fInfo.getModifiedByAccount());
                     if (syncFile != null) {
                         store(getMySelf(), syncFile);
                         if (isFiner()) {

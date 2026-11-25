@@ -22,6 +22,7 @@ package de.dal33t.powerfolder.folder;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,9 +33,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.logging.Level;
+import java.util.stream.Stream;
 
+import de.dal33t.powerfolder.disk.FileArchiver;
 import de.dal33t.powerfolder.disk.FolderWatcher;
 import de.dal33t.powerfolder.disk.SyncProfile;
+import de.dal33t.powerfolder.disk.problem.FileConflictProblem;
 import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.light.FileInfoFactory;
 import de.dal33t.powerfolder.util.PathUtils;
@@ -45,6 +49,7 @@ import de.dal33t.powerfolder.util.test.ConditionWithMessage;
 import de.dal33t.powerfolder.util.test.ControllerTestCase;
 import de.dal33t.powerfolder.util.test.TestHelper;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Tests the scanning of file in the local folders.
@@ -814,6 +819,132 @@ public class ScanFolderTest extends ControllerTestCase {
         });
     }
 
+    /**
+     * PFC-3663: A short download does not replace the local file.
+     */
+    @Test
+    public void testShortDownloadKeepsLocalFile() throws IOException {
+        Path file = TestHelper.createRandomFile(getFolder().getLocalBase(), 1000);
+        scanFolder();
+        FileInfo local = retrieveFileInfo(file);
+        byte[] content = Files.readAllBytes(file);
+        Path tempFile = TestHelper.createRandomFile(getFolder().getSystemSubDir(), 500);
+
+        assertFalse(getFolder().scanDownloadFile(local, tempFile));
+        assertArrayEquals(content, Files.readAllBytes(file));
+        assertEquals(0, retrieveFileInfo(file).getVersion());
+        assertEquals(1000, retrieveFileInfo(file).getSize());
+    }
+
+    /**
+     * PFC-3663: A file emptied while its download is broken is no new version, a conflict is raised instead. The next
+     * completed download puts the content back and settles the conflict.
+     */
+    @Test
+    public void testEmptiedFileHeldWhileDownloadBroken() throws IOException {
+        Path file = TestHelper.createRandomFile(getFolder().getLocalBase(), 1000);
+        scanFolder();
+        FileInfo local = retrieveFileInfo(file);
+        getFolder().downloadBroken(local);
+
+        Files.write(file, new byte[0]);
+        scanFolder();
+        assertEquals(0, retrieveFileInfo(file).getVersion());
+        assertEquals(1000, retrieveFileInfo(file).getSize());
+        assertEquals(1, countConflicts());
+        getFolder().scanChangedFile(FileInfoFactory.lookupInstance(getFolder(), file));
+        assertEquals(0, retrieveFileInfo(file).getVersion());
+        assertEquals(1, countConflicts());
+
+        Path tempFile = TestHelper.createRandomFile(getFolder().getSystemSubDir(), 1000);
+        assertTrue(getFolder().scanDownloadFile(local, tempFile));
+        assertEquals(1000, Files.size(file));
+        assertEquals(0, countConflicts());
+
+        // The hold has ended: emptying the file now is a change of the user
+        Files.write(file, new byte[0]);
+        scanFolder();
+        assertEquals(1, retrieveFileInfo(file).getVersion());
+        assertEquals(0, retrieveFileInfo(file).getSize());
+    }
+
+    /**
+     * PFC-3663: Content written while the download is broken is a change of the user, synced as usual.
+     */
+    @Test
+    public void testRewrittenFileEndsHold() throws IOException {
+        Path file = TestHelper.createRandomFile(getFolder().getLocalBase(), 1000);
+        scanFolder();
+        getFolder().downloadBroken(retrieveFileInfo(file));
+        Files.write(file, new byte[0]);
+        scanFolder();
+        assertEquals(1, countConflicts());
+
+        Files.write(file, new byte[200]);
+        scanFolder();
+        assertEquals(1, retrieveFileInfo(file).getVersion());
+        assertEquals(200, retrieveFileInfo(file).getSize());
+        assertEquals(0, countConflicts());
+    }
+
+    /**
+     * PFC-3663: Without a broken download an emptied file is a new version, as before.
+     */
+    @Test
+    public void testEmptiedFileWithoutBrokenDownloadIsSynced() throws IOException {
+        Path file = TestHelper.createRandomFile(getFolder().getLocalBase(), 1000);
+        scanFolder();
+        Files.write(file, new byte[0]);
+        scanFolder();
+        assertEquals(1, retrieveFileInfo(file).getVersion());
+        assertEquals(0, retrieveFileInfo(file).getSize());
+        assertEquals(0, countConflicts());
+    }
+
+    /**
+     * PFC-3663: The local file goes back in place from the archive when the download cannot be moved there.
+     */
+    @Test
+    public void testFailedMovePutsBackArchivedFile() throws IOException {
+        assertFailedMoveKeepsLocalFile(5);
+    }
+
+    /**
+     * PFC-3663: Without archived versions the local file stays in place when the download cannot be moved there.
+     */
+    @Test
+    public void testFailedMoveWithoutVersionsKeepsLocalFile() throws IOException {
+        assertFailedMoveKeepsLocalFile(0);
+    }
+
+    /**
+     * PFC-3663: An old version that cannot be deleted does not stop the archiving, the version archived is kept.
+     */
+    @Test
+    public void testLockedOldVersionDoesNotStopArchiving() throws IOException {
+        assumeTrue(OSUtil.isWindowsSystem(), "Only Windows refuses to delete a file open for reading");
+        getFolder().setArchiveVersions(1);
+        FileArchiver archiver = getFolder().getFileArchiver();
+        Path file = TestHelper.createRandomFile(getFolder().getLocalBase(), 100);
+        scanFolder();
+        archiver.archive(retrieveFileInfo(file), file, true);
+        TestHelper.changeFile(file);
+        scanFolder();
+        FileInfo newer = retrieveFileInfo(file);
+        assertEquals(1, newer.getVersion());
+        Path oldVersion;
+        try (Stream<Path> files = Files.walk(getFolder().getSystemSubDir())) {
+            oldVersion = files.filter(f -> f.getFileName().toString().contains("_K_0"))
+                .filter(f -> !f.getFileName().toString().endsWith(".meta")).findFirst().orElseThrow();
+        }
+
+        try (FileInputStream in = new FileInputStream(oldVersion.toFile())) {
+            archiver.archive(newer, file, true);
+        }
+        List<FileInfo> versions = archiver.getArchivedFilesInfos(newer);
+        assertTrue(versions.stream().anyMatch(v -> v.getVersion() == 1), versions.toString());
+    }
+
     // Helper *****************************************************************
 
     /**
@@ -823,6 +954,29 @@ public class ScanFolderTest extends ControllerTestCase {
     private FileInfo retrieveFileInfo(Path file) {
         return getFolder().getFile(
             FileInfoFactory.lookupInstance(getFolder(), file));
+    }
+
+    private long countConflicts() {
+        return getFolder().getProblems().stream().filter(p -> p instanceof FileConflictProblem).count();
+    }
+
+    /** PFC-3663: A download that cannot be moved in place (temp file open, Windows only) leaves the local file. */
+    private void assertFailedMoveKeepsLocalFile(int versions) throws IOException {
+        assumeTrue(OSUtil.isWindowsSystem(), "Only Windows refuses to move a file open for reading");
+        getFolder().setArchiveVersions(versions);
+        Path file = TestHelper.createRandomFile(getFolder().getLocalBase(), 1000);
+        scanFolder();
+        FileInfo local = retrieveFileInfo(file);
+        byte[] content = Files.readAllBytes(file);
+        Path tempFile = TestHelper.createRandomFile(getFolder().getSystemSubDir(), 1000);
+
+        try (FileInputStream in = new FileInputStream(tempFile.toFile())) {
+            assertFalse(getFolder().scanDownloadFile(local, tempFile));
+        }
+        assertArrayEquals(content, Files.readAllBytes(file));
+        assertTrue(local.inSyncWithDisk(file), local.toDetailString());
+        scanFolder();
+        assertEquals(0, retrieveFileInfo(file).getVersion());
     }
 
     private void scanFolder() {

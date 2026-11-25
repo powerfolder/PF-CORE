@@ -398,14 +398,13 @@ public class FileArchiverImpl implements FileArchiver {
         Arrays.sort(versionArray, VERSION_COMPARATOR);
         int toDelete = versionArray.length - versionsPerFile;
         Long oldSize = size;
-        for (Path f : versionArray) {
-            if (toDelete <= 0) {
-                break;
-            }
-            toDelete--;
-
-            long len = Files.size(f);
+        for (int i = 0; i < toDelete; i++) {
+            Path f = versionArray[i];
+            /* PFC-3663: an old version that cannot be deleted (locked, read-only) stays - throwing here aborted the
+             * archiving of a completed download after the live file was gone. The newest versions are never touched,
+             * the one just archived is what a failed download is put back from. */
             try {
+                long len = Files.size(f);
                 Files.delete(f);
                 deleteMetaIfExists(f);
                 if (size != null) {
@@ -415,7 +414,7 @@ public class FileArchiverImpl implements FileArchiver {
                     log.fine("checkArchivedFile: Deleted archived file " + f);
                 }
             } catch (IOException ioe) {
-                throw new IOException("Could not delete old version: " + f);
+                log.warning(f + ": Old version not deleted. " + ioe);
             }
         }
         if (!Objects.equals(oldSize, size)) {
