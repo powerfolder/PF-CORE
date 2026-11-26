@@ -27,6 +27,7 @@ public class LinkedTextBuilderTest {
             label.getText());
         assertTrue(label.getText().contains(LONG));
         assertTrue(label.getPreferredSize().height > new JLabel(LONG).getPreferredSize().height, "More than one line");
+        assertEquals(LONG, label.getAccessibleContext().getAccessibleName(), "Screen readers get the sentence");
     }
 
     @Test

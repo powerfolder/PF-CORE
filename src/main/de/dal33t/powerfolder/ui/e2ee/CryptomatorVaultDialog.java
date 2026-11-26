@@ -45,6 +45,7 @@ import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.ui.dialog.BaseDialog;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.util.LinkedTextBuilder;
 import de.dal33t.powerfolder.util.Translation;
 
 /**
@@ -55,8 +56,6 @@ import de.dal33t.powerfolder.util.Translation;
 public class CryptomatorVaultDialog extends BaseDialog {
 
     private static final int POLL_MILLIS = 1000;
-    /** Width of the wrapped texts in pixels; their height follows the text (any language). */
-    private static final int TEXT_WIDTH = 420;
 
     private final Path baseDir;
     private final String vaultName;
@@ -67,8 +66,8 @@ public class CryptomatorVaultDialog extends BaseDialog {
 
     /**
      * @param controller the controller.
-     * @param baseDir    the location to create the vault in (PowerFolder base dir).
-     * @param vaultName  the name of the vault, ending with {@code .e2ee}.
+     * @param baseDir    the location to create the vault in (the directory of the folder).
+     * @param vaultName  the name of the vault, as Cryptomator accepts it.
      */
     public CryptomatorVaultDialog(Controller controller, Path baseDir, String vaultName) {
         super(Senior.MAIN_FRAME, controller, true);
@@ -134,11 +133,11 @@ public class CryptomatorVaultDialog extends BaseDialog {
         builder.add(new JLabel(Translation.get("e2ee.create.step_open")), cc.xyw(3, 3, 3));
         builder.add(openButton, cc.xy(7, 3));
 
-        addStep(builder, cc, 5, 2, wrappedLabel(Translation.get("e2ee.create.step_add")), null);
+        addStep(builder, cc, 5, 2, LinkedTextBuilder.textLabel(Translation.get("e2ee.create.step_add")), null);
         addStep(builder, cc, 7, 3, new JLabel(Translation.get("e2ee.create.step_name")), vaultName);
         addStep(builder, cc, 9, 4, new JLabel(Translation.get("e2ee.create.step_location")),
             baseDir.toAbsolutePath().toString());
-        addStep(builder, cc, 11, 5, wrappedLabel(Translation.get("e2ee.create.step_password")), null);
+        addStep(builder, cc, 11, 5, LinkedTextBuilder.textLabel(Translation.get("e2ee.create.step_password")), null);
 
         JProgressBar progress = new JProgressBar();
         progress.setIndeterminate(true);
@@ -178,12 +177,6 @@ public class CryptomatorVaultDialog extends BaseDialog {
         builder.add(numberLabel, cc.xy(1, row, "right, top"));
     }
 
-    /** A label that wraps its text at {@link #TEXT_WIDTH}, as high as the text needs. */
-    private static JLabel wrappedLabel(String text) {
-        String html = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-        return new JLabel("<html><body style='width: " + TEXT_WIDTH + "px'>" + html + "</body></html>");
-    }
-
     private static void copyToClipboard(String value) {
         Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(value), null);
     }
@@ -216,7 +209,9 @@ public class CryptomatorVaultDialog extends BaseDialog {
     private void selectManually() {
         pollTimer.stop();
         try {
-            List<Path> dirs = DialogFactory.chooseDirectory(getUIController(), baseDir, false);
+            // A vault created elsewhere: start in the base dir, not in the empty folder directory
+            Path startDir = baseDir.getParent() != null ? baseDir.getParent() : baseDir;
+            List<Path> dirs = DialogFactory.chooseDirectory(getUIController(), startDir, false);
             if (dirs == null || dirs.isEmpty()) {
                 return;
             }

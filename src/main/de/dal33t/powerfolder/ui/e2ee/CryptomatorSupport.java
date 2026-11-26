@@ -24,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Locale;
+import java.util.stream.Stream;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Logger;
 
@@ -147,6 +148,63 @@ public final class CryptomatorSupport {
      */
     public static boolean hasVault(Path directory) {
         return directory != null && Files.isRegularFile(directory.resolve(VAULT_FILE));
+    }
+
+    /**
+     * PF-1968: The directory for a new end-to-end encrypted folder: {@code <name>.e2ee} in the base dir. An existing
+     * directory of that name is used only if it is empty - other files in it would be synced unencrypted, an old vault
+     * in it would be found instead of the new one. Otherwise {@code <name>_2.e2ee}, {@code <name>_3.e2ee} ...
+     *
+     * @param baseDir    the PowerFolder base dir.
+     * @param folderName the name of the folder, with or without {@link Constants#FOLDER_E2EE_SUFFIX}.
+     * @return the directory for the folder, not existing or empty.
+     */
+    public static Path newFolderDir(Path baseDir, String folderName) {
+        String name = PathUtils.removeInvalidFilenameChars(displayName(withSuffix(folderName)));
+        Path folderDir = baseDir.resolve(name + Constants.FOLDER_E2EE_SUFFIX);
+        for (int i = 2; Files.exists(folderDir) && !isEmptyDirectory(folderDir); i++) {
+            folderDir = baseDir.resolve(name + "_" + i + Constants.FOLDER_E2EE_SUFFIX);
+        }
+        return folderDir;
+    }
+
+    /**
+     * PF-1968: Cryptomator creates the vault in a new directory and allows no dot in its name, so the vault lies right
+     * below the folder directory: {@code <name>.e2ee/<name>}.
+     *
+     * @param folderDir  the directory of the folder, see {@link #newFolderDir(Path, String)}.
+     * @param folderName the name of the folder, with or without {@link Constants#FOLDER_E2EE_SUFFIX}.
+     * @return the directory for the vault.
+     */
+    public static Path newVaultDir(Path folderDir, String folderName) {
+        return folderDir.resolve(vaultName(displayName(withSuffix(folderName))));
+    }
+
+    private static boolean isEmptyDirectory(Path dir) {
+        try (Stream<Path> entries = Files.list(dir)) {
+            return entries.findAny().isEmpty();
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * PF-1968: The vault lies right below the folder directory ({@code <name>.e2ee/<name>}), see
+     * {@link #newVaultDir(Path, String)}. Vaults set up before lie in the folder directory itself.
+     *
+     * @param folderDir the directory of the end-to-end encrypted folder.
+     * @return the root directory of the vault or null if there is none (yet).
+     */
+    public static Path vaultRoot(Path folderDir) {
+        if (folderDir == null || hasVault(folderDir)) {
+            return folderDir;
+        }
+        try (Stream<Path> dirs = Files.list(folderDir)) {
+            return dirs.filter(CryptomatorSupport::hasVault).sorted().findFirst().orElse(null);
+        } catch (IOException | RuntimeException e) {
+            LOG.fine(folderDir + ": Unable to look for a vault. " + e);
+            return null;
+        }
     }
 
     // Installation ***********************************************************
@@ -287,12 +345,13 @@ public final class CryptomatorSupport {
                 return;
             }
         }
-        Path vaultFile = folder.getLocalBase().resolve(VAULT_FILE);
-        if (!Files.isRegularFile(vaultFile)) {
+        Path vaultRoot = vaultRoot(folder.getLocalBase());
+        if (vaultRoot == null) {
             DialogFactory.genericDialog(controller, title,
                 Translation.get("e2ee.unlock.no_vault", displayName(folder.getName())), GenericDialogType.WARN);
             return;
         }
+        Path vaultFile = vaultRoot.resolve(VAULT_FILE);
         controller.getIOProvider().startIO(() -> {
             if (!PathUtils.openFile(vaultFile)) {
                 LOG.warning(vaultFile + ": Unable to open vault with Cryptomator");
@@ -315,7 +374,7 @@ public final class CryptomatorSupport {
             public void statisticsCalculated(FolderEvent folderEvent) {
                 double sync = folder.getStatistic().getLocalSyncPercentage();
                 if (notified || folder.isDownloading() || Double.compare(sync, 100.0d) < 0
-                    || !hasVault(folder.getLocalBase()))
+                    || vaultRoot(folder.getLocalBase()) == null)
                 {
                     return;
                 }

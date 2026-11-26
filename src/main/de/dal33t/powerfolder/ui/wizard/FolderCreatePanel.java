@@ -266,7 +266,7 @@ public class FolderCreatePanel extends SwingWorkerPanel {
                 createShortcutToFolder(folderInfo, folderSettings);
                 // PF-1968: A vault still to come from the cloud - tell when it can be unlocked
                 if (CryptomatorSupport.isE2EEFolderName(folder.getName())
-                    && !CryptomatorSupport.hasVault(folder.getLocalBase()))
+                    && CryptomatorSupport.vaultRoot(folder.getLocalBase()) == null)
                 {
                     CryptomatorSupport.notifyWhenReady(getController(), folder);
                 }

@@ -10,6 +10,7 @@ import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -76,6 +77,57 @@ public class CryptomatorSupportTest {
         Files.delete(dir.resolve("vault.cryptomator"));
         Files.writeString(dir.resolve("vault.cryptomator"), "jwt");
         assertTrue(CryptomatorSupport.hasVault(dir));
+    }
+
+    @Test
+    public void newVaultLiesBelowTheE2EEDirectory(@TempDir Path baseDir) {
+        Path folderDir = CryptomatorSupport.newFolderDir(baseDir, "Tax 2026");
+        assertEquals(baseDir.resolve("Tax 2026.e2ee"), folderDir);
+        assertEquals(folderDir, CryptomatorSupport.newFolderDir(baseDir, "Tax 2026.e2ee"), "suffix only once");
+        assertEquals(folderDir.resolve("Tax_2026"), CryptomatorSupport.newVaultDir(folderDir, "Tax 2026.e2ee"),
+            "vault named as Cryptomator accepts it, without the suffix");
+    }
+
+    @Test
+    public void emptyE2EEDirectoryIsReused(@TempDir Path baseDir) throws Exception {
+        Files.createDirectory(baseDir.resolve("Docs.e2ee"));
+        assertEquals(baseDir.resolve("Docs.e2ee"), CryptomatorSupport.newFolderDir(baseDir, "Docs"));
+    }
+
+    @Test
+    public void usedE2EEDirectoryIsSkipped(@TempDir Path baseDir) throws Exception {
+        // Plain files would be synced unencrypted, an old vault would be found instead of the new one
+        Files.createDirectory(baseDir.resolve("Docs.e2ee"));
+        Files.writeString(baseDir.resolve("Docs.e2ee").resolve("plain.txt"), "secret");
+        Files.createDirectory(baseDir.resolve("Docs_2.e2ee"));
+        Files.writeString(baseDir.resolve("Docs_2.e2ee").resolve("vault.cryptomator"), "jwt");
+        assertEquals(baseDir.resolve("Docs_3.e2ee"), CryptomatorSupport.newFolderDir(baseDir, "Docs"));
+    }
+
+    @Test
+    public void vaultFoundBelowTheFolderDirectory(@TempDir Path folderDir) throws Exception {
+        Files.writeString(folderDir.resolve("desktop.ini"), "ini");
+        Files.createDirectory(folderDir.resolve("Other"));
+        Files.createDirectory(folderDir.resolve("Docs"));
+        Files.writeString(folderDir.resolve("Docs").resolve("vault.cryptomator"), "jwt");
+        assertEquals(folderDir.resolve("Docs"), CryptomatorSupport.vaultRoot(folderDir));
+    }
+
+    @Test
+    public void vaultSetUpBeforeStillFound(@TempDir Path folderDir) throws Exception {
+        Files.writeString(folderDir.resolve("vault.cryptomator"), "jwt");
+        Files.createDirectory(folderDir.resolve("Docs"));
+        Files.writeString(folderDir.resolve("Docs").resolve("vault.cryptomator"), "jwt");
+        assertEquals(folderDir, CryptomatorSupport.vaultRoot(folderDir), "vault in the folder directory first");
+    }
+
+    @Test
+    public void noVaultYet(@TempDir Path folderDir) throws Exception {
+        assertNull(CryptomatorSupport.vaultRoot(folderDir));
+        Files.createDirectories(folderDir.resolve("Docs").resolve("d"));
+        assertNull(CryptomatorSupport.vaultRoot(folderDir));
+        assertNull(CryptomatorSupport.vaultRoot(folderDir.resolve("missing")));
+        assertNull(CryptomatorSupport.vaultRoot(null));
     }
 
     @Test

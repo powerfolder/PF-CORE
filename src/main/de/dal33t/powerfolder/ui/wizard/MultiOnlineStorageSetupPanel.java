@@ -36,7 +36,6 @@ import de.dal33t.powerfolder.ui.WikiLinks;
 import de.dal33t.powerfolder.ui.action.BaseAction;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
-import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.panel.SyncProfileSelectorPanel;
 import de.dal33t.powerfolder.ui.util.Help;
 import de.dal33t.powerfolder.ui.util.Icons;
@@ -258,10 +257,6 @@ public class MultiOnlineStorageSetupPanel extends PFWizardPanel {
             Path dirSuggestion;
             if (userDirs.get(folderInfo.getLocalizedName()) == null) {
                 String dirName = folderInfo.getLocalizedName();
-                // PF-1968: A vault comes back into the directory it was created in, else Cryptomator lists it twice
-                if (CryptomatorSupport.isE2EEFolderName(dirName)) {
-                    dirName = CryptomatorSupport.vaultName(CryptomatorSupport.displayName(dirName));
-                }
                 String ownerDisplayname = getOwnerDisplayname(folderInfo);
                 if (StringUtils.isNotBlank(ownerDisplayname)) {
                     dirName += " (";

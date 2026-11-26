@@ -85,6 +85,8 @@ public class LinkedTextBuilder {
         }
         String html = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
         label.setText("<html><body style='width: " + TEXT_WIDTH + "px'>" + html + "</body></html>");
+        // Screen readers read the sentence, not the markup
+        label.getAccessibleContext().setAccessibleName(line);
         return label;
     }
 }

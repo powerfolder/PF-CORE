@@ -25,10 +25,13 @@ import static de.dal33t.powerfolder.ui.wizard.WizardContextAttributes.FOLDER_CRE
 import static de.dal33t.powerfolder.util.StringUtils.isBlank;
 
 import java.awt.event.ActionEvent;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Logger;
+import java.util.stream.Stream;
 
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
@@ -68,6 +71,8 @@ import de.dal33t.powerfolder.util.Translation;
  */
 public class NewFolderAction extends BaseAction {
 
+    private static final Logger LOG = Logger.getLogger(NewFolderAction.class.getName());
+
     public NewFolderAction(Controller controller) {
         super("action_new_folder", controller);
     }
@@ -93,19 +98,29 @@ public class NewFolderAction extends BaseAction {
                     Path baseDir = folderRepository.getFoldersBasedir();
                     Path newFolderPath;
                     if (input.e2ee()) {
-                        // PF-1968: The folder is set up on the vault directory Cryptomator created. Cryptomator
-                        // allows no dots in a vault name, so the directory is named differently than the folder.
-                        Path expectedVaultDir = freeVaultDir(folderName, baseDir);
-                        newFolderPath = setupVault(CryptomatorSupport.withSuffix(folderName), expectedVaultDir);
-                        if (newFolderPath == null) {
-                            return;
-                        }
-                        // A vault selected manually elsewhere is named after its directory
-                        String name = newFolderPath.equals(expectedVaultDir) ? folderName
-                            : newFolderPath.getFileName().toString();
-                        folderName = CryptomatorSupport.withSuffix(name);
+                        // PF-1968: The folder directory is <name>.e2ee. Cryptomator allows no dot in a vault name,
+                        // so it creates the vault right below: <name>.e2ee/<name>.
+                        folderName = CryptomatorSupport.withSuffix(folderName);
+                        newFolderPath = CryptomatorSupport.newFolderDir(baseDir, folderName);
                         if (!checkE2EEFolder(folderName, newFolderPath)) {
                             return;
+                        }
+                        boolean created = !Files.exists(newFolderPath);
+                        Path vaultDir = setupVault(folderName, newFolderPath);
+                        boolean inFolderDir = vaultDir != null && newFolderPath.equals(vaultDir.getParent());
+                        if (!inFolderDir && created) {
+                            deleteIfEmpty(newFolderPath);
+                        }
+                        if (vaultDir == null) {
+                            return;
+                        }
+                        if (!inFolderDir) {
+                            // A vault selected manually elsewhere: the folder is set up on it, named after it
+                            newFolderPath = vaultDir;
+                            folderName = CryptomatorSupport.withSuffix(vaultDir.getFileName().toString());
+                            if (!checkE2EEFolder(folderName, newFolderPath)) {
+                                return;
+                            }
                         }
                     } else {
                         newFolderPath = baseDir.resolve(PathUtils.removeInvalidFilenameChars(folderName));
@@ -207,30 +222,32 @@ public class NewFolderAction extends BaseAction {
     }
 
     /**
-     * PF-1968: The directory for the new vault in the base dir: named as Cryptomator accepts it, an existing vault of
-     * that name is reused, an existing other directory is skipped ({@code _2}, {@code _3} ...) because Cryptomator
-     * creates a vault only in a new directory.
-     */
-    private static Path freeVaultDir(String name, Path baseDir) {
-        String vaultName = CryptomatorSupport.vaultName(name);
-        Path vaultDir = baseDir.resolve(vaultName);
-        for (int i = 2; Files.exists(vaultDir) && !CryptomatorSupport.hasVault(vaultDir); i++) {
-            vaultDir = baseDir.resolve(vaultName + "_" + i);
-        }
-        return vaultDir;
-    }
-
-    /**
-     * PF-1968: Lets the user create the Cryptomator vault in the given directory and waits for it.
+     * PF-1968: Lets the user create the Cryptomator vault in the folder directory and waits for it.
      *
-     * @return the root directory of the vault or null if rejected or cancelled (nothing created).
+     * @return the root directory of the vault or null if it could not be prepared or was cancelled.
      */
-    private Path setupVault(String folderName, Path vaultDir) {
-        if (!checkE2EEFolder(folderName, vaultDir)) {
+    private Path setupVault(String folderName, Path folderDir) {
+        try {
+            Files.createDirectories(folderDir);
+        } catch (IOException e) {
+            LOG.warning(folderDir + ": Unable to create directory for the vault. " + e);
+            DialogFactory.genericDialog(getController(), Translation.get("e2ee.create.title"),
+                Translation.get("dialog.directorychooser.new.problem", folderDir.toString()), GenericDialogType.ERROR);
             return null;
         }
-        return new CryptomatorVaultDialog(getController(), vaultDir.getParent(), vaultDir.getFileName().toString())
-            .waitForVault();
+        String vaultName = CryptomatorSupport.newVaultDir(folderDir, folderName).getFileName().toString();
+        return new CryptomatorVaultDialog(getController(), folderDir, vaultName).waitForVault();
+    }
+
+    /** PF-1968: Removes the folder directory prepared for a vault that was not created there. */
+    private void deleteIfEmpty(Path dir) {
+        try (Stream<Path> entries = Files.list(dir)) {
+            if (entries.findAny().isEmpty()) {
+                Files.delete(dir);
+            }
+        } catch (IOException e) {
+            LOG.fine(dir + ": Unable to remove the unused directory. " + e);
+        }
     }
 
     /**
