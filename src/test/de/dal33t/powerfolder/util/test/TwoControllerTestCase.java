@@ -79,6 +79,10 @@ public abstract class TwoControllerTestCase {
     public static final Path TESTFOLDER_BASEDIR_LISA = TestHelper.getTestDir()
             .resolve("ControllerLisa/PowerFolders/lisa/testFolder").toAbsolutePath();
 
+    // INT-1951: self-registration enforces the web password policy, so lisa's test account needs a password
+    // that satisfies it (upper, lower, digit, special char, 8+).
+    private static final String LISA_PASSWORD = "Password-1";
+
     protected Controller controllerBart;
     protected Controller controllerLisa;
 
@@ -343,34 +347,17 @@ public abstract class TwoControllerTestCase {
             }
 
             if (lisasAccount == null) {
-                // The node connection is complete here, but bart's server-side account service can
-                // still be initialising, so the register RPC sometimes returns null - the cause of
-                // the sporadic "Unable to register lisa's user account at bart" in setUp. Retry
-                // briefly. register must not be called blindly in a loop: it returns null for an
-                // existing login, so if a timed-out attempt already created the account, recover it
-                // via login instead of registering a second time.
-                for (int attempt = 1; lisasAccount == null && attempt <= 50; attempt++) {
-                    if (client.isConnected()) {
-                        Account registered = client.getAccountService().register("lisa", "password", false, null, false);
-                        if (registered != null && registered.isValid()) {
-                            lisasAccount = registered;
-                            break;
-                        }
-                        Account loggedIn = client.login("lisa", "password".toCharArray());
-                        if (loggedIn != null && loggedIn.isValid()) {
-                            lisasAccount = loggedIn;
-                            break;
-                        }
-                    }
-                    TestHelper.waitMilliSeconds(200);
-                }
+                // INT-1951 made self-registration enforce the web password policy, so the account the test
+                // registers needs a password that satisfies it - a plain "password" is now rejected and the
+                // register RPC returns null ("Unable to register lisa's user account at bart").
+                lisasAccount = client.getAccountService().register("lisa", LISA_PASSWORD, false, null, false);
                 if (lisasAccount == null || !lisasAccount.isValid()) {
                     fail("Unable to register lisa's user account at bart");
                 }
                 lisasAccount.setActivationDate(new Date());
             }
             if (!client.getAccount().equals(lisasAccount)) {
-                client.login("lisa", "password".toCharArray());
+                client.login("lisa", LISA_PASSWORD.toCharArray());
             }
         }
 
