@@ -133,13 +133,60 @@ public class Wizard extends JPanel implements ActionListener {
 
         add(buttons, BorderLayout.SOUTH);
 
-        if (OSUtil.isMacOS()) {
-            setMinimumSize(WIZARD_MAC_WINDOW_SIZE);
-            setPreferredSize(WIZARD_MAC_WINDOW_SIZE);
-        } else {
-            setMinimumSize(WIZARD_WINDOW_SIZE);
-            setPreferredSize(WIZARD_WINDOW_SIZE);
+        setMinimumSize(OSUtil.isMacOS() ? WIZARD_MAC_WINDOW_SIZE : WIZARD_WINDOW_SIZE);
+    }
+
+    /**
+     * PF-1968: the wizard size, or more where a page needs it (expert mode fields, long translations, large fonts) -
+     * a fixed size cut off the fields and buttons on both sides. Never more than the screen.
+     */
+    @Override
+    public Dimension getPreferredSize() {
+        Dimension size = getMinimumSize();
+        Dimension needed = super.getPreferredSize();
+        int width = Math.max(size.width, needed.width);
+        int height = Math.max(size.height, needed.height);
+        Rectangle screen = usableScreen(getGraphicsConfiguration());
+        if (screen != null) {
+            width = Math.min(width, screen.width);
+            height = Math.min(height, screen.height);
         }
+        return new Dimension(width, height);
+    }
+
+    /**
+     * PF-1968: the page may need more room than the window has - it was packed before its first page, or for a
+     * smaller one. The window grows around the page, inside the screen; it never shrinks.
+     */
+    private void fitWindowToPanel() {
+        Window window = SwingUtilities.getWindowAncestor(this);
+        if (window == null || !window.isDisplayable() || getWidth() <= 0) {
+            return;
+        }
+        Dimension needed = getPreferredSize();
+        int width = Math.max(window.getWidth(), needed.width + window.getWidth() - getWidth());
+        int height = Math.max(window.getHeight(), needed.height + window.getHeight() - getHeight());
+        if (width == window.getWidth() && height == window.getHeight()) {
+            return;
+        }
+        Rectangle screen = usableScreen(window.getGraphicsConfiguration());
+        width = Math.min(width, screen.width);
+        height = Math.min(height, screen.height);
+        int x = window.getX() - (width - window.getWidth()) / 2;
+        x = Math.max(screen.x, Math.min(x, screen.x + screen.width - width));
+        int y = Math.max(screen.y, Math.min(window.getY(), screen.y + screen.height - height));
+        window.setBounds(x, y, width, height);
+    }
+
+    /** @return the screen without taskbar or dock, {@code null} without a screen */
+    private static Rectangle usableScreen(GraphicsConfiguration gc) {
+        if (gc == null) {
+            return null;
+        }
+        Rectangle screen = gc.getBounds();
+        Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(gc);
+        return new Rectangle(screen.x + insets.left, screen.y + insets.top, screen.width - insets.left - insets.right,
+            screen.height - insets.top - insets.bottom);
     }
 
     /*
@@ -269,6 +316,7 @@ public class Wizard extends JPanel implements ActionListener {
         revalidate();
         updateUI();
         current.display();
+        fitWindowToPanel();
     }
 
     void updateButtons() {

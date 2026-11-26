@@ -20,6 +20,7 @@
 package de.dal33t.powerfolder.ui.util;
 
 import javax.swing.JLabel;
+import javax.swing.plaf.basic.BasicHTML;
 
 import com.jgoodies.forms.builder.PanelBuilder;
 import com.jgoodies.forms.layout.CellConstraints;
@@ -35,6 +36,9 @@ import de.dal33t.powerfolder.util.StringUtils;
  * @version $Revision: 1.1 $
  */
 public class LinkedTextBuilder {
+
+    /** PF-1968: width in pixels a line of dialog text wraps at, as in the Cryptomator dialog */
+    static final int TEXT_WIDTH = 420;
 
     /**
      * All lines starting with http:// are transformed into linkLabels.
@@ -62,10 +66,25 @@ public class LinkedTextBuilder {
                 builder.appendRow("3dlu");
             } else {
                 builder.appendRow("pref");
-                builder.add(new JLabel(lineText), cc.xy(1, row));
+                builder.add(textLabel(lineText), cc.xy(1, row));
             }
             row += 1;
         }
         return builder;
+    }
+
+    /**
+     * PF-1968: a label for one line of text. A line wider than {@link #TEXT_WIDTH} wraps there - also in scripts
+     * without blanks - so the dialog stays as wide as a readable line. The text shows as it is, never as HTML, unless
+     * the line already is HTML.
+     */
+    public static JLabel textLabel(String line) {
+        JLabel label = new JLabel(line);
+        if (label.getPreferredSize().width <= TEXT_WIDTH || BasicHTML.isHTMLString(line)) {
+            return label;
+        }
+        String html = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        label.setText("<html><body style='width: " + TEXT_WIDTH + "px'>" + html + "</body></html>");
+        return label;
     }
 }

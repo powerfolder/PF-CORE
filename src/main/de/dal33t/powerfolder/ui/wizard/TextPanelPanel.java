@@ -29,6 +29,7 @@ import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.security.FolderPermission;
 import de.dal33t.powerfolder.ui.action.BaseAction;
+import de.dal33t.powerfolder.ui.util.LinkedTextBuilder;
 import de.dal33t.powerfolder.ui.util.UIUtil;
 import de.dal33t.powerfolder.ui.widget.ActionLabel;
 import de.dal33t.powerfolder.util.PathUtils;
@@ -132,8 +133,8 @@ public class TextPanelPanel extends PFWizardPanel {
                 builder.appendRow("pref");
                 y++;
             }
-
-            builder.addLabel(line, cc.xy(1, y));
+            // PF-1968: a long sentence wraps - the text keeps the wizard at its width
+            builder.add(LinkedTextBuilder.textLabel(line), cc.xy(1, y));
         }
 
         // If it is a locally synced folder,
