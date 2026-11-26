@@ -1570,20 +1570,28 @@ public class FolderRepository extends PFComponent implements Runnable {
             }
         }
 
+        Path targetRealPath = null;
+        if (toRealPath) {
+            try {
+                targetRealPath = targetDir.toRealPath();
+            } catch (IOException e) {
+                logFine(targetDir + ": Unable to access. " + e);
+            }
+        }
         Folder found = null;
         for (Folder folder : getFolders()) {
             if (folder.getLocalBase().equals(targetDir)) {
                 found = folder;
                 break;
             }
-            if (toRealPath) {
+            if (targetRealPath != null) {
                 try {
-                    if (folder.getCommitOrLocalDir().toRealPath().equals(targetDir.toRealPath())) {
+                    if (folder.getCommitOrLocalDir().toRealPath().equals(targetRealPath)) {
                         found = folder;
                         break;
                     }
                 } catch (IOException e) {
-                    logFine("Unable to access: " + folder.getLocalBase() + ". " + e);
+                    logFine(folder.getLocalBase() + ": Unable to access. " + e);
                 }
             }
         }
