@@ -22,6 +22,8 @@ import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.light.FileInfoFactory;
 import de.dal33t.powerfolder.light.FolderInfoFactory;
+import de.dal33t.powerfolder.light.ServerInfo;
+import de.dal33t.powerfolder.message.clientserver.ShareLinkInfo;
 import de.dal33t.powerfolder.util.Base58;
 import de.dal33t.powerfolder.util.LoginUtil;
 import org.junit.Before;
@@ -85,6 +87,22 @@ public class FileLinkPasswordTest {
         assertEquals(1, verificationsOf(() -> link.hasReadPermissions(controller, otherFolderFile, "0OIl")));
         String wrongToken = Base58.encode((link.getId() + "guess").getBytes());
         assertEquals(1, verificationsOf(() -> link.hasReadPermissions(controller, otherFolderFile, wrongToken)));
+    }
+
+    /**
+     * INT-1989: A device gets the placeholder of a set password, never its hash - and the placeholder reads as a hash,
+     * so a device sending it back unchanged keeps the password of the link.
+     */
+    @Test
+    public void testShareLinkInfoCarriesNoPassword() {
+        ServerInfo serverInfo = ServerInfo.newFederatedService("https://pf.example.com", null);
+        assertEquals(ShareLinkInfo.PASSWORD_SET, link.toShareLinkInfo(serverInfo).getPassword());
+        assertTrue(LoginUtil.isHashed(ShareLinkInfo.PASSWORD_SET));
+        assertFalse(link.isCorrectPassword(ShareLinkInfo.PASSWORD_SET));
+
+        FileLink open = new FileLink(FileInfoFactory.lookupInstance(FolderInfoFactory.newTopFolder("Open"), "b.txt"),
+            true);
+        assertNull(open.toShareLinkInfo(serverInfo).getPassword(), "No password, no placeholder");
     }
 
     private static int verificationsOf(Runnable check) throws Exception {

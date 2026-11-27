@@ -1079,6 +1079,17 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
      * @return true if the name resolves inside the folder.
      */
     public static boolean isSafeRelativeName(String relativeName) {
+        return isSafeRelativeName(relativeName, OSUtil.isWindowsSystem());
+    }
+
+    /**
+     * INT-1989: On Windows also no drive-relative name ("C:x"): {@code Path#resolve} takes it to drive C:, not into
+     * the folder. Elsewhere such a name is legal (Linux, macOS stores a Finder "/" as ":") and stays accepted - a
+     * refused name drops the whole file list or folder database it comes with.
+     *
+     * @param windows whether names resolve on a Windows file system here
+     */
+    static boolean isSafeRelativeName(String relativeName, boolean windows) {
         if (relativeName == null) {
             return false;
         }
@@ -1090,8 +1101,9 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
         if (first == '/' || first == '\\') {
             return false;
         }
+        // INT-1989: on Windows also drive-relative ("C:x")
         if (len >= 2 && relativeName.charAt(1) == ':' && (first >= 'A' && first <= 'Z' || first >= 'a' && first <= 'z')
-                && (len == 2 || relativeName.charAt(2) == '/' || relativeName.charAt(2) == '\\')) {
+                && (windows || len == 2 || relativeName.charAt(2) == '/' || relativeName.charAt(2) == '\\')) {
             return false;
         }
         int segmentStart = 0;
