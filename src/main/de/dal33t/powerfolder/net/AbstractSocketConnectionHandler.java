@@ -787,19 +787,6 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
         return socket instanceof ConnectionHandlerFactory.OutgoingSocket;
     }
 
-    /**
-     * INT-1992: The TCP peer of this connection as the socket reports it - never an address the remote side states,
-     * and unlike {@link #getRemoteAddress()} never replaced by a relay's client (D2D). Judges server admin logins.
-     */
-    public final InetSocketAddress getSocketPeerAddress() {
-        return (InetSocketAddress) socket.getRemoteSocketAddress();
-    }
-
-    /** INT-1992: The local end of this connection - for a relay of the own server, the listener it connected to. */
-    public final InetSocketAddress getSocketLocalAddress() {
-        return (InetSocketAddress) socket.getLocalSocketAddress();
-    }
-
     @Override
     public int getRemoteListenerPort() {
         if (identity == null || identity.getMemberInfo() == null
