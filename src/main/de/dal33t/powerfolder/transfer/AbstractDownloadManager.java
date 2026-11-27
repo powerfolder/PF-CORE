@@ -26,7 +26,6 @@ import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.disk.FolderStatistic;
 import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.message.FileChunk;
-import de.dal33t.powerfolder.security.SecurityManagerClient;
 import de.dal33t.powerfolder.transfer.Transfer.State;
 import de.dal33t.powerfolder.transfer.Transfer.TransferState;
 import de.dal33t.powerfolder.ui.notices.Notice;
@@ -62,8 +61,7 @@ public abstract class AbstractDownloadManager extends PFComponent implements
      * INT-1990: The resume state in the system directory of the folder: the FileInfo and a list of the parts state and
      * record. The parts tree nests as deep as it halves the range of a file.
      */
-    static final Set<String> META_CLASSES = LookAheadObjectInputStream.fileClasses(
-        "de.dal33t.powerfolder.light.", SecurityManagerClient.NULL_ACCOUNT_CLASS, FilePartsState.class.getName(),
+    static final Set<String> META_CLASSES = FileInfo.fileClasses(FilePartsState.class.getName(),
         FilePartsRecord.class.getName(), PartInfo.class.getName(), Partitions.class.getName(), Range.class.getName());
     static final long META_MAX_DEPTH = 80;
 

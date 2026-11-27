@@ -120,7 +120,7 @@ public class FolderDatabaseFileTest extends ControllerTestCase {
             }
         }
         assertTrue(new String(Files.readAllBytes(dbFile), StandardCharsets.ISO_8859_1)
-            .contains(SecurityManagerClient.NULL_ACCOUNT_CLASS));
+            .contains(SecurityManagerClient.LEGACY_NULL_ACCOUNT_CLASS));
 
         FileInfo known = rejoin().getFile(gone());
         assertNotNull(known, "The database of the folder was not read");

@@ -35,8 +35,9 @@ public class AccountInfoInternalizer implements Internalizer<AccountInfo> {
     
     @Override
     public AccountInfo intern(AccountInfo accountInfo) {
-        if (accountInfo == null) {
-            return null;
+        // INT-1994: Accounts without oid equal each other - the account of a server, one a member names - never share
+        if (accountInfo == null || StringUtils.isBlank(accountInfo.getOID())) {
+            return accountInfo;
         }
         AccountInfo internInstance = INSTANCES.get(accountInfo);
         if (internInstance != null) {
@@ -63,8 +64,8 @@ public class AccountInfoInternalizer implements Internalizer<AccountInfo> {
 
     @Override
     public AccountInfo rename(AccountInfo accountInfo) {
-        if (accountInfo == null) {
-            return null;
+        if (accountInfo == null || StringUtils.isBlank(accountInfo.getOID())) {
+            return accountInfo;
         }
 
         AccountInfo oldInstance = INSTANCES.get(accountInfo);

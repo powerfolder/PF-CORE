@@ -21,6 +21,7 @@ import de.dal33t.powerfolder.light.AccountInfo;
 import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.light.FileInfoFactory;
 import de.dal33t.powerfolder.light.FolderInfoFactory;
+import de.dal33t.powerfolder.security.FolderPermission;
 import de.dal33t.powerfolder.security.NullAccountFiles;
 import de.dal33t.powerfolder.util.LookAheadObjectInputStream;
 import de.dal33t.powerfolder.util.PathUtils;
@@ -107,6 +108,18 @@ public class DownloadMetaFileTest {
     @Test
     public void foreignClassIsRefused() throws Exception {
         Path file = write(new LinkedList<>(List.of(new URL("http://localhost/"))));
+        assertThrows(InvalidClassException.class, () -> {
+            try (ObjectInputStream in = openMeta(file)) {
+                in.readObject();
+            }
+        });
+    }
+
+    /** Of its package only the account of a server passes, under its class name of earlier versions. */
+    @Test
+    public void otherSecurityClassIsRefused() throws Exception {
+        Path file = write(new LinkedList<>(List.of(FolderPermission.read(FolderInfoFactory.newTopFolderForTest(
+            "int1994")))));
         assertThrows(InvalidClassException.class, () -> {
             try (ObjectInputStream in = openMeta(file)) {
                 in.readObject();

@@ -27,12 +27,14 @@ import de.dal33t.powerfolder.light.MemberInfo;
 import de.dal33t.powerfolder.security.FolderPermission;
 import de.dal33t.powerfolder.security.NullAccountFiles;
 import de.dal33t.powerfolder.security.SecurityManagerClient;
+import de.dal33t.powerfolder.util.ByteSerializer;
 import de.dal33t.powerfolder.util.LookAheadObjectInputStream;
 import de.dal33t.powerfolder.util.PathUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InvalidClassException;
 import java.io.ObjectInputStream;
@@ -43,14 +45,16 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
+import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The account of a server - the anonymous NULL_ACCOUNT of SecurityManagerClient - in the folder database and the
- * archive metadata: stored by an earlier version under the name of its class it is read again, stored now it is a
- * plain account. Nothing else of its package passes.
+ * The account of a server - the anonymous NULL_ACCOUNT of SecurityManagerClient - in the folder database, the
+ * archive metadata and messages: stored by an earlier version under the name of its class it is read again, stored now
+ * it is a plain account. Nothing else of its package passes.
  */
 public class FolderDBNullAccountTest {
     // The folder database classes of 28.3.101 / 29.0.64
@@ -96,6 +100,56 @@ public class FolderDBNullAccountTest {
     }
 
     @Test
+    public void archiverReadsMetadataOfAnEarlierVersion() throws Exception {
+        Path archive = Files.createDirectories(dir.resolve("archive"));
+        Path source = Files.writeString(dir.resolve("a.txt"), "a");
+        FileInfo fInfo = file("a.txt", NullAccountFiles.nullAccount());
+        FileArchiverImpl archiver = new FileArchiverImpl(archive, server);
+        archiver.archive(fInfo, source, true);
+        Path meta;
+        try (Stream<Path> files = Files.list(archive)) {
+            meta = files.filter(f -> f.getFileName().toString().endsWith(".meta")).findFirst().orElseThrow();
+        }
+        try (ObjectOutputStream out = NullAccountFiles.legacyStream(Files.newOutputStream(meta))) {
+            out.writeObject(file("a.txt", NullAccountFiles.legacyAccount()));
+        }
+        List<FileInfo> versions = archiver.getArchivedFilesInfos(fInfo);
+        assertEquals(1, versions.size());
+        // A refused metadata file falls back to UNKNOWN_FROM_ARCHIVE, which has an oid
+        assertPlainAccount(versions.get(0).getModifiedByAccount());
+    }
+
+    /** INT-1994: Accounts without oid equal each other - the server's must not turn into one a member named. */
+    @Test
+    public void accountOfAServerIsNotTakenForANamedAccount() throws Exception {
+        Path db = writeLegacy(new FileInfo[]{file("a.txt", new AccountInfo(null, "member")),
+            file("b.txt", NullAccountFiles.legacyAccount())}, new MemberInfo[]{server});
+        try (ObjectInputStream in = LookAheadObjectInputStream.openFile(db, Folder.DB_CLASSES)) {
+            FileInfo[] files = (FileInfo[]) in.readObject();
+            assertEquals("member", files[0].getModifiedByAccount().getUsername());
+            assertPlainAccount(files[1].getModifiedByAccount());
+        }
+    }
+
+    @Test
+    public void messageCarriesTheAccountOfAServerAsPlainAccount() throws Exception {
+        byte[] message = ByteSerializer.serializeStatic(new FileInfo[]{file("a.txt", NullAccountFiles.nullAccount())},
+            false);
+        assertFalse(new String(message, StandardCharsets.ISO_8859_1).contains("SecurityManagerClient"));
+        assertPlainAccount(((FileInfo[]) ByteSerializer.deserializeStatic(message, false))[0].getModifiedByAccount());
+    }
+
+    @Test
+    public void messageOfAnEarlierVersionIsRead() throws Exception {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ObjectOutputStream out = NullAccountFiles.legacyStream(bytes)) {
+            out.writeObject(new FileInfo[]{file("a.txt", NullAccountFiles.legacyAccount())});
+        }
+        FileInfo[] files = (FileInfo[]) ByteSerializer.deserializeStatic(bytes.toByteArray(), false);
+        assertPlainAccount(files[0].getModifiedByAccount());
+    }
+
+    @Test
     public void accountOfAServerIsStoredAsPlainAccount() throws Exception {
         Path db = write(new FileInfo[]{file("a.txt", NullAccountFiles.nullAccount())}, new MemberInfo[]{server});
         String content = new String(Files.readAllBytes(db), StandardCharsets.ISO_8859_1);
@@ -109,7 +163,7 @@ public class FolderDBNullAccountTest {
     @Test
     public void accountOfAServerKeepsTheNameOfEarlierVersions() {
         Class<?> nullAccountClass = NullAccountFiles.nullAccount().getClass();
-        assertEquals(SecurityManagerClient.NULL_ACCOUNT_CLASS, nullAccountClass.getName());
+        assertEquals(SecurityManagerClient.LEGACY_NULL_ACCOUNT_CLASS, nullAccountClass.getName());
         assertSame(AccountInfo.class, nullAccountClass.getSuperclass());
         // What NullAccountFiles writes as legacy class descriptor
         ObjectStreamClass desc = ObjectStreamClass.lookup(nullAccountClass);

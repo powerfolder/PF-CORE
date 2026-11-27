@@ -50,9 +50,10 @@ public class SecurityManagerClient extends AbstractSecurityManager {
 
     /**
      * The class name of {@link #NULL_ACCOUNT}, the account of a server, in folder databases, archive and download
-     * metadata of earlier versions. The file filters allow it: it must stay the first anonymous class of this file.
+     * metadata of earlier versions only - it is stored as a plain account now. The file filters allow it
+     * ({@link de.dal33t.powerfolder.light.FileInfo#fileClasses}): it must stay the first anonymous class of this file.
      */
-    public static final String NULL_ACCOUNT_CLASS = "de.dal33t.powerfolder.security.SecurityManagerClient$1";
+    public static final String LEGACY_NULL_ACCOUNT_CLASS = "de.dal33t.powerfolder.security.SecurityManagerClient$1";
 
     static final AccountInfo NULL_ACCOUNT = new AccountInfo(null, null)
     {

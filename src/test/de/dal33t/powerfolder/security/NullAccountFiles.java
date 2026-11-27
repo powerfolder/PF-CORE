@@ -28,7 +28,7 @@ import java.io.OutputStream;
 
 /**
  * The account of a server in a file: as stored now, and as earlier versions stored it - under the name of the
- * anonymous class {@link SecurityManagerClient#NULL_ACCOUNT_CLASS}.
+ * anonymous class {@link SecurityManagerClient#LEGACY_NULL_ACCOUNT_CLASS}.
  */
 public final class NullAccountFiles {
 
@@ -57,7 +57,7 @@ public final class NullAccountFiles {
                     super.writeClassDescriptor(desc);
                     return;
                 }
-                writeUTF(SecurityManagerClient.NULL_ACCOUNT_CLASS);
+                writeUTF(SecurityManagerClient.LEGACY_NULL_ACCOUNT_CLASS);
                 writeLong(desc.getSerialVersionUID());
                 writeByte(ObjectStreamConstants.SC_SERIALIZABLE);
                 writeShort(0);
