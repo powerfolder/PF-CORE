@@ -194,7 +194,6 @@ public class FileInfoTest extends TestCase {
      * INT-1989: A drive-relative name ("C:x") resolves on drive C: under Windows - refused there only. Elsewhere it is
      * a legal name (macOS stores a Finder "/" as ":"), and the file list or folder database carrying it stays readable.
      */
-    @Test
     public void testDriveRelativeNameRefusedOnWindowsOnly() throws Exception {
         assertFalse(FileInfo.isSafeRelativeName("C:x", true));
         assertFalse(FileInfo.isSafeRelativeName("c:a/b", true));
@@ -202,7 +201,7 @@ public class FileInfoTest extends TestCase {
         assertTrue(FileInfo.isSafeRelativeName("Report: 2026.txt", true));
         assertTrue(FileInfo.isSafeRelativeName("C:x", false));
         assertTrue(FileInfo.isSafeRelativeName("a:notes.txt", false));
-        assertFalse(FileInfo.isSafeRelativeName("C:/x", false), "Drive-absolute stays refused everywhere");
+        assertFalse("Drive-absolute stays refused everywhere", FileInfo.isSafeRelativeName("C:/x", false));
         assertFalse(FileInfo.isSafeRelativeName("C:", false));
         boolean windows = de.dal33t.powerfolder.util.os.OSUtil.isWindowsSystem();
         assertEquals(!windows, FileInfo.isSafeRelativeName("a:notes.txt"));
@@ -216,15 +215,15 @@ public class FileInfoTest extends TestCase {
         field.set(fInfo, "a:notes.txt");
         byte[] plain = ByteSerializer.serializeStatic(fInfo, true);
         if (windows) {
-            assertThrows(InvalidObjectException.class, () -> ByteSerializer.deserializeStatic(plain, true));
-            assertThrows(IllegalArgumentException.class, () -> FileInfoFactory.lookupInstance(foInfo, "C:x"));
+            assertThrows(InvalidObjectException.class, () -> ByteSerializer.deserializeStatic(plain, true),
+                "A drive name");
+            assertThrows(IllegalArgumentException.class, () -> FileInfoFactory.lookupInstance(foInfo, "C:x"), "C:x");
         } else {
             assertEquals("a:notes.txt", ((FileInfo) ByteSerializer.deserializeStatic(plain, true)).getRelativeName());
             assertEquals("C:x", FileInfoFactory.lookupInstance(foInfo, "C:x").getRelativeName());
         }
     }
 
-    @Test
     public void testEscapingNameIsRejectedOnConstruction() {
         FolderInfo foInfo = FolderInfoFactory.newTopFolderForTest("INT-1844 " + IdGenerator.makeFolderId());
         for (String name : new String[]{"../x", "a/../../x", "/abs", "C:/x", "a/.."}) {

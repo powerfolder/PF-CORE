@@ -519,7 +519,6 @@ public class SubFolderMoveTest extends ControllerTestCase {
     }
 
     /** INT-1978: a copy reads and writes inside the folder only - no absolute path, no '..', no system directory. */
-    @Test
     public void testCopyingStaysInsideTheFolder() throws IOException {
         Path base = getFolder().getLocalBase();
         TestHelper.createRandomFile(Files.createDirectories(base.resolve(PARENT_DIR)), "content.txt");
@@ -530,53 +529,54 @@ public class SubFolderMoveTest extends ControllerTestCase {
         String[] sources = {outside.toAbsolutePath().toString(), "../" + outside.getFileName(),
             PARENT_DIR + "/../../" + outside.getFileName()};
         for (String source : sources) {
-            assertNull(getFolder().copyTree(source, "copies"), source + ": a source outside the folder");
+            assertNull(source + ": a source outside the folder", getFolder().copyTree(source, "copies"));
         }
         String[] targets = {".PowerFolder/lp" + getFolder().getId() + ".json", ".powerfolder/x", ".PowerFolder./x",
             outside.resolve("stolen").toAbsolutePath().toString(), "../stolen", PARENT_DIR + "/inner"};
         for (String target : targets) {
-            assertNull(getFolder().copyTree(PARENT_DIR, target), target + ": a target outside the folder or the source");
+            assertNull(target + ": a target outside the folder or the source",
+                getFolder().copyTree(PARENT_DIR, target));
         }
-        assertFalse(Files.exists(base.resolve("copies")), "Nothing was copied");
-        assertFalse(Files.exists(base.resolve(PARENT_DIR + "/inner")), "...not into the source either");
-        assertFalse(Files.exists(base.resolve(".PowerFolder/x")), "...not into the system directory");
-        assertFalse(Files.exists(outside.resolve("stolen")), "...nor outside");
+        assertFalse("Nothing was copied", Files.exists(base.resolve("copies")));
+        assertFalse("...not into the source either", Files.exists(base.resolve(PARENT_DIR + "/inner")));
+        assertFalse("...not into the system directory", Files.exists(base.resolve(".PowerFolder/x")));
+        assertFalse("...nor outside", Files.exists(outside.resolve("stolen")));
 
-        assertNotNull(getFolder().copyTree(PARENT_DIR, "copies"), "A copy inside the folder still works");
+        assertNotNull("A copy inside the folder still works", getFolder().copyTree(PARENT_DIR, "copies"));
         assertTrue(Files.exists(base.resolve("copies/content.txt")));
     }
 
     /** INT-1978: the copy follows links - a source holding one that leads out is not copied at all. */
-    @Test
     public void testCopyingRefusesALinkLeadingOut() throws IOException {
         Path base = getFolder().getLocalBase();
         Path outside = Files.createDirectories(base.toAbsolutePath().getParent().resolveSibling("outside-link"));
         TestHelper.createRandomFile(outside, "secret.txt");
         Path dir = Files.createDirectories(base.resolve(PARENT_DIR));
         TestHelper.createRandomFile(dir, "content.txt");
-        Assumptions.assumeTrue(FolderLocationTest.createLink(dir.resolve("link"), outside),
-            "Links cannot be created here");
+        if (!FolderLocationTest.createLink(dir.resolve("link"), outside)) {
+            return; // Links cannot be created here
+        }
         scanFolder(getFolder());
 
-        assertNull(getFolder().copyTree(PARENT_DIR, "copies"), "A directory holding the link");
-        assertNull(getFolder().copyTree(PARENT_DIR + "/link", "copies"), "The link itself");
-        assertFalse(Files.exists(base.resolve("copies")), "Nothing was copied");
+        assertNull("A directory holding the link", getFolder().copyTree(PARENT_DIR, "copies"));
+        assertNull("The link itself", getFolder().copyTree(PARENT_DIR + "/link", "copies"));
+        assertFalse("Nothing was copied", Files.exists(base.resolve("copies")));
 
         DirectoryInfo sourceDir = (DirectoryInfo) getFolder().getFileInfo(PARENT_DIR);
-        assertNotNull(sourceDir, "Precondition: the directory is scanned in");
-        assertFalse(getFolder().copy(sourceDir, base.resolve("plain-copy")), "The plain copy (web move) as well");
-        assertFalse(Files.exists(base.resolve("plain-copy/link/secret.txt")), "...reads nothing through the link");
+        assertNotNull("Precondition: the directory is scanned in", sourceDir);
+        assertFalse("The plain copy (web move) as well", getFolder().copy(sourceDir, base.resolve("plain-copy")));
+        assertFalse("...reads nothing through the link", Files.exists(base.resolve("plain-copy/link/secret.txt")));
     }
 
     /** INT-1978: what the copy leaves out is not checked for links either - the system directory of a share. */
-    @Test
     public void testALinkInsideTheSystemDirectoryDoesNotStopTheCopy() throws IOException {
         Path base = getFolder().getLocalBase();
         Path outside = Files.createDirectories(base.toAbsolutePath().getParent().resolveSibling("outside-sys"));
         Path systemDir = Files.createDirectories(base.resolve(PARENT_DIR + "/" + Constants.POWERFOLDER_SYSTEM_SUBDIR));
         TestHelper.createRandomFile(base.resolve(PARENT_DIR), "content.txt");
-        Assumptions.assumeTrue(FolderLocationTest.createLink(systemDir.resolve("link"), outside),
-            "Links cannot be created here");
+        if (!FolderLocationTest.createLink(systemDir.resolve("link"), outside)) {
+            return; // Links cannot be created here
+        }
         scanFolder(getFolder());
 
         assertNotNull(getFolder().copyTree(PARENT_DIR, "copies"));
@@ -585,7 +585,6 @@ public class SubFolderMoveTest extends ControllerTestCase {
     }
 
     /** INT-1978: a subfolder moves to a place inside its top folder only. */
-    @Test
     public void testMovingStaysInsideTheTopFolder() throws IOException {
         Folder subFolder = shareSubDirectory(SHARED_DIR);
         TestHelper.createRandomFile(subFolder.getLocalBase(), "content.txt");
@@ -595,13 +594,13 @@ public class SubFolderMoveTest extends ControllerTestCase {
         String[] targets = {outside.toAbsolutePath().toString(), "../outside-move", "moved/../../outside-move",
             ".PowerFolder/moved", "moved/.powerfolder", ".PowerFolder./moved"};
         for (String target : targets) {
-            assertNull(subFolder.move(target), target + ": not a place inside the top folder");
+            assertNull(target + ": not a place inside the top folder", subFolder.move(target));
         }
-        assertEquals(SHARED_DIR, subFolder.getInfo().locationPath(), "Nothing moved");
+        assertEquals("Nothing moved", SHARED_DIR, subFolder.getInfo().locationPath());
         assertTrue(Files.exists(subFolder.getLocalBase().resolve("content.txt")));
-        assertFalse(Files.exists(outside), "...nothing outside");
+        assertFalse("...nothing outside", Files.exists(outside));
 
-        assertNotNull(subFolder.move("moved"), "A move inside the top folder still works");
+        assertNotNull("A move inside the top folder still works", subFolder.move("moved"));
     }
 
     // Helpers ****************************************************************

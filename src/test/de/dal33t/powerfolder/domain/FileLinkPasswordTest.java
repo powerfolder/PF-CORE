@@ -102,7 +102,7 @@ public class FileLinkPasswordTest {
 
         FileLink open = new FileLink(FileInfoFactory.lookupInstance(FolderInfoFactory.newTopFolder("Open"), "b.txt"),
             true);
-        assertNull(open.toShareLinkInfo(serverInfo).getPassword(), "No password, no placeholder");
+        assertNull("No password, no placeholder", open.toShareLinkInfo(serverInfo).getPassword());
     }
 
     private static int verificationsOf(Runnable check) throws Exception {

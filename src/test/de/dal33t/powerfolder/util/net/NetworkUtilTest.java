@@ -372,7 +372,6 @@ public class NetworkUtilTest extends TestCase {
     }
 
     /** INT-1992: a range is an interval of addresses - octet by octet it missed addresses across a boundary */
-    @Test
     public void testRangesAcrossOctetBoundaries() throws ParseException, UnknownHostException {
         String[][] table = {
             // range, address, contained
@@ -391,14 +390,12 @@ public class NetworkUtilTest extends TestCase {
             {"127.0.0.1", "127.0.0.2", "false"},
         };
         for (String[] row : table) {
-            assertEquals(Boolean.parseBoolean(row[2]),
-                AddressRange.parseRange(row[0]).contains((Inet4Address) InetAddress.getByName(row[1])),
-                row[0] + " contains " + row[1]);
+            assertEquals(row[0] + " contains " + row[1], Boolean.parseBoolean(row[2]),
+                AddressRange.parseRange(row[0]).contains((Inet4Address) InetAddress.getByName(row[1])));
         }
     }
 
     /** INT-1992: CIDR networks, the syntax of net.trusted.proxies */
-    @Test
     public void testCidrNetworks() throws ParseException, UnknownHostException {
         String[][] table = {
             {"10.0.0.0/8", "10.255.255.255", "true"},
@@ -412,20 +409,23 @@ public class NetworkUtilTest extends TestCase {
             {" 172.16.0.0 / 12 ", "172.31.0.1", "true"},
         };
         for (String[] row : table) {
-            assertEquals(Boolean.parseBoolean(row[2]),
-                AddressRange.parseRange(row[0]).contains((Inet4Address) InetAddress.getByName(row[1])),
-                row[0] + " contains " + row[1]);
+            assertEquals(row[0] + " contains " + row[1], Boolean.parseBoolean(row[2]),
+                AddressRange.parseRange(row[0]).contains((Inet4Address) InetAddress.getByName(row[1])));
         }
         assertEquals("192.168.4.0-192.168.7.255", AddressRange.parseRange("192.168.5.77/22").toString());
     }
 
     /** INT-1992: invalid entries are refused - and never handed to a name server */
-    @Test
     public void testInvalidRanges() {
         for (String invalid : new String[]{"", "admin.example.com", "10.0.0.256", "300.1.1.1", "10.0.0.0/33",
             "10.0.0.9-10.0.0.1", "10.0.0", "10.0.0.1-", "2001:db8::1", "10.0.0.0/8/8", null})
         {
-            assertThrows(ParseException.class, () -> AddressRange.parseRange(invalid), String.valueOf(invalid));
+            try {
+                AddressRange.parseRange(invalid);
+                fail("Accepted: " + invalid);
+            } catch (ParseException expected) {
+                // Refused
+            }
         }
     }
 

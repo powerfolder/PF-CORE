@@ -30,83 +30,74 @@ import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.Assumptions;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
-
-import static org.junit.jupiter.api.Assertions.*;
-
 /**
  * INT-1978: what a folder accepts as a place inside it - the string a copy or move names ({@link
  * Folder#isPlainLocation}) and the place on disk that string really reaches ({@link Folder#resolveLocation}).
  */
 public class FolderLocationTest extends ControllerTestCase {
 
-    @BeforeEach
     @Override
     protected void setUp() throws Exception {
         super.setUp();
         setupTestFolder(SyncProfile.HOST_FILES);
     }
 
-    @AfterEach
     @Override
     protected void tearDown() throws Exception {
         super.tearDown();
     }
 
-    @Test
     public void testPlainLocations() {
         for (String plain : new String[] {"a", "a/b c/d.txt", ".hidden", "a/.hidden/x", "x..y", "Ünïcödé/ü"}) {
-            assertTrue(Folder.isPlainLocation(plain), plain + " names a place inside the folder");
+            assertTrue(plain + " names a place inside the folder", Folder.isPlainLocation(plain));
         }
         String[] notPlain = {null, "", " ", "/etc/hosts", "/", "../x", "..", ".", "./a", "a/./b", "a/../../x",
             "a/..", "a//b", "a/", "a/ /b", "a/.../b", ".PowerFolder", ".PowerFolder/lp123.json", ".powerfolder/x",
             "a/.POWERFOLDER/b", ".PowerFolder./x", ".PowerFolder /x", ".PowerFolder. ./x", "a\0b", "a\nb", "a\rb",
             "a\tb", "a\u007Fb", "C:/Windows/win.ini", "a\\..\\..\\x"};
         for (String location : notPlain) {
-            assertFalse(Folder.isPlainLocation(location), printable(location) + " is no place inside the folder");
+            assertFalse(printable(location) + " is no place inside the folder", Folder.isPlainLocation(location));
         }
         if (OSUtil.isWindowsSystem()) {
             for (String location : new String[] {"C:\\Windows\\win.ini", "a\\b", "a:b", "file.txt:stream", "\\\\host\\x"}) {
-                assertFalse(Folder.isPlainLocation(location), location + " is no place inside the folder on Windows");
+                assertFalse(location + " is no place inside the folder on Windows", Folder.isPlainLocation(location));
             }
         }
     }
 
-    @Test
     public void testResolveLocationStaysInsideTheFolder() throws IOException {
         Path base = getFolder().getLocalBase().toAbsolutePath().normalize();
         TestHelper.createRandomFile(Files.createDirectories(base.resolve("dir")), "file.txt");
 
         assertEquals(base.resolve("dir/file.txt"), getFolder().resolveLocation("dir/file.txt"));
-        assertEquals(base.resolve("dir/new/deeper.txt"), getFolder().resolveLocation("dir/new/deeper.txt"),
-            "A place that does not exist yet is judged by its nearest existing parent");
-        assertNull(getFolder().resolveLocation(outsideDir().toAbsolutePath().toString()), "An absolute path");
-        assertNull(getFolder().resolveLocation("dir/../../" + base.getFileName()), "'..' out of the folder");
-        assertNull(getFolder().resolveLocation(".PowerFolder/x"), "The system directory");
+        assertEquals("A place that does not exist yet is judged by its nearest existing parent",
+            base.resolve("dir/new/deeper.txt"), getFolder().resolveLocation("dir/new/deeper.txt"));
+        assertNull("An absolute path", getFolder().resolveLocation(outsideDir().toAbsolutePath().toString()));
+        assertNull("'..' out of the folder", getFolder().resolveLocation("dir/../../" + base.getFileName()));
+        assertNull("The system directory", getFolder().resolveLocation(".PowerFolder/x"));
     }
 
-    @Test
     public void testResolveLocationRefusesALinkOnTheWay() throws IOException {
         Path base = getFolder().getLocalBase();
         Path outside = outsideDir();
         TestHelper.createRandomFile(outside, "secret.txt");
         Files.createDirectories(base.resolve("dir"));
-        Assumptions.assumeTrue(createLink(base.resolve("dir/link"), outside), "Links cannot be created here");
+        if (!createLink(base.resolve("dir/link"), outside)) {
+            return; // Links cannot be created here
+        }
 
-        assertNull(getFolder().resolveLocation("dir/link"), "The link itself");
-        assertNull(getFolder().resolveLocation("dir/link/secret.txt"), "A file through the link");
-        assertNull(getFolder().resolveLocation("dir/link/new.txt"), "A new place through the link");
-        assertNotNull(getFolder().resolveLocation("dir/other.txt"), "The directory around the link stays usable");
+        assertNull("The link itself", getFolder().resolveLocation("dir/link"));
+        assertNull("A file through the link", getFolder().resolveLocation("dir/link/secret.txt"));
+        assertNull("A new place through the link", getFolder().resolveLocation("dir/link/new.txt"));
+        assertNotNull("The directory around the link stays usable", getFolder().resolveLocation("dir/other.txt"));
     }
 
-    @Test
     public void testResolveLocationRefusesALinkThatStaysInside() throws IOException {
         Path base = getFolder().getLocalBase();
         Files.createDirectories(base.resolve("real"));
-        Assumptions.assumeTrue(createLink(base.resolve("alias"), base.resolve("real")), "Links cannot be created here");
+        if (!createLink(base.resolve("alias"), base.resolve("real"))) {
+            return; // Links cannot be created here
+        }
 
         // Permissions are resolved on the spelled location - through a link that would be another place
         assertNull(getFolder().resolveLocation("alias/x.txt"));

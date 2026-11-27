@@ -17,13 +17,10 @@
  */
 package de.dal33t.powerfolder.util;
 
-import org.junit.jupiter.api.Test;
+import org.junit.Test;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
-import java.time.Duration;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 /**
  * INT-1980: {@link PathUtils#isInSystemSubDir(String)} - every spelling a user or a member may give the system
@@ -74,25 +71,25 @@ public class PathUtilsSystemSubDirTest {
         assertNotNamed("%2525252EPowerFolder");
     }
 
-    @Test
+    @Test(timeout = 5000)
     public void nestedEncodedSeparatorsCostNoMoreThanThreeDecodes() {
         StringBuilder path = new StringBuilder();
         for (int i = 0; i < 2000; i++) {
             path.append("a%25252F");
         }
         String nested = path.toString();
-        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> assertFalse(PathUtils.isInSystemSubDir(nested)));
+        assertFalse(PathUtils.isInSystemSubDir(nested));
     }
 
     private static void assertNamed(String... paths) {
         for (String path : paths) {
-            assertTrue(PathUtils.isInSystemSubDir(path), path);
+            assertTrue(path, PathUtils.isInSystemSubDir(path));
         }
     }
 
     private static void assertNotNamed(String... paths) {
         for (String path : paths) {
-            assertFalse(PathUtils.isInSystemSubDir(path), path);
+            assertFalse(path, PathUtils.isInSystemSubDir(path));
         }
     }
 }

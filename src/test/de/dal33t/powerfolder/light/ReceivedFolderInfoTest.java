@@ -24,20 +24,20 @@ import de.dal33t.powerfolder.security.FolderPermission;
 import de.dal33t.powerfolder.security.Permission;
 import de.dal33t.powerfolder.util.ByteSerializer;
 import de.dal33t.powerfolder.util.IdGenerator;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
 
 import java.io.InvalidObjectException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /**
  * INT-1988: a FolderInfo received from a peer names a folder - its top folder, location, version and inheritance flag
@@ -50,16 +50,16 @@ public class ReceivedFolderInfoTest {
     private boolean interruptionBefore;
     private String run;
 
-    @BeforeEach
-    void setUp() {
+    @Before
+    public void setUp() {
         heldOnlyBefore = Feature.TRUST_OWN_FOLDER_INFOS_ONLY.isEnabled();
         interruptionBefore = Feature.FOLDER_PERMISSION_INHERITANCE_INTERRUPTION.isEnabled();
         Feature.TRUST_OWN_FOLDER_INFOS_ONLY.disable();
         run = IdGenerator.makeId();
     }
 
-    @AfterEach
-    void tearDown() {
+    @After
+    public void tearDown() {
         // Both flags are process-wide - leave them as found
         restore(Feature.TRUST_OWN_FOLDER_INFOS_ONLY, heldOnlyBefore);
         restore(Feature.FOLDER_PERMISSION_INHERITANCE_INTERRUPTION, interruptionBefore);
@@ -72,15 +72,14 @@ public class ReceivedFolderInfoTest {
         FolderInfo other = FolderInfoFactory.newTopFolderForTest("Other", "RCV-OTHER-" + run).intern();
         FolderInfo forged = new FolderInfo(other.getName(), other.getId(), other.getVersion() + 999,
             FileInfoFactory.lookupDirectory(own, "inside"));
-        assertEquals(own, forged.getTopFolder(), "Claims to lie in the caller's own folder");
+        assertEquals("Claims to lie in the caller's own folder", own, forged.getTopFolder());
         Permission ownerOfOwn = FolderPermission.owner(own);
 
-        // A client takes a newer received version (PFM-837) - exactly what the forged copy relied on
         assertSame(forged, FolderPermission.admin(forged).getFolder());
-        assertTrue(ownerOfOwn.implies(FolderPermission.admin(forged)));
 
         Feature.TRUST_OWN_FOLDER_INFOS_ONLY.enable();
-        assertSame(other, FolderPermission.admin(forged).getFolder(), "A server judges the folder it holds");
+        // On this line a permission check always compares the held instances (PFS-5926)
+        assertSame("A server judges the folder it holds", other, FolderPermission.admin(forged).getFolder().latest());
         assertFalse(ownerOfOwn.implies(FolderPermission.admin(forged)));
         assertFalse(ownerOfOwn.implies(FolderPermission.read(forged)));
     }
@@ -96,14 +95,13 @@ public class ReceivedFolderInfoTest {
             interrupted.getVersion() + 5, interrupted.getParent(), null, true);
         Permission topAdmin = FolderPermission.admin(top);
 
-        assertTrue(topAdmin.implies(FolderPermission.read(claimsInherits)), "A client takes the newer claim");
         Feature.TRUST_OWN_FOLDER_INFOS_ONLY.enable();
-        assertFalse(topAdmin.implies(FolderPermission.read(claimsInherits)), "Interrupted as held here");
+        assertFalse("Interrupted as held here", topAdmin.implies(FolderPermission.read(claimsInherits)));
 
         FolderInfo inheriting = FolderInfoFactory.changeInheritsPermissions(interrupted, true);
         FolderInfo claimsInterrupted = new FolderInfo(inheriting.getName(), inheriting.getId(),
             inheriting.getVersion() + 5, inheriting.getParent(), null, false);
-        assertTrue(topAdmin.implies(FolderPermission.read(claimsInterrupted)), "Inheriting as held here");
+        assertTrue("Inheriting as held here", topAdmin.implies(FolderPermission.read(claimsInterrupted)));
     }
 
     /** FileInfo.readObject interned the folder of a received file - an unknown folder became the pooled one. */
@@ -114,15 +112,15 @@ public class ReceivedFolderInfoTest {
         FolderInfo claim = new FolderInfo("Claim", id, 7, FileInfoFactory.lookupDirectory(own, "claim"));
         byte[] bytes = ByteSerializer.serializeStatic(FileInfoFactory.lookupInstance(claim, "a.txt"), false);
         FolderInfo lookup = FolderInfoFactory.lookupInstance(id);
-        assertSame(lookup, lookup.latest(), "Nothing pooled before");
+        assertSame("Nothing pooled before", lookup, lookup.latest());
 
         Feature.TRUST_OWN_FOLDER_INFOS_ONLY.enable();
         ByteSerializer.deserializeStatic(bytes, false);
-        assertSame(lookup, lookup.latest(), "A server does not pool what a peer sent");
+        assertSame("A server does not pool what a peer sent", lookup, lookup.latest());
 
         Feature.TRUST_OWN_FOLDER_INFOS_ONLY.disable();
         FileInfo onClient = (FileInfo) ByteSerializer.deserializeStatic(bytes, false);
-        assertSame(onClient.getFolderInfo(), lookup.latest(), "A client still pools it");
+        assertSame("A client still pools it", onClient.getFolderInfo(), lookup.latest());
     }
 
     /** The resolver sees every FolderInfo: argument, field, permission, array, top folder, back-reference. */
@@ -149,13 +147,13 @@ public class ReceivedFolderInfoTest {
             return o;
         });
 
-        assertSame(held, read.get(0), "Argument");
-        assertSame(held, ((FileInfo) read.get(1)).getFolderInfo(), "Field of a FileInfo");
-        assertSame(held, ((FolderPermission) read.get(2)).getFolder(), "Folder of a permission");
-        assertSame(held, ((FolderInfo[]) read.get(3))[0], "Element of an array");
-        assertSame(held, ((FolderInfo) read.get(4)).getTopFolder(), "Top folder of a subfolder");
-        assertSame(held, read.get(5), "Back-reference");
-        assertEquals(1, asked.size(), "One object in the stream, resolved once");
+        assertSame("Argument", held, read.get(0));
+        assertSame("Field of a FileInfo", held, ((FileInfo) read.get(1)).getFolderInfo());
+        assertSame("Folder of a permission", held, ((FolderPermission) read.get(2)).getFolder());
+        assertSame("Element of an array", held, ((FolderInfo[]) read.get(3))[0]);
+        assertSame("Top folder of a subfolder", held, ((FolderInfo) read.get(4)).getTopFolder());
+        assertSame("Back-reference", held, read.get(5));
+        assertEquals("One object in the stream, resolved once", 1, asked.size());
     }
 
     /** Arguments without their serialized form cannot be resolved - refused; serialized ones are resolved. */
@@ -166,7 +164,12 @@ public class ReceivedFolderInfoTest {
         Method method = Object.class.getMethod("equals", Object.class);
 
         RemoteMethodCallRequest raw = new RemoteMethodCallRequest("service", method, claimed);
-        assertThrows(InvalidObjectException.class, () -> raw.getArgs(f -> held));
+        try {
+            raw.getArgs(f -> held);
+            fail("Arguments without their serialized form are refused");
+        } catch (InvalidObjectException expected) {
+            // Refused
+        }
 
         RemoteMethodCallRequest serialized = new RemoteMethodCallRequest("service", method, claimed)
             .toSerzializedForm();

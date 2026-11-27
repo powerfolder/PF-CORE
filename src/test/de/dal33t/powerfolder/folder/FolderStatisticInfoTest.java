@@ -73,7 +73,7 @@ public class FolderStatisticInfoTest extends TestCase {
             }
             Planted.read = false;
             assertNull(FolderStatisticInfo.load(file));
-            assertFalse(Planted.read, "Its readObject never ran");
+            assertFalse("Its readObject never ran", Planted.read);
         } finally {
             Files.deleteIfExists(file);
         }

@@ -3,9 +3,9 @@ package de.dal33t.powerfolder.util;
 import de.dal33t.powerfolder.ConfigurationEntry;
 import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.message.ConfigurationLoadRequest;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,9 +16,9 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import java.util.prefs.Preferences;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -31,6 +31,8 @@ public class ConfigurationLoaderFileOnlyTest {
 
     private static final String SWITCH = ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey();
     private static final String SECRET = "s3cret-value";
+    /** INT-1992: server admin logins over the client protocol, from any address */
+    private static final String ADMIN_CLIENT = "login.admin.client.enabled";
 
     private final Logger logger = Logger.getLogger(ConfigurationLoader.class.getName());
     private final List<LogRecord> records = new ArrayList<>();
@@ -51,7 +53,7 @@ public class ConfigurationLoaderFileOnlyTest {
     private Properties config;
     private Controller controller;
 
-    @BeforeEach
+    @Before
     public void setUp() {
         logger.addHandler(handler);
         config = new Properties();
@@ -60,7 +62,7 @@ public class ConfigurationLoaderFileOnlyTest {
         when(controller.getPreferences()).thenReturn(mock(Preferences.class));
     }
 
-    @AfterEach
+    @After
     public void tearDown() {
         logger.removeHandler(handler);
     }
@@ -73,15 +75,16 @@ public class ConfigurationLoaderFileOnlyTest {
             "plugin.webinterface.password", "plugin.server.maintenancefolderid", "update.check.url",
             "avira.savapi.sdk_path", "dist.classname", "dist.binaryname", "ldap.0.factory.class", "x.exec",
             "x.command", "x.program", "x.jar", "x.library", "f.ABCDEF.dir", "f.ABCDEF.commit-dir",
-            "folderbase.deleteddir", " Plugins ", "LOGIN.SCRIPT", "create.folder.basedir.only"};
+            "folderbase.deleteddir", " Plugins ", "LOGIN.SCRIPT", "create.folder.basedir.only", ADMIN_CLIENT,
+            "LOGIN.ADMIN.CLIENT.ENABLED"};
         for (String key : fileOnly) {
-            assertTrue(ConfigurationLoader.isFileOnly(key), key);
+            assertTrue(key, ConfigurationLoader.isFileOnly(key));
         }
         String[] generic = {"web.title", "dist.description", "mail.smtp.host", "mail.smtp.password",
             "mfa.database.required", "ldap.0.search.base", "login.admin.iplist", "files.archive.dir.name",
             "smb.dir.cache.ttl", "foldersbase", "nick"};
         for (String key : generic) {
-            assertFalse(ConfigurationLoader.isFileOnly(key), key);
+            assertFalse(key, ConfigurationLoader.isFileOnly(key));
         }
         assertFalse(ConfigurationLoader.isFileOnly(null));
     }
@@ -89,7 +92,7 @@ public class ConfigurationLoaderFileOnlyTest {
     @Test
     public void switchIsLocalOnly() {
         assertTrue(ConfigurationLoader.isLocalOnly(SWITCH));
-        assertFalse(ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller), "Missing entry = off");
+        assertFalse("Missing entry = off", ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller));
 
         // Never merged from a pre-configuration, config URL or Cluster.config
         Properties pre = new Properties();
@@ -101,6 +104,29 @@ public class ConfigurationLoaderFileOnlyTest {
         assertEquals("Remote", config.getProperty("web.title"));
     }
 
+    /** INT-1992: never from a pre-configuration, config URL, Cluster.config or SetConfig - also with the API on */
+    @Test
+    public void adminClientSwitchOnlyFromTheOwnConfigFile() {
+        assertTrue(ConfigurationLoader.isLocalOnly(ADMIN_CLIENT));
+
+        Properties pre = new Properties();
+        pre.setProperty(ADMIN_CLIENT, "true");
+        pre.setProperty(ADMIN_CLIENT + ConfigurationLoader.SUFFIX_OVERWRITE, "true");
+        ConfigurationLoader.mergeConfigs(pre, config, true);
+        assertFalse("Pre-configuration", config.containsKey(ADMIN_CLIENT));
+
+        ConfigurationLoader.processMessage(controller, new ConfigurationLoadRequest(ADMIN_CLIENT, "true", true, false));
+        assertFalse("SetConfig", config.containsKey(ADMIN_CLIENT));
+
+        config.setProperty(SWITCH, "true");
+        assertFalse("SetConfig, API on", ConfigurationLoader.acceptsFromCluster(controller,
+            new ConfigurationLoadRequest(ADMIN_CLIENT, "true", true, true), "node2"));
+
+        Properties cluster = new Properties();
+        cluster.setProperty(ADMIN_CLIENT, "true");
+        assertEquals("Cluster.config", 1, ConfigurationLoader.removeFileOnly(cluster));
+    }
+
     @Test
     public void clusterSetConfigRefusedWhileSwitchOff() {
         ConfigurationLoadRequest clr = new ConfigurationLoadRequest("web.title", SECRET, true, true);
@@ -110,9 +136,9 @@ public class ConfigurationLoaderFileOnlyTest {
         assertEquals(1, records.size());
         assertEquals(Level.WARNING, records.get(0).getLevel());
         String line = records.get(0).getMessage();
-        assertTrue(line.startsWith("web.title: Ignored SetConfig from node2"), line);
-        assertTrue(line.contains(SWITCH + " is off"), line);
-        assertFalse(line.contains(SECRET), line);
+        assertTrue(line, line.startsWith("web.title: Ignored SetConfig from node2"));
+        assertTrue(line, line.contains(SWITCH + " is off"));
+        assertFalse(line, line.contains(SECRET));
     }
 
     @Test
@@ -124,13 +150,13 @@ public class ConfigurationLoaderFileOnlyTest {
         for (String key : new String[]{"hibernate.connection.url", "database.url", "plugins", "login.script",
             "f.ABCDEF.dlscript", SWITCH, "plugin.webinterface.password"})
         {
-            assertFalse(ConfigurationLoader.acceptsFromCluster(controller,
-                new ConfigurationLoadRequest(key, SECRET, true, true), "node2"), key);
+            assertFalse(key, ConfigurationLoader.acceptsFromCluster(controller,
+                new ConfigurationLoadRequest(key, SECRET, true, true), "node2"));
         }
         assertEquals(7, records.size());
         for (LogRecord record : records) {
-            assertTrue(record.getMessage().contains("only the local config file sets it"), record.getMessage());
-            assertFalse(record.getMessage().contains(SECRET), record.getMessage());
+            assertTrue(record.getMessage(), record.getMessage().contains("only the local config file sets it"));
+            assertFalse(record.getMessage(), record.getMessage().contains(SECRET));
         }
     }
 
@@ -146,7 +172,7 @@ public class ConfigurationLoaderFileOnlyTest {
         ConfigurationLoader.processMessage(controller, new ConfigurationLoadRequest(SWITCH, "true", true, false));
         assertFalse(config.containsKey(SWITCH));
         for (LogRecord record : records) {
-            assertFalse(record.getMessage().contains("=true"), record.getMessage());
+            assertFalse(record.getMessage(), record.getMessage().contains("=true"));
         }
     }
 
@@ -168,7 +194,7 @@ public class ConfigurationLoaderFileOnlyTest {
     @Test
     public void requestToStringWithoutValue() {
         String text = new ConfigurationLoadRequest("mail.smtp.password", SECRET, true, true).toString();
-        assertTrue(text.contains("mail.smtp.password"), text);
-        assertFalse(text.contains(SECRET), text);
+        assertTrue(text, text.contains("mail.smtp.password"));
+        assertFalse(text, text.contains(SECRET));
     }
 }

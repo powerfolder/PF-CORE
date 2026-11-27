@@ -26,8 +26,6 @@ import de.dal33t.powerfolder.message.FolderFilesChanged;
 import de.dal33t.powerfolder.message.RequestDownload;
 import de.dal33t.powerfolder.util.test.TestHelper;
 import de.dal33t.powerfolder.util.test.TwoControllerTestCase;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Test;
 
 import java.io.ObjectOutputStream;
 import java.lang.reflect.Method;
@@ -38,20 +36,12 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 /**
  * INT-1980: The sync never reads or writes the system directory of a folder - whatever a member's file list, deletion
  * or download request names - and the meta folder keeps syncing.
  */
 public class SystemSubDirSyncTest extends TwoControllerTestCase {
 
-    @BeforeEach
     @Override
     protected void setUp() throws Exception {
         super.setUp();
@@ -59,8 +49,7 @@ public class SystemSubDirSyncTest extends TwoControllerTestCase {
         joinTestFolder(SyncProfile.AUTOMATIC_SYNCHRONIZATION);
     }
 
-    @Test
-    public void aFileListNamingTheSystemDirectoryIsNotStored() {
+    public void testAFileListNamingTheSystemDirectoryIsNotStored() {
         Folder folder = getFolderAtBart();
         Member lisa = lisaAtBart();
         FileInfo archive = remoteFile(".PowerFolder/archive/x.txt", false);
@@ -71,16 +60,15 @@ public class SystemSubDirSyncTest extends TwoControllerTestCase {
             folder.fileListChanged(lisa, FolderFilesChanged.create(fInfo, false));
         }
 
-        assertNull(folder.getDAO().find(archive, lisa.getId()), "Not stored: a file of the archive");
-        assertNull(folder.getDAO().find(nested, lisa.getId()), "Not stored: inside a subdirectory's system dir");
-        assertNull(folder.getDAO().find(directory, lisa.getId()), "Not stored: the system dir, encoded");
-        assertNotNull(folder.getDAO().find(content, lisa.getId()), "Stored: content that only carries the name");
+        assertNull("Not stored: a file of the archive", folder.getDAO().find(archive, lisa.getId()));
+        assertNull("Not stored: inside a subdirectory's system dir", folder.getDAO().find(nested, lisa.getId()));
+        assertNull("Not stored: the system dir, encoded", folder.getDAO().find(directory, lisa.getId()));
+        assertNotNull("Stored: content that only carries the name", folder.getDAO().find(content, lisa.getId()));
         TestHelper.waitMilliSeconds(500);
-        assertFalse(Files.exists(folder.getLocalBase().resolve("sub/.powerfolder")), "No directory created");
+        assertFalse("No directory created", Files.exists(folder.getLocalBase().resolve("sub/.powerfolder")));
     }
 
-    @Test
-    public void aRemoteDeletionInsideTheSystemDirectoryIsIgnored() throws Exception {
+    public void testARemoteDeletionInsideTheSystemDirectoryIsIgnored() throws Exception {
         Folder folder = getFolderAtBart();
         Member lisa = lisaAtBart();
         Path diskFile = folder.getLocalBase().resolve(".PowerFolder/probe/y.txt");
@@ -94,48 +82,50 @@ public class SystemSubDirSyncTest extends TwoControllerTestCase {
 
         folder.syncRemoteDeletedFiles(true);
 
-        assertTrue(Files.exists(diskFile), "A member deletes nothing in the system directory");
+        assertTrue("A member deletes nothing in the system directory", Files.exists(diskFile));
     }
 
-    @Test
-    public void aRequestForAFileOfTheSystemDirectoryIsNotServed() throws Exception {
+    public void testARequestForAFileOfTheSystemDirectoryIsNotServed() throws Exception {
         Folder folder = getFolderAtBart();
         String name = ".PowerFolder/lp" + folder.getId() + ".json";
         Path diskFile = folder.getLocalBase().resolve(name);
         Files.write(diskFile, "{}".getBytes("UTF-8"));
         FileInfo requested = remoteFile(name, false);
 
-        assertNull(getContollerBart().getTransferManager().queueUpload(lisaAtBart(), new RequestDownload(requested)),
-            "No upload of the upload form data");
-        assertNull(folder.getDAO().find(requested, null), "Nor a record of it from an instant scan");
-        assertNull(folder.scanChangedFile(requested), "A scan of it is refused, too");
+        assertNull("No upload of the upload form data",
+            getContollerBart().getTransferManager().queueUpload(lisaAtBart(), new RequestDownload(requested)));
+        assertNull("Nor a record of it from an instant scan", folder.getDAO().find(requested, null));
+        assertNull("A scan of it is refused, too", folder.scanChangedFile(requested));
     }
 
-    @Test
-    public void noSubfolderIsSharedInsideTheSystemDirectory() {
+    public void testNoSubfolderIsSharedInsideTheSystemDirectory() {
         Folder folder = getFolderAtBart();
         DirectoryInfo archive = (DirectoryInfo) remoteFile(".PowerFolder/archive", true);
-        assertThrows(IllegalArgumentException.class, () -> folder.share(archive));
+        try {
+            folder.share(archive);
+            fail("No subfolder inside the system directory");
+        } catch (IllegalArgumentException expected) {
+            // Refused
+        }
     }
 
-    @Test
-    public void theMembersFileReadsMembersOnly() throws Exception {
+    public void testTheMembersFileReadsMembersOnly() throws Exception {
         Folder folder = getFolderAtBart();
         Folder metaFolder = getContollerBart().getFolderRepository().getMetaFolder(folder.getInfo());
-        assertNotNull(metaFolder, "Sanity: the meta folder is there");
+        assertNotNull("Sanity: the meta folder is there", metaFolder);
         Path file = metaFolder.getLocalBase().resolve(Folder.METAFOLDER_MEMBERS);
         FileInfo membersFile = FileInfoFactory.lookupInstance(metaFolder, file);
-        assertFalse(Folder.namesSystemSubDir(membersFile), "The meta folder's own names are no system dir names");
+        assertFalse("The meta folder's own names are no system dir names", Folder.namesSystemSubDir(membersFile));
 
         Map<String, Object> members = new HashMap<>();
         MemberInfo lisa = getContollerLisa().getMySelf().getInfo();
         members.put(lisa.getId(), lisa);
         writeObject(file, members);
-        assertEquals(1, readMembers(folder, membersFile).size(), "The members a member wrote are read");
+        assertEquals("The members a member wrote are read", 1, readMembers(folder, membersFile).size());
 
         members.put("other", new SimpleDateFormat());
         writeObject(file, members);
-        assertTrue(readMembers(folder, membersFile).isEmpty(), "A class beyond the allow list is not read");
+        assertTrue("A class beyond the allow list is not read", readMembers(folder, membersFile).isEmpty());
     }
 
     private Member lisaAtBart() {
