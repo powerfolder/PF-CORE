@@ -23,6 +23,7 @@ import de.dal33t.powerfolder.util.logging.LoggingManager;
 
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.text.ParseException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -35,8 +36,12 @@ import java.util.regex.Pattern;
  * @version $Revision$
  */
 public final class AddressRange {
-	private static Pattern addressPattern = Pattern
-	.compile("\\s*((?:\\d{1,3})(?:\\.(?:\\d){1,3}){3})\\s*(?:-\\s*((?:\\d{1,3})(?:\\.(?:\\d){1,3}){3}))?\\s*");
+	private static final String IPV4 = "(\\d{1,3}(?:\\.\\d{1,3}){3})";
+	private static final Pattern addressPattern = Pattern
+		.compile("\\s*" + IPV4 + "\\s*(?:-\\s*" + IPV4 + ")?\\s*");
+	/** INT-1992: a network in CIDR notation, e.g. 10.0.0.0/8 - the syntax of net.trusted.proxies */
+	private static final Pattern cidrPattern = Pattern.compile("\\s*" + IPV4 + "\\s*/\\s*(\\d{1,2})\\s*");
+	private static final long MASK_32 = 0xFFFFFFFFL;
 
 	private Inet4Address start;
 	private Inet4Address end;
@@ -47,19 +52,66 @@ public final class AddressRange {
 		this.end = end;
 	}
 
+	/**
+	 * Parses a single IPv4 address, a range {@code a.b.c.d-e.f.g.h} or a network {@code a.b.c.d/n}. INT-1992: the
+	 * octets are parsed here, never handed to a name server.
+	 */
 	public static AddressRange parseRange(String s) throws ParseException {
-		try {
-			Matcher m = addressPattern.matcher(s);
-			m.matches();
-			String ipEnd = m.group(2);
-			if (ipEnd == null) {
-				ipEnd = m.group(1);
+		if (s == null) {
+			throw new ParseException("null", 0);
+		}
+		Matcher cidr = cidrPattern.matcher(s);
+		if (cidr.matches()) {
+			int prefix = Integer.parseInt(cidr.group(2));
+			if (prefix > 32) {
+				throw new ParseException(s, 0);
 			}
-			return new AddressRange((Inet4Address) InetAddress.getByName(m.group(1)),
-					(Inet4Address) InetAddress.getByName(ipEnd));
-		} catch (Throwable e) {
+			long mask = prefix == 0 ? 0 : MASK_32 << (32 - prefix) & MASK_32;
+			long network = toLong(parseAddress(cidr.group(1), s)) & mask;
+			return new AddressRange(toAddress(network), toAddress(network | ~mask & MASK_32));
+		}
+		Matcher m = addressPattern.matcher(s);
+		if (!m.matches()) {
 			throw new ParseException(s, 0);
 		}
+		Inet4Address first = parseAddress(m.group(1), s);
+		Inet4Address last = m.group(2) != null ? parseAddress(m.group(2), s) : first;
+		if (toLong(first) > toLong(last)) {
+			throw new ParseException(s, 0);
+		}
+		return new AddressRange(first, last);
+	}
+
+	private static Inet4Address parseAddress(String address, String s) throws ParseException {
+		String[] octets = address.split("\\.");
+		byte[] bytes = new byte[4];
+		for (int i = 0; i < bytes.length; i++) {
+			int octet = Integer.parseInt(octets[i]);
+			if (octet > 255) {
+				throw new ParseException(s, 0);
+			}
+			bytes[i] = (byte) octet;
+		}
+		return toAddress(bytes);
+	}
+
+	private static Inet4Address toAddress(long value) {
+		return toAddress(new byte[]{(byte) (value >>> 24), (byte) (value >>> 16), (byte) (value >>> 8), (byte) value});
+	}
+
+	private static Inet4Address toAddress(byte[] bytes) {
+		try {
+			return (Inet4Address) InetAddress.getByAddress(bytes);
+		} catch (UnknownHostException e) {
+			// Four bytes are always an IPv4 address
+			throw new IllegalStateException(e);
+		}
+	}
+
+	/** INT-1992: the address as unsigned 32-bit number - a range is an interval of these, across octet boundaries */
+	private static long toLong(Inet4Address address) {
+		byte[] b = address.getAddress();
+		return (b[0] & 0xFFL) << 24 | (b[1] & 0xFFL) << 16 | (b[2] & 0xFFL) << 8 | b[3] & 0xFFL;
 	}
 
 	public Inet4Address getEnd() {
@@ -83,18 +135,12 @@ public final class AddressRange {
 	 * @return true if the address is contained in this range
 	 */
 	public boolean contains(Inet4Address addr) {
-		byte[] s = start.getAddress(), e = end.getAddress(), a = addr.getAddress();
-		// Lexicographic compare
-		for (int i = 0; i < s.length; i++) {
-			int av = a[i] & 0xff, sv = s[i] & 0xff, ev = e[i] & 0xff;
-			if (av > ev || av < sv) {
-				return false;
-			}
-			if (av > sv && av < ev) {
-				return true;
-			} // else av == ev or av == sv=> continue
+		if (addr == null) {
+			return false;
 		}
-		return true;
+		// INT-1992: compared as numbers - octet by octet a range like 10.0.5.0-10.1.0.0 missed 10.0.6.0
+		long a = toLong(addr);
+		return a >= toLong(start) && a <= toLong(end);
 	}
 
 	@Override

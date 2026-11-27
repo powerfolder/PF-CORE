@@ -31,6 +31,8 @@ public class ConfigurationLoaderFileOnlyTest {
 
     private static final String SWITCH = ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey();
     private static final String SECRET = "s3cret-value";
+    /** INT-1992: server admin logins over the client protocol, from any address */
+    private static final String ADMIN_CLIENT = "login.admin.client.enabled";
 
     private final Logger logger = Logger.getLogger(ConfigurationLoader.class.getName());
     private final List<LogRecord> records = new ArrayList<>();
@@ -73,7 +75,8 @@ public class ConfigurationLoaderFileOnlyTest {
             "plugin.webinterface.password", "plugin.server.maintenancefolderid", "update.check.url",
             "avira.savapi.sdk_path", "dist.classname", "dist.binaryname", "ldap.0.factory.class", "x.exec",
             "x.command", "x.program", "x.jar", "x.library", "f.ABCDEF.dir", "f.ABCDEF.commit-dir",
-            "folderbase.deleteddir", " Plugins ", "LOGIN.SCRIPT", "create.folder.basedir.only"};
+            "folderbase.deleteddir", " Plugins ", "LOGIN.SCRIPT", "create.folder.basedir.only", ADMIN_CLIENT,
+            "LOGIN.ADMIN.CLIENT.ENABLED"};
         for (String key : fileOnly) {
             assertTrue(key, ConfigurationLoader.isFileOnly(key));
         }
@@ -99,6 +102,29 @@ public class ConfigurationLoaderFileOnlyTest {
         ConfigurationLoader.mergeConfigs(pre, config, true);
         assertFalse(config.containsKey(SWITCH));
         assertEquals("Remote", config.getProperty("web.title"));
+    }
+
+    /** INT-1992: never from a pre-configuration, config URL, Cluster.config or SetConfig - also with the API on */
+    @Test
+    public void adminClientSwitchOnlyFromTheOwnConfigFile() {
+        assertTrue(ConfigurationLoader.isLocalOnly(ADMIN_CLIENT));
+
+        Properties pre = new Properties();
+        pre.setProperty(ADMIN_CLIENT, "true");
+        pre.setProperty(ADMIN_CLIENT + ConfigurationLoader.SUFFIX_OVERWRITE, "true");
+        ConfigurationLoader.mergeConfigs(pre, config, true);
+        assertFalse("Pre-configuration", config.containsKey(ADMIN_CLIENT));
+
+        ConfigurationLoader.processMessage(controller, new ConfigurationLoadRequest(ADMIN_CLIENT, "true", true, false));
+        assertFalse("SetConfig", config.containsKey(ADMIN_CLIENT));
+
+        config.setProperty(SWITCH, "true");
+        assertFalse("SetConfig, API on", ConfigurationLoader.acceptsFromCluster(controller,
+            new ConfigurationLoadRequest(ADMIN_CLIENT, "true", true, true), "node2"));
+
+        Properties cluster = new Properties();
+        cluster.setProperty(ADMIN_CLIENT, "true");
+        assertEquals("Cluster.config", 1, ConfigurationLoader.removeFileOnly(cluster));
     }
 
     @Test

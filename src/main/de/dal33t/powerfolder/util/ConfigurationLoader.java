@@ -71,10 +71,11 @@ public class ConfigurationLoader {
      * INT-1829: Keys only the node's own config file sets. They make the server run a command, so they are never
      * merged from a pre-configuration (config URL, installer file, Cluster.config) and never set by a
      * {@link ConfigurationLoadRequest} - whoever can push configuration must not choose that command. INT-1981: so is
-     * the switch for the generic configuration API.
+     * the switch for the generic configuration API. INT-1992: so is login.admin.client.enabled - server admin logins
+     * over the client protocol, from any address.
      */
     private static final Set<String> LOCAL_ONLY_KEYS = Set.of("login.script", "login.script.wait",
-        ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey());
+        ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey(), "login.admin.client.enabled");
 
     /**
      * INT-1981: Keys the generic configuration API and the SetConfig cluster message never touch, also with
