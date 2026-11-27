@@ -66,7 +66,7 @@ public abstract class FolderPermission
      * out as the repository holds it now. A permission received from elsewhere may already carry a newer version than
      * the pool here (a client before the rename reached it): then that one counts - on a client only. INT-1988: a
      * server never takes the folder from a permission over the one it holds; there a newer version is a claim of a
-     * peer ({@link Feature#HELD_FOLDER_INFOS_ONLY}).
+     * peer ({@link Feature#TRUST_OWN_FOLDER_INFOS_ONLY}).
      *
      * @return the folder as it is now
      */
@@ -75,7 +75,7 @@ public abstract class FolderPermission
             return null;
         }
         FolderInfo held = folder.latest();
-        if (held.getVersion() >= folder.getVersion() || Feature.HELD_FOLDER_INFOS_ONLY.isEnabled()) {
+        if (held.getVersion() >= folder.getVersion() || Feature.TRUST_OWN_FOLDER_INFOS_ONLY.isEnabled()) {
             return held;
         }
         return folder;

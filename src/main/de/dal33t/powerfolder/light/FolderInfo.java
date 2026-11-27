@@ -724,12 +724,12 @@ public class FolderInfo implements Serializable, Cloneable, D2DObject {
     /**
      * INT-1988: for a FolderInfo read from a peer. A client pools it; a server only swaps in the instance it holds -
      * there the copy of a peer is a claim (top folder, location, inheritance flag) and must never become the pooled
-     * instance of the folder ({@link Feature#HELD_FOLDER_INFOS_ONLY}).
+     * instance of the folder ({@link Feature#TRUST_OWN_FOLDER_INFOS_ONLY}).
      *
      * @return the pooled instance, or this one when a server holds none
      */
-    public FolderInfo internReceived() {
-        return Feature.HELD_FOLDER_INFOS_ONLY.isEnabled() ? latest() : intern();
+    public FolderInfo internFromPeer() {
+        return Feature.TRUST_OWN_FOLDER_INFOS_ONLY.isEnabled() ? latest() : intern();
     }
 
     public FolderInfo intern(boolean force) {

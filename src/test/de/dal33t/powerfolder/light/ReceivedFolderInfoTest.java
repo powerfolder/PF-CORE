@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * INT-1988: a FolderInfo received from a peer names a folder - its top folder, location, version and inheritance flag
- * are claims. A server ({@link Feature#HELD_FOLDER_INFOS_ONLY}) never judges a permission by them and never pools them;
+ * are claims. A server ({@link Feature#TRUST_OWN_FOLDER_INFOS_ONLY}) never judges a permission by them and never pools them;
  * the receiver of a remote call replaces every FolderInfo in the arguments by its own instance.
  */
 public class ReceivedFolderInfoTest {
@@ -52,16 +52,16 @@ public class ReceivedFolderInfoTest {
 
     @BeforeEach
     void setUp() {
-        heldOnlyBefore = Feature.HELD_FOLDER_INFOS_ONLY.isEnabled();
+        heldOnlyBefore = Feature.TRUST_OWN_FOLDER_INFOS_ONLY.isEnabled();
         interruptionBefore = Feature.FOLDER_PERMISSION_INHERITANCE_INTERRUPTION.isEnabled();
-        Feature.HELD_FOLDER_INFOS_ONLY.disable();
+        Feature.TRUST_OWN_FOLDER_INFOS_ONLY.disable();
         run = IdGenerator.makeId();
     }
 
     @AfterEach
     void tearDown() {
         // Both flags are process-wide - leave them as found
-        restore(Feature.HELD_FOLDER_INFOS_ONLY, heldOnlyBefore);
+        restore(Feature.TRUST_OWN_FOLDER_INFOS_ONLY, heldOnlyBefore);
         restore(Feature.FOLDER_PERMISSION_INHERITANCE_INTERRUPTION, interruptionBefore);
     }
 
@@ -79,7 +79,7 @@ public class ReceivedFolderInfoTest {
         assertSame(forged, FolderPermission.admin(forged).getFolder());
         assertTrue(ownerOfOwn.implies(FolderPermission.admin(forged)));
 
-        Feature.HELD_FOLDER_INFOS_ONLY.enable();
+        Feature.TRUST_OWN_FOLDER_INFOS_ONLY.enable();
         assertSame(other, FolderPermission.admin(forged).getFolder(), "A server judges the folder it holds");
         assertFalse(ownerOfOwn.implies(FolderPermission.admin(forged)));
         assertFalse(ownerOfOwn.implies(FolderPermission.read(forged)));
@@ -97,7 +97,7 @@ public class ReceivedFolderInfoTest {
         Permission topAdmin = FolderPermission.admin(top);
 
         assertTrue(topAdmin.implies(FolderPermission.read(claimsInherits)), "A client takes the newer claim");
-        Feature.HELD_FOLDER_INFOS_ONLY.enable();
+        Feature.TRUST_OWN_FOLDER_INFOS_ONLY.enable();
         assertFalse(topAdmin.implies(FolderPermission.read(claimsInherits)), "Interrupted as held here");
 
         FolderInfo inheriting = FolderInfoFactory.changeInheritsPermissions(interrupted, true);
@@ -116,11 +116,11 @@ public class ReceivedFolderInfoTest {
         FolderInfo lookup = FolderInfoFactory.lookupInstance(id);
         assertSame(lookup, lookup.latest(), "Nothing pooled before");
 
-        Feature.HELD_FOLDER_INFOS_ONLY.enable();
+        Feature.TRUST_OWN_FOLDER_INFOS_ONLY.enable();
         ByteSerializer.deserializeStatic(bytes, false);
         assertSame(lookup, lookup.latest(), "A server does not pool what a peer sent");
 
-        Feature.HELD_FOLDER_INFOS_ONLY.disable();
+        Feature.TRUST_OWN_FOLDER_INFOS_ONLY.disable();
         FileInfo onClient = (FileInfo) ByteSerializer.deserializeStatic(bytes, false);
         assertSame(onClient.getFolderInfo(), lookup.latest(), "A client still pools it");
     }
