@@ -1173,6 +1173,12 @@ public class TransferManager extends PFComponent {
                 + " has illegally requested to download a folder database file");
             return null;
         }
+        // INT-1980: nothing of the system directory is served
+        if (Folder.namesSystemSubDir(dl.file)) {
+            logWarning(dl.file + ": Upload of the system directory refused to " + from.getNick() + " / "
+                + from.getAccountInfo());
+            return null;
+        }
         Folder folder = dl.file
             .getFolder(getController().getFolderRepository());
         if (folder == null) {
@@ -1672,6 +1678,11 @@ public class TransferManager extends PFComponent {
 
             // return null if in blacklist on automatic download
             if (folder.getDiskItemFilter().isExcluded(fInfo)) {
+                return null;
+            }
+            // INT-1980: nothing is downloaded into the system directory
+            if (Folder.namesSystemSubDir(fInfo)) {
+                logWarning(fInfo + ": Download into the system directory refused");
                 return null;
             }
 

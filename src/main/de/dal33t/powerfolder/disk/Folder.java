@@ -1285,6 +1285,11 @@ public class Folder extends PFComponent {
     }
 
     private boolean scanDownloadFile0(FileInfo fInfo, Path tempFile, AccountInfo sourceAccount) {
+        // INT-1980: a download never lands in the system directory
+        if (namesSystemSubDir(fInfo)) {
+            logWarning(fInfo + ": Download into the system directory refused");
+            return false;
+        }
         // FIXME What happens if the file was locally modified before the
         // download finished? There should be a check here if the current local
         // version differs from the version when the download began. In that
@@ -1958,6 +1963,12 @@ public class Folder extends PFComponent {
         if (isFiner()) {
             logFiner("Scanning file: " + fInfo + ", folderId: " + fInfo);
         }
+        // INT-1980: nothing in the system directory becomes a file of this folder - restore, upload or a request
+        // for it from a member would otherwise make it one, and serve it.
+        if (namesSystemSubDir(fInfo)) {
+            logWarning(fInfo + ": Skipped scan - inside the system directory");
+            return null;
+        }
         Path file = getDiskFile(fInfo);
 
         // PFC-3543: never scan files that live inside an interrupted subfolder.
@@ -2150,6 +2161,11 @@ public class Folder extends PFComponent {
 
         if (dir.equals(getSystemSubDir0())) {
             logFine("Ignoring system subdirectory: " + dir);
+            return;
+        }
+        // INT-1980: nor a directory inside it, in any spelling - a member names them, the scanner never does
+        if (namesSystemSubDir(dirInfo)) {
+            logWarning(dirInfo + ": Skipped scan - inside the system directory");
             return;
         }
 
@@ -2947,6 +2963,37 @@ public class Folder extends PFComponent {
             + " - recorded while their barrier was missing");
     }
 
+    /** INT-1980: The files without those inside the system directory - a member's file list may name them. */
+    private Collection<FileInfo> filterSystemSubDirFiles(Member member, Collection<FileInfo> fileInfos) {
+        if (fileInfos == null || fileInfos.isEmpty()) {
+            return fileInfos;
+        }
+        // Allocates only when a file has to be dropped - this runs for every store
+        if (fileInfos.stream().noneMatch(Folder::namesSystemSubDir)) {
+            return fileInfos;
+        }
+        List<FileInfo> kept = new ArrayList<>(fileInfos.size());
+        for (FileInfo fInfo : fileInfos) {
+            if (!namesSystemSubDir(fInfo)) {
+                kept.add(fInfo);
+            }
+        }
+        logWarning(this + ": Refused to store " + (fileInfos.size() - kept.size())
+            + " file(s) inside the system directory from " + member);
+        return kept;
+    }
+
+    /**
+     * INT-1980: Whether a file names something in the system directory of a folder - the database, archive and
+     * permission snapshot of the server, never content. Such a file is not stored, downloaded, served, deleted or
+     * scanned: no remote member or user writes or reads the system directory through the sync.
+     *
+     * @see PathUtils#isInSystemSubDir(String)
+     */
+    public static boolean namesSystemSubDir(FileInfo fInfo) {
+        return fInfo != null && PathUtils.isInSystemSubDir(fInfo.getRelativeName());
+    }
+
     /**
      * PFC-3543: Removes FileInfos that live inside an interrupted subfolder from
      * the given collection. Such files are owned by that subfolder's own DAO and
@@ -3645,50 +3692,23 @@ public class Folder extends PFComponent {
      *                    for a restore: my own rows, in my own coordinates, all of them
      */
     private Collection<FileInfo> collectLocalRows(Folder source, boolean onlySubtree) {
+        // Nothing of the system directory is content a migration may carry - it once took a search index and the
+        // database of a meta folder over as files (namesSystemSubDir).
         boolean fromSubFolder = onlySubtree && source.getInfo().isSubFolder();
         List<FileInfo> rows = new ArrayList<>();
         for (FileInfo fInfo : source.getDAO().findAllFiles(null)) {
             FileInfo row = fromSubFolder ? FileInfoFactory.mapToTopFolder(fInfo) : fInfo;
-            if ((!onlySubtree || row.isInsideSubFolder(currentInfo)) && !namesASystemDirectory(row)) {
+            if ((!onlySubtree || row.isInsideSubFolder(currentInfo)) && !namesSystemSubDir(row)) {
                 rows.add(row);
             }
         }
         for (DirectoryInfo dInfo : source.getDAO().findAllDirectories(null)) {
             FileInfo row = fromSubFolder ? FileInfoFactory.mapToTopFolder(dInfo) : dInfo;
-            if ((!onlySubtree || row.isInsideSubFolder(currentInfo)) && !namesASystemDirectory(row)) {
+            if ((!onlySubtree || row.isInsideSubFolder(currentInfo)) && !namesSystemSubDir(row)) {
                 rows.add(row);
             }
         }
         return rows;
-    }
-
-    /**
-     * Whether a row names something inside a folder's own system directory, and is therefore not
-     * content that a migration may carry anywhere.
-     * <p>
-     * No scan produces such a row: {@link PathUtils#isScannable} refuses every path holding
-     * {@link Constants#POWERFOLDER_SYSTEM_SUBDIR}, and it is asked in the scanner, in the watcher and
-     * here in this class. A row that is there all the same came in past those gates, and handing it
-     * over made it the content of the receiving folder - a customer's subfolder took its own search
-     * index and the database of its meta folder over as files when its inheritance was interrupted,
-     * and archived all fourteen of them once the next scan found them missing.
-     *
-     * @param row the row about to be migrated
-     *
-     * @return true when one of its path segments is the system directory
-     */
-    private static boolean namesASystemDirectory(FileInfo row) {
-        String relativeName = row.getRelativeName();
-        if (relativeName == null || relativeName.indexOf(Constants.POWERFOLDER_SYSTEM_SUBDIR) < 0) {
-            // The free check: only a name carrying it at all can have it as a segment.
-            return false;
-        }
-        for (String segment : relativeName.split("/")) {
-            if (Constants.POWERFOLDER_SYSTEM_SUBDIR.equals(segment)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private void initFileArchiver(int versions) {
@@ -4878,7 +4898,7 @@ public class Folder extends PFComponent {
         if (f == null || Files.notExists(f)) {
             return membersMap;
         }
-        // INT-1990: The members file is synced between all members of the folder.
+        // INT-1980/INT-1990: The members file is synced between all members of the folder - only known classes
         try (ObjectInputStream ois = LookAheadObjectInputStream.openFile(f, DB_CLASSES)) {
             membersMap.putAll((Map<String, MemberInfo>) ois.readObject());
         } catch (InvalidClassException e) {
@@ -5228,6 +5248,11 @@ public class Folder extends PFComponent {
 
             // Ignored? Skip!
             if (diskItemFilter.isExcluded(remoteFile)) {
+                return;
+            }
+            // INT-1980: no member deletes anything in the system directory
+            if (namesSystemSubDir(remoteFile)) {
+                logWarning(remoteFile + ": Deletion inside the system directory refused from " + member);
                 return;
             }
 
@@ -5836,6 +5861,7 @@ public class Folder extends PFComponent {
         // PFC-3543: keep interrupted-subfolder files out of this folder's DAO,
         // regardless of which (local or remote) domain they would be stored under.
         fileInfos = filterInterruptedSubFolderFiles(fileInfos);
+        fileInfos = filterSystemSubDirFiles(member, fileInfos);
         synchronized (dbAccessLock) {
             String domainID = member.isMySelf() ? null : member.getId();
             if (newDomainSize > 0) {
@@ -7617,6 +7643,8 @@ public class Folder extends PFComponent {
         Reject.ifNull(subDirInfo, "Subdirectory");
         Reject.ifFalse(subDirInfo.getFolderInfo().equals(currentInfo), "Folder mismatch");
         Reject.ifTrue(isSubFolder(), "Folder is Subfolder. Sharing subfolder only allowed from top level folder");
+        // INT-1980: a subfolder there would make the system directory a folder of its own, open to its members
+        Reject.ifTrue(namesSystemSubDir(subDirInfo), "Subdirectory inside the system directory");
 
         Folder subFolder = getController().getFolderRepository().findSubFolder(subDirInfo);
         if (subFolder != null) {
