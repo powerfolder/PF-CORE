@@ -151,6 +151,10 @@ public class PermissionUserType extends Loggable implements UserType {
                             + fdInfo.toDetailString());
                     }
                     fdInfo = fdInfo.intern();
+                } else if (fdInfo.intern().getVersion() < fdInfo.getVersion()) {
+                    // INT-1988: the stored folder is newer than the pool (a rename on another node, its broadcast
+                    // not here yet). A server only takes the pooled instance - so the pool takes the stored one.
+                    fdInfo = fdInfo.intern(true);
                 }
             } else if (firstReport(fdInfo.getId())) {
                 logWarning(fdInfo + ": Found lookup instance in DB. Please correct this via SQL if the problem persists: "

@@ -28,6 +28,7 @@ import java.lang.ref.Reference;
 import java.lang.ref.SoftReference;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.DataFormatException;
@@ -264,15 +265,25 @@ public class ByteSerializer extends Loggable {
     public static Object deserializeStatic(byte[] base,
         boolean expectCompression) throws IOException, ClassNotFoundException
     {
+        return deserializeStatic(base, expectCompression, null);
+    }
+
+    /**
+     * INT-1988: {@link #deserializeStatic(byte[], boolean)}, with every object of the graph passed through
+     * {@code objectResolver} as it is read (see {@link LookAheadObjectInputStream#resolveObject(Object)}).
+     */
+    public static Object deserializeStatic(byte[] base, boolean expectCompression,
+        UnaryOperator<Object> objectResolver) throws IOException, ClassNotFoundException
+    {
         Object result;
         try {
-            result = deserialize0(base, expectCompression);
+            result = deserialize0(base, expectCompression, objectResolver);
         } catch (InvalidObjectException | InvalidClassException e) {
             // INT-1844/INT-1851: Stream was fine, its content was refused. The other compression can't help.
             throw e;
         } catch (IOException e) {
             try {
-                result = deserialize0(base, !expectCompression);
+                result = deserialize0(base, !expectCompression, objectResolver);
             } catch (StreamCorruptedException e2) {
                 // Both decode attempts failed: the bytes are not a valid message (e.g. tail of a dying
                 // connection). Expected probing noise, not an error, so FINER. The caller logs the real
@@ -315,7 +326,7 @@ public class ByteSerializer extends Loggable {
      * @throws IOException
      * @throws ClassNotFoundException
      */
-    private static Object deserialize0(byte[] base, boolean compressed)
+    private static Object deserialize0(byte[] base, boolean compressed, UnaryOperator<Object> objectResolver)
         throws IOException, ClassNotFoundException
     {
         long start = System.currentTimeMillis();
@@ -324,9 +335,9 @@ public class ByteSerializer extends Loggable {
         try {
             if (compressed) {
                 ByteArrayOutputStream inflated = inflate(base);
-                in = new LookAheadObjectInputStream(inflated.toInputStream(), inflated.size());
+                in = new LookAheadObjectInputStream(inflated.toInputStream(), inflated.size(), objectResolver);
             } else {
-                in = new LookAheadObjectInputStream(new ByteArrayInputStream(base), base.length);
+                in = new LookAheadObjectInputStream(new ByteArrayInputStream(base), base.length, objectResolver);
             }
             result = in.readUnshared();
             return result;

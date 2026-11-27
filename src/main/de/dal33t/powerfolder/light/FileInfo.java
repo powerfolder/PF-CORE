@@ -1056,7 +1056,7 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
         // hash = hashCode0();
         // }
 
-        folderInfo = folderInfo != null ? folderInfo.intern() : null;
+        folderInfo = folderInfo != null ? folderInfo.internReceived() : null;
         modifiedBy = modifiedBy != null ? modifiedBy.intern() : null;
         // PFC-2571
         modifiedByAccount = modifiedByAccount != null ? modifiedByAccount.intern() : null;
@@ -1168,7 +1168,7 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
         version = in.readInt();
         deleted = in.readBoolean();
         folderInfo = ExternalizableUtil.readFolderInfo(in);
-        folderInfo = folderInfo != null ? folderInfo.intern() : null;
+        folderInfo = folderInfo != null ? folderInfo.internReceived() : null;
 
         if (extUID == extVersion100UID) {
             return;

@@ -21,6 +21,7 @@ package de.dal33t.powerfolder.security;
 
 import com.google.protobuf.AbstractMessage;
 import com.google.protobuf.InvalidProtocolBufferException;
+import de.dal33t.powerfolder.Feature;
 import de.dal33t.powerfolder.d2d.D2DObject;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.protocol.FolderInfoProto;
@@ -63,7 +64,9 @@ public abstract class FolderPermission
      * PFM-837: A permission keeps the folder as it was granted - a snapshot. A rename, a tag change or a move
      * (PFS-5926) puts a new instance into the pool, which this permission does not get to see - the folder is handed
      * out as the repository holds it now. A permission received from elsewhere may already carry a newer version than
-     * the pool here (a client before the rename reached it): then that one counts.
+     * the pool here (a client before the rename reached it): then that one counts - on a client only. INT-1988: a
+     * server never takes the folder from a permission over the one it holds; there a newer version is a claim of a
+     * peer ({@link Feature#HELD_FOLDER_INFOS_ONLY}).
      *
      * @return the folder as it is now
      */
@@ -72,7 +75,10 @@ public abstract class FolderPermission
             return null;
         }
         FolderInfo held = folder.latest();
-        return held.getVersion() >= folder.getVersion() ? held : folder;
+        if (held.getVersion() >= folder.getVersion() || Feature.HELD_FOLDER_INFOS_ONLY.isEnabled()) {
+            return held;
+        }
+        return folder;
     }
 
     @Override

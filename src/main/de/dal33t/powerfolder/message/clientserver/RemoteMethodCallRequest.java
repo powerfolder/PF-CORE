@@ -20,11 +20,15 @@
 package de.dal33t.powerfolder.message.clientserver;
 
 import java.io.IOException;
+import java.io.InvalidObjectException;
 import java.io.NotSerializableException;
 import java.io.Serializable;
 import java.lang.reflect.Method;
+import java.util.function.UnaryOperator;
 
+import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.util.ByteSerializer;
+import de.dal33t.powerfolder.util.Reject;
 
 /**
  * Request to execute a method on a service registred in the
@@ -107,19 +111,31 @@ public class RemoteMethodCallRequest extends Request {
         return methodParamTypes;
     }
 
-    public Object[] getArgs() throws IOException, ClassNotFoundException {
-        if (args == null && argsSerialized != null) {
-            args = new Object[argsSerialized.length];
-            for (int i = 0; i < argsSerialized.length; i++) {
-                byte[] buf = argsSerialized[i];
-                if (buf == null) {
-                    args[i] = null;
-                    continue;
-                }
-                args[i] = ByteSerializer.deserializeStatic(buf, false);
+    /**
+     * INT-1988: the arguments for the receiver to act on. Read from their serialized form only, with every
+     * {@link FolderInfo} in them - also inside FileInfos, permissions, invitations, accounts and collections - replaced
+     * by {@code folderResolver}. Arguments sent without the serialized form cannot be resolved and are refused. The
+     * only way to read the arguments: none keeps the FolderInfos as the sender claims them.
+     *
+     * @param folderResolver
+     *            returns the receiver's own instance of the folder a received FolderInfo names
+     */
+    public Object[] getArgs(UnaryOperator<FolderInfo> folderResolver) throws IOException, ClassNotFoundException {
+        Reject.ifNull(folderResolver, "Folder resolver is null");
+        if (argsSerialized == null) {
+            if (args != null && args.length > 0) {
+                throw new InvalidObjectException(this + ": arguments not in serialized form");
             }
+            return args;
         }
-        return args;
+        UnaryOperator<Object> resolver = o -> o instanceof FolderInfo ? folderResolver.apply((FolderInfo) o) : o;
+        Object[] resolved = new Object[argsSerialized.length];
+        for (int i = 0; i < argsSerialized.length; i++) {
+            byte[] buf = argsSerialized[i];
+            resolved[i] = buf != null ? ByteSerializer.deserializeStatic(buf, false, resolver) : null;
+        }
+        args = resolved;
+        return resolved;
     }
 
     public String toString() {

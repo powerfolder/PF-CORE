@@ -24,6 +24,7 @@ import java.io.InvalidClassException;
 import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectStreamClass;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -46,6 +47,7 @@ public class LookAheadObjectInputStream extends ObjectInputStream {
     static final long ARRAY_SLACK_BYTES = 64 * 1024;
 
     private final long streamSize;
+    private final UnaryOperator<Object> objectResolver;
 
     @Override
     protected Class<?> resolveClass(ObjectStreamClass desc)
@@ -77,11 +79,35 @@ public class LookAheadObjectInputStream extends ObjectInputStream {
      *            the bytes the stream holds at most. Arrays and collections must fit into the rest of it.
      */
     public LookAheadObjectInputStream(InputStream in, long streamSize) throws IOException {
+        this(in, streamSize, null);
+    }
+
+    /**
+     * @param objectResolver
+     *            INT-1988: sees every object of the stream as soon as it is read, wherever it sits (an argument, a
+     *            field, an element of a collection), and returns the one to use instead. {@code null} keeps them.
+     */
+    public LookAheadObjectInputStream(InputStream in, long streamSize, UnaryOperator<Object> objectResolver)
+        throws IOException
+    {
         super(in);
         this.streamSize = Math.min(streamSize, MAX_STREAM_BYTES);
+        this.objectResolver = objectResolver;
         ObjectInputFilter global = getObjectInputFilter();
         ObjectInputFilter limits = this::checkLimits;
         setObjectInputFilter(global == null ? limits : ObjectInputFilter.merge(limits, global));
+        if (objectResolver != null) {
+            enableResolveObject(true);
+        }
+    }
+
+    /**
+     * INT-1988: runs for each object as soon as it is read - before the object holding it gets it, so a FileInfo
+     * already sees a replaced FolderInfo in its readObject. A back-reference gets the replacement as well.
+     */
+    @Override
+    protected Object resolveObject(Object obj) {
+        return objectResolver != null ? objectResolver.apply(obj) : obj;
     }
 
     private ObjectInputFilter.Status checkLimits(ObjectInputFilter.FilterInfo info) {
