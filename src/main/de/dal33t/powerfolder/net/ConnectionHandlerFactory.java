@@ -269,7 +269,8 @@ public class ConnectionHandlerFactory extends PFComponent {
     {
       try
         {
-          Socket socket = new Socket();
+          // INT-1849: Marks the connection as dialled by this node
+          Socket socket = new OutgoingSocket();
             String cfgBind = ConfigurationEntry.NET_BIND_ADDRESS.getValueArray(getController())[0];
 
           if(!StringUtils.isEmpty(cfgBind))
@@ -416,5 +417,12 @@ public class ConnectionHandlerFactory extends PFComponent {
             return ConnectionQuality.MEDIUM;
         }
         return ConnectionQuality.POOR;
+    }
+
+    /**
+     * INT-1849: A socket this node dialled itself, never one accepted by a listener. Tells an outgoing connection from
+     * an incoming one ({@link ConnectionHandler#isOutgoing()}); every other socket counts as incoming.
+     */
+    public static final class OutgoingSocket extends Socket {
     }
 }

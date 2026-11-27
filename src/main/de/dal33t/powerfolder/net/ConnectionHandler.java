@@ -107,6 +107,26 @@ public interface ConnectionHandler {
     InetSocketAddress getRemoteAddress();
 
     /**
+     * INT-1849: Whether this node dialled the connection itself. False for a connection accepted by a listener and
+     * whenever the direction is not known.
+     *
+     * @return true if this node opened the connection to the remote address.
+     */
+    default boolean isOutgoing() {
+        return false;
+    }
+
+    /**
+     * INT-1849: Whether the remote side proved the identity it claims (e.g. its key), before the handshake completes.
+     * Checked before a new connection takes over the connection of a connected server.
+     *
+     * @return true if proved; false if not or if this connection cannot prove an identity.
+     */
+    default boolean validateIdentity() {
+        return false;
+    }
+
+    /**
      * @return the remote port to connect to. Returns values <0 if there is no
      *         direct reconnection addres and/or not listening to any port.
      */

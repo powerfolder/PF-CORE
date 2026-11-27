@@ -777,6 +777,14 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
         return (InetSocketAddress) socket.getRemoteSocketAddress();
     }
 
+    /**
+     * INT-1849: Only a socket dialled by {@link ConnectionHandlerFactory} counts as outgoing, an accepted one never.
+     */
+    @Override
+    public boolean isOutgoing() {
+        return socket instanceof ConnectionHandlerFactory.OutgoingSocket;
+    }
+
     @Override
     public int getRemoteListenerPort() {
         if (identity == null || identity.getMemberInfo() == null
