@@ -1853,12 +1853,9 @@ public class Member extends PFComponent implements Comparable<Member> {
                     if (!getController().getMySelf().isServer()) {
                         ConfigurationLoader
                             .processMessage(getController(), clr);
-                    } else if (clr.isKeyValue()) {
-                        ConfigurationLoader
-                            .processMessage(getController(), clr);
-                    } else {
-                        logFine("Ignoring full reload config request for myself being server: "
-                            + message);
+                    } else if (ConfigurationLoader.acceptsFromCluster(getController(), clr, getNick())) {
+                        // INT-1981: a server only with config.api.enabled in its own config file
+                        ConfigurationLoader.processMessage(getController(), clr);
                     }
                 } else {
                     if (isFederated) {

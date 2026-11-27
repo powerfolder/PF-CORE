@@ -84,7 +84,8 @@ public class ConfigurationLoadRequest extends Message
     @Override
     public String toString() {
         if (isKeyValue()) {
-            return "SetConfig " + key + "=" + value + " , replace existing? "
+            // INT-1981: the value may be a secret, never logged
+            return "SetConfig " + key + ", replace existing? "
                 + replaceExisting + ", restart? " + restartRequired;
         }
         return "ReloadConfig from " + configURL + ", overwrite? "

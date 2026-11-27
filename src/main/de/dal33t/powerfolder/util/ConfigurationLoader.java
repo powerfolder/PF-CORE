@@ -70,9 +70,25 @@ public class ConfigurationLoader {
     /**
      * INT-1829: Keys only the node's own config file sets. They make the server run a command, so they are never
      * merged from a pre-configuration (config URL, installer file, Cluster.config) and never set by a
-     * {@link ConfigurationLoadRequest} - whoever can push configuration must not choose that command.
+     * {@link ConfigurationLoadRequest} - whoever can push configuration must not choose that command. INT-1981: so is
+     * the switch for the generic configuration API.
      */
-    private static final Set<String> LOCAL_ONLY_KEYS = Set.of("login.script", "login.script.wait");
+    private static final Set<String> LOCAL_ONLY_KEYS = Set.of("login.script", "login.script.wait",
+        ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey());
+
+    /**
+     * INT-1981: Keys the generic configuration API and the SetConfig cluster message never touch, also with
+     * {@link ConfigurationEntry#CONFIG_API_ENABLED}: they pick the database and its driver, load classes or programs,
+     * load configuration from elsewhere, install an admin account at start or put a folder into a directory of the
+     * server.
+     */
+    private static final Set<String> FILE_ONLY_KEYS = Set.of("plugins", "plugins.disabled", "config.url",
+        "installer.file", "plugin.webinterface.username", "plugin.webinterface.password",
+        "plugin.server.maintenancefolderid");
+    private static final String[] FILE_ONLY_PREFIXES = {"hibernate.", "database.", "update."};
+    /** INT-1981: a key naming a class, driver, program or library to load. Scripts: see {@link #isFileOnly}. */
+    private static final String[] FILE_ONLY_PARTS = {"class", "driver", "exec", "command", "program", "binary", "jar",
+        "sdk_path", "librar"};
 
     private ConfigurationLoader() {
     }
@@ -84,6 +100,84 @@ public class ConfigurationLoader {
      */
     public static boolean isLocalOnly(String key) {
         return key != null && LOCAL_ONLY_KEYS.contains(key.trim());
+    }
+
+    /**
+     * INT-1981
+     *
+     * @return true if the generic configuration API and the SetConfig cluster message never read or write this key.
+     */
+    public static boolean isFileOnly(String key) {
+        if (key == null) {
+            return false;
+        }
+        String lower = key.trim().toLowerCase();
+        if (isLocalOnly(lower) || FILE_ONLY_KEYS.contains(lower)) {
+            return true;
+        }
+        for (String prefix : FILE_ONLY_PREFIXES) {
+            if (lower.startsWith(prefix)) {
+                return true;
+            }
+        }
+        for (String part : FILE_ONLY_PARTS) {
+            if (lower.contains(part)) {
+                return true;
+            }
+        }
+        // f.<id>.dir, f.<id>.commit-dir, folderbase.deleteddir: a folder in the server's own directories writes there
+        if (lower.substring(lower.lastIndexOf('.') + 1).endsWith("dir")) {
+            return true;
+        }
+        // login.script, f.<id>.dlscript - but not dist.description
+        for (String segment : lower.split("[._]")) {
+            if (segment.startsWith("script") || segment.endsWith("script")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * INT-1981: Drops the file-only keys from a configuration that does not come from the node's own config file.
+     *
+     * @return the number of keys dropped
+     */
+    public static int removeFileOnly(Properties config) {
+        int n = 0;
+        for (String key : config.stringPropertyNames()) {
+            if (isFileOnly(key)) {
+                config.remove(key);
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /**
+     * INT-1981: A server takes a SetConfig from another node only with {@link ConfigurationEntry#CONFIG_API_ENABLED}
+     * in its own config file, and never for a {@link #isFileOnly(String) file-only} key. A refused message is logged
+     * with sender and key, never with the value.
+     *
+     * @param from the node that sent the message
+     * @return true if the message may be processed.
+     */
+    public static boolean acceptsFromCluster(Controller controller, ConfigurationLoadRequest clr, String from) {
+        if (!clr.isKeyValue()) {
+            LOG.warning("Ignored config reload request from " + from + " (" + clr.getConfigURL()
+                + "), a server only loads its own config file");
+            return false;
+        }
+        if (!ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller)) {
+            LOG.warning(clr.getKey() + ": Ignored SetConfig from " + from + ", "
+                + ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey() + " is off");
+            return false;
+        }
+        if (isFileOnly(clr.getKey())) {
+            LOG.warning(clr.getKey() + ": Ignored SetConfig from " + from + ", only the local config file sets it");
+            return false;
+        }
+        return true;
     }
 
     public static boolean overwriteConfigEntries(Properties p) {
@@ -133,8 +227,8 @@ public class ConfigurationLoader {
             if (StringUtils.isBlank(clr.getConfigURL())) {
                 // Single Key=value option
                 if (clr.isKeyValue() && isLocalOnly(clr.getKey())) {
-                    LOG.warning(clr.getKey() + ": Refused configuration request, only the local config file sets it."
-                        + " Requested value: " + clr.getValue());
+                    // INT-1981: never the value, it may be a secret
+                    LOG.warning(clr.getKey() + ": Refused configuration request, only the local config file sets it");
                 } else if (clr.isKeyValue()) {
                     boolean hasValue = controller.getConfig().containsKey(
                         clr.getKey());
@@ -150,10 +244,7 @@ public class ConfigurationLoader {
                         }
                         // Seems to be valid, store.
                         controller.saveConfig();
-                        LOG.log(
-                            Level.INFO,
-                            "Update configuration " + clr.getKey() + "="
-                                + clr.getValue());
+                        LOG.info(clr.getKey() + ": Updated configuration by request");
                     }
                 }
             } else {

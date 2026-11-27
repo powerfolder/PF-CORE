@@ -1,0 +1,174 @@
+package de.dal33t.powerfolder.util;
+
+import de.dal33t.powerfolder.ConfigurationEntry;
+import de.dal33t.powerfolder.Controller;
+import de.dal33t.powerfolder.message.ConfigurationLoadRequest;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Properties;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+import java.util.prefs.Preferences;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * INT-1981: database, plugin, script and folder directory settings and the switch config.api.enabled only come from
+ * the node's own config file. A server takes a SetConfig from another node only with the switch on, and never for a
+ * file-only key. No value is ever logged.
+ */
+public class ConfigurationLoaderFileOnlyTest {
+
+    private static final String SWITCH = ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey();
+    private static final String SECRET = "s3cret-value";
+
+    private final Logger logger = Logger.getLogger(ConfigurationLoader.class.getName());
+    private final List<LogRecord> records = new ArrayList<>();
+    private final Handler handler = new Handler() {
+        @Override
+        public void publish(LogRecord record) {
+            records.add(record);
+        }
+
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
+        }
+    };
+    private Properties config;
+    private Controller controller;
+
+    @Before
+    public void setUp() {
+        logger.addHandler(handler);
+        config = new Properties();
+        controller = mock(Controller.class);
+        when(controller.getConfig()).thenReturn(config);
+        when(controller.getPreferences()).thenReturn(mock(Preferences.class));
+    }
+
+    @After
+    public void tearDown() {
+        logger.removeHandler(handler);
+    }
+
+    @Test
+    public void codeExecutionKeysAreFileOnly() {
+        String[] fileOnly = {"hibernate.connection.url", "hibernate.connection.driver_class", "database.url",
+            "database.connections.max", "plugins", "plugins.disabled", "config.url", "installer.file", "login.script",
+            "login.script.wait", "f.ABCDEF.dlscript", SWITCH, "plugin.webinterface.username",
+            "plugin.webinterface.password", "plugin.server.maintenancefolderid", "update.check.url",
+            "avira.savapi.sdk_path", "dist.classname", "dist.binaryname", "ldap.0.factory.class", "x.exec",
+            "x.command", "x.program", "x.jar", "x.library", "f.ABCDEF.dir", "f.ABCDEF.commit-dir",
+            "folderbase.deleteddir", " Plugins ", "LOGIN.SCRIPT"};
+        for (String key : fileOnly) {
+            assertTrue(key, ConfigurationLoader.isFileOnly(key));
+        }
+        String[] generic = {"web.title", "dist.description", "mail.smtp.host", "mail.smtp.password",
+            "mfa.database.required", "ldap.0.search.base", "login.admin.iplist", "files.archive.dir.name",
+            "smb.dir.cache.ttl", "foldersbase", "nick"};
+        for (String key : generic) {
+            assertFalse(key, ConfigurationLoader.isFileOnly(key));
+        }
+        assertFalse(ConfigurationLoader.isFileOnly(null));
+    }
+
+    @Test
+    public void switchIsLocalOnly() {
+        assertTrue(ConfigurationLoader.isLocalOnly(SWITCH));
+        assertFalse("Missing entry = off", ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller));
+
+        // Never merged from a pre-configuration, config URL or Cluster.config
+        Properties pre = new Properties();
+        pre.setProperty(SWITCH, "true");
+        pre.setProperty(SWITCH + ConfigurationLoader.SUFFIX_OVERWRITE, "true");
+        pre.setProperty("web.title", "Remote");
+        ConfigurationLoader.mergeConfigs(pre, config, true);
+        assertFalse(config.containsKey(SWITCH));
+        assertEquals("Remote", config.getProperty("web.title"));
+    }
+
+    @Test
+    public void clusterSetConfigRefusedWhileSwitchOff() {
+        ConfigurationLoadRequest clr = new ConfigurationLoadRequest("web.title", SECRET, true, true);
+
+        assertFalse(ConfigurationLoader.acceptsFromCluster(controller, clr, "node2"));
+
+        assertEquals(1, records.size());
+        assertEquals(Level.WARNING, records.get(0).getLevel());
+        String line = records.get(0).getMessage();
+        assertTrue(line, line.startsWith("web.title: Ignored SetConfig from node2"));
+        assertTrue(line, line.contains(SWITCH + " is off"));
+        assertFalse(line, line.contains(SECRET));
+    }
+
+    @Test
+    public void clusterSetConfigWithSwitchOn() {
+        config.setProperty(SWITCH, "true");
+
+        assertTrue(ConfigurationLoader.acceptsFromCluster(controller,
+            new ConfigurationLoadRequest("web.title", "Pushed", true, false), "node2"));
+        for (String key : new String[]{"hibernate.connection.url", "database.url", "plugins", "login.script",
+            "f.ABCDEF.dlscript", SWITCH, "plugin.webinterface.password"})
+        {
+            assertFalse(key, ConfigurationLoader.acceptsFromCluster(controller,
+                new ConfigurationLoadRequest(key, SECRET, true, true), "node2"));
+        }
+        assertEquals(7, records.size());
+        for (LogRecord record : records) {
+            assertTrue(record.getMessage(), record.getMessage().contains("only the local config file sets it"));
+            assertFalse(record.getMessage(), record.getMessage().contains(SECRET));
+        }
+    }
+
+    @Test
+    public void clusterReloadFromURLNeverAccepted() {
+        config.setProperty(SWITCH, "true");
+        assertFalse(ConfigurationLoader.acceptsFromCluster(controller,
+            new ConfigurationLoadRequest("http://example.com/x.config", true, true), "node2"));
+    }
+
+    @Test
+    public void setConfigMessageNeverSetsSwitch() {
+        ConfigurationLoader.processMessage(controller, new ConfigurationLoadRequest(SWITCH, "true", true, false));
+        assertFalse(config.containsKey(SWITCH));
+        for (LogRecord record : records) {
+            assertFalse(record.getMessage(), record.getMessage().contains("=true"));
+        }
+    }
+
+    @Test
+    public void clusterConfigDropsFileOnlyKeys() {
+        // What MaintenanceFolder does with a Cluster.config before it takes anything from it
+        Properties cluster = new Properties();
+        cluster.setProperty("plugins", "a.B");
+        cluster.setProperty("hibernate.connection.url", "jdbc:h2:mem:x");
+        cluster.setProperty("hibernate.connection.INIT", "RUNSCRIPT FROM 'x'");
+        cluster.setProperty(SWITCH, "true");
+        cluster.setProperty("web.title", "Cluster");
+
+        assertEquals(4, ConfigurationLoader.removeFileOnly(cluster));
+        assertEquals(1, cluster.size());
+        assertEquals("Cluster", cluster.getProperty("web.title"));
+    }
+
+    @Test
+    public void requestToStringWithoutValue() {
+        String text = new ConfigurationLoadRequest("mail.smtp.password", SECRET, true, true).toString();
+        assertTrue(text, text.contains("mail.smtp.password"));
+        assertFalse(text, text.contains(SECRET));
+    }
+}
