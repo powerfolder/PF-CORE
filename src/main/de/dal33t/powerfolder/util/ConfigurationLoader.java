@@ -83,9 +83,10 @@ public class ConfigurationLoader {
      * server.
      */
     // INT-1983: create.folder.basedir.only - on a server the boundary of every folder base
+    // INT-1992: login.admin.client.enabled - server admin logins over the client protocol, from any address
     private static final Set<String> FILE_ONLY_KEYS = Set.of("plugins", "plugins.disabled", "config.url",
         "installer.file", "plugin.webinterface.username", "plugin.webinterface.password",
-        "plugin.server.maintenancefolderid", "create.folder.basedir.only");
+        "plugin.server.maintenancefolderid", "create.folder.basedir.only", "login.admin.client.enabled");
     private static final String[] FILE_ONLY_PREFIXES = {"hibernate.", "database.", "update."};
     /** INT-1981: a key naming a class, driver, program or library to load. Scripts: see {@link #isFileOnly}. */
     private static final String[] FILE_ONLY_PARTS = {"class", "driver", "exec", "command", "program", "binary", "jar",
