@@ -4,10 +4,17 @@ import com.google.protobuf.AbstractMessage;
 import de.dal33t.powerfolder.d2d.D2DObject;
 import de.dal33t.powerfolder.message.Message;
 import de.dal33t.powerfolder.protocol.ShareLinkInfoProto;
+import de.dal33t.powerfolder.util.LoginUtil;
 
 import java.util.Date;
 
 public class ShareLinkInfo extends Message implements D2DObject {
+
+    /**
+     * INT-1989: Stands for the password of a protected link - a link password never leaves the server. It has the
+     * form of a hash, so a device that sends it back unchanged keeps the password of the link.
+     */
+    public static final String PASSWORD_SET = LoginUtil.SHA256_HASH_DIGEST + ":set";
 
     private int downloads;
     private Date expirationDate;

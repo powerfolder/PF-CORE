@@ -488,7 +488,8 @@ public class FileLink implements Serializable {
         if (this.folderInfo != null) shareLinkInfo.setFolderId(this.folderInfo.getId());
         shareLinkInfo.setId(this.id);
         shareLinkInfo.setMaxDownloads(this.maxDownloads);
-        shareLinkInfo.setPassword(this.password);
+        // INT-1989: never the password (hash) itself
+        shareLinkInfo.setPassword(isPasswordProtected() ? ShareLinkInfo.PASSWORD_SET : null);
         if (this.publicPermission instanceof FolderReadWritePermission) {
             shareLinkInfo.setUploadEnabled(true);
         } else {
