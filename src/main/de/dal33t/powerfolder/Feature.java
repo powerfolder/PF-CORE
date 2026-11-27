@@ -136,7 +136,7 @@ public enum Feature {
      * Process-wide: a client controller in the same JVM (tests) runs with it as well; {@link #setupForTests()} turns it
      * off again.
      */
-    HELD_FOLDER_INFOS_ONLY(false);
+    TRUST_OWN_FOLDER_INFOS_ONLY(false);
 
     private static final Logger log = Logger.getLogger(Feature.class.getName());
 
