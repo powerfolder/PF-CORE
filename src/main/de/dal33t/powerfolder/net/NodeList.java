@@ -36,6 +36,7 @@ import java.util.List;
 import java.util.Set;
 
 import de.dal33t.powerfolder.light.MemberInfo;
+import de.dal33t.powerfolder.util.AllowListObjectInputFilter;
 import de.dal33t.powerfolder.util.Reject;
 
 /**
@@ -47,6 +48,9 @@ import de.dal33t.powerfolder.util.Reject;
  * @version $Revision$
  */
 public class NodeList {
+    private static final Set<String> NODE_LIST_CLASSES = AllowListObjectInputFilter.classes(MemberInfo.SERIAL_CLASSES,
+        "java.util.ArrayList", "java.util.HashSet");
+
     private List<MemberInfo> nodeList;
     private Set<MemberInfo> friendsSet;
     private Set<MemberInfo> serversSet;
@@ -127,26 +131,26 @@ public class NodeList {
      */
     public void load(InputStream in) throws IOException, ClassNotFoundException
     {
-        ObjectInputStream oin = new ObjectInputStream(new BufferedInputStream(
-            in));
+        load(new ObjectInputStream(new BufferedInputStream(in)));
+    }
 
+    private void load(ObjectInputStream oin) throws IOException, ClassNotFoundException {
         try {
             // Create new Lists/Sets instead of using those loaded.
             // This makes the use of this class independed from the
             // implementation of the saved objects.
-            nodeList = new ArrayList<MemberInfo>(
-                (List<MemberInfo>) oin.readObject());
+            nodeList = copyNodes(oin.readObject(), new ArrayList<MemberInfo>());
 
             // Friendlist is optional
             Object next = oin.readObject();
             if (next != null) {
-                friendsSet = new HashSet<MemberInfo>((Set<MemberInfo>) next);
+                friendsSet = copyNodes(next, new HashSet<MemberInfo>());
             }
 
             // Servers are optional
             next = oin.readObject();
             if (next != null) {
-                serversSet = new HashSet<MemberInfo>((Set<MemberInfo>) next);
+                serversSet = copyNodes(next, new HashSet<MemberInfo>());
             }
         } catch (EOFException e) {
             // Ignore
@@ -156,6 +160,19 @@ public class NodeList {
             } catch (Throwable t) {
             }
         }
+    }
+
+    /**
+     * INT-1991: Copies the nodes of a loaded collection, refuses other elements.
+     *
+     * @throws ClassCastException
+     *             if the collection holds anything else than nodes
+     */
+    private static <C extends Collection<MemberInfo>> C copyNodes(Object nodes, C target) {
+        for (Object node : (Collection<?>) nodes) {
+            target.add((MemberInfo) node);
+        }
+        return target;
     }
 
     /**
@@ -199,9 +216,9 @@ public class NodeList {
         Reject.ifNull(url, "URL is null");
         Object content = url.getContent();
         if (content instanceof InputStream) {
-            InputStream in = (InputStream) content;
-            load(in);
-            in.close();
+            // INT-1991: Only the classes of a node list, whoever answers
+            load(AllowListObjectInputFilter.open((InputStream) content, url.toString(),
+                AllowListObjectInputFilter.MAX_BYTES, NODE_LIST_CLASSES));
             return true;
         }
         return false;

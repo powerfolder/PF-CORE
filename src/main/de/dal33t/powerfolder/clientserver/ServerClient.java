@@ -63,7 +63,9 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import static de.dal33t.powerfolder.util.StringUtils.isNotBlank;
 
@@ -76,6 +78,14 @@ import static de.dal33t.powerfolder.util.StringUtils.isNotBlank;
 public class ServerClient extends PFComponent {
     public static final String SERVER_NODES_URI = "/client_deployment/server.nodes";
     public static final String SERVER_PUBLIC_KEYS_URI = "/client_deployment/server.public_keys";
+    /**
+     * INT-1991: The classes of the server keys: a list of pairs of node and key. The JDK serializes a public key as
+     * KeyRep, which resolves to the RSA key of the JDK; the filter checks the resolved key too (Java 17+).
+     */
+    static final Set<String> PUBLIC_KEYS_CLASSES = AllowListObjectInputFilter.classes(MemberInfo.SERIAL_CLASSES,
+        "java.util.ArrayList", Pair.class.getName(), "java.security.KeyRep", "java.security.KeyRep$Type",
+        "java.lang.Enum", "sun.security.rsa.RSAPublicKeyImpl");
+    private static final Logger LOG = Logger.getLogger(ServerClient.class.getName());
     public static final String SAML_EXTERNAL_NON_SAML_USERS = "ext";
     private static final String MEMBER_ID_TEMP_PREFIX = "TEMP_IDENTITY_";
 
@@ -1685,24 +1695,20 @@ public class ServerClient extends PFComponent {
                 logWarning(e.toString());
             }
         }
-        if (isNotBlank(serverPublicKeysURL)) {
+        // INT-1991: Keys only for the servers of the node list just loaded from the same server
+        if (isNotBlank(serverPublicKeysURL) && list != null) {
             // Check cache:
-            boolean useCache;
-            if (list != null) {
-                useCache = true;
-                for (MemberInfo snInfo : list.getServersSet()) {
-                    Boolean hasKey = cachedServerPublicKey.getValidEntry(snInfo);
-                    useCache &= hasKey != null && hasKey;
-                    if (snInfo.getConnectAddress() == null) {
-                        logWarning("Server has empty hostname: " + snInfo);
-                    }
+            boolean useCache = true;
+            for (MemberInfo snInfo : list.getServersSet()) {
+                Boolean hasKey = cachedServerPublicKey.getValidEntry(snInfo);
+                useCache &= hasKey != null && hasKey;
+                if (snInfo.getConnectAddress() == null) {
+                    logWarning("Server has empty hostname: " + snInfo);
                 }
-            } else {
-                useCache = false;
             }
             if (!useCache) {
                 try {
-                    loadPublicKeysFrom(new URL(serverPublicKeysURL));
+                    loadPublicKeysFrom(new URL(serverPublicKeysURL), list.getServersSet());
                 } catch (Exception e) {
                     logWarning(e.toString(), e);
                 }
@@ -1774,43 +1780,122 @@ public class ServerClient extends PFComponent {
 
 
     /**
-     * Load all public keys from all known Nodes from {@code url} and add them
-     * to the local key store.
+     * Load the public keys of the servers from {@code url} and add them to the local key store.
+     * <p>
+     * INT-1991: Only over HTTPS with a validated certificate, only for the given servers, never replaces a known key
+     * and never a key of a server of another service. Without, a server key is only taken on a connection to the
+     * server, if the identity management accepts it.
      *
      * @param url
-     * @return
+     * @param servers
+     *            the servers of the node list just loaded from the same server
+     * @return if the keys of all received servers are known now
      */
-    @SuppressWarnings("unchecked")
-    private boolean loadPublicKeysFrom(URL url) {
-        try {
-            ObjectInputStream in = new ObjectInputStream(url.openStream());
-            List<Pair<MemberInfo, PublicKey>> pkList = new ArrayList<>(
-                    (ArrayList<Pair<MemberInfo, PublicKey>>) in.readObject());
-
-            if (isFine()) {
-                logFine("Received " + pkList.size()
-                        + " server keys from cluster @ " + url);
-            }
-
-            boolean success = true;
-            for (Pair<MemberInfo, PublicKey> key : pkList) {
-                MemberInfo nodeInfo = key.getFirst();
-                PublicKey publicKey = key.getSecond();
-                if (ProUtil.addNodeToKeyStore(getController(), nodeInfo,
-                        publicKey)) {
-                    cachedServerPublicKey.put(nodeInfo, Boolean.TRUE);
-                } else {
-                    cachedServerPublicKey.put(nodeInfo, Boolean.FALSE);
-                    success = false;
-                }
-            }
-            return success;
+    boolean loadPublicKeysFrom(URL url, Set<MemberInfo> servers) {
+        if (!"https".equalsIgnoreCase(url.getProtocol())
+            || ConfigurationEntry.SECURITY_SSL_TRUST_ANY.getValueBoolean(getController()))
+        {
+            logFine(url + ": Not loading server keys without a validated HTTPS connection");
+            return false;
+        }
+        Map<MemberInfo, PublicKey> newKeys;
+        try (ObjectInputStream in = AllowListObjectInputFilter.open(url.openStream(), url.toString(),
+            AllowListObjectInputFilter.MAX_BYTES, PUBLIC_KEYS_CLASSES))
+        {
+            newKeys = newServerKeys(in.readObject(), servers, this::getKnownServerKey, url.toString());
         } catch (FileNotFoundException e) {
             logInfo("Unable to load public keys from " + url.toString()
                     + ". Server does not support sending public keys.");
+            return false;
         } catch (IOException | ClassCastException | ClassNotFoundException e) {
             logWarning(
                     "Unable to load public keys from " + url.toString() + ". " + e);
+            return false;
+        }
+
+        boolean success = true;
+        for (Map.Entry<MemberInfo, PublicKey> newKey : newKeys.entrySet()) {
+            MemberInfo nodeInfo = newKey.getKey();
+            if (isServerOfOtherService(nodeInfo)) {
+                logWarning(nodeInfo + ": Refused public key from " + url + ", a server of another service");
+                success = false;
+            } else if (ProUtil.addNodeToKeyStore(getController(), nodeInfo, newKey.getValue())) {
+                cachedServerPublicKey.put(nodeInfo, Boolean.TRUE);
+            } else {
+                cachedServerPublicKey.put(nodeInfo, Boolean.FALSE);
+                success = false;
+            }
+        }
+        return success;
+    }
+
+    /**
+     * INT-1991: The new keys of {@code servers} in a key list received from {@code source}. A key for another node is
+     * refused, a known key is kept.
+     *
+     * @param pkList
+     *            the received list of pairs of node and key
+     * @param knownKeys
+     *            the known key of a node, or null
+     * @throws ClassCastException
+     *             if the list holds anything else than pairs of node and key, no key is taken then
+     */
+    static Map<MemberInfo, PublicKey> newServerKeys(Object pkList, Set<MemberInfo> servers,
+        Function<MemberInfo, PublicKey> knownKeys, String source)
+    {
+        List<?> keys = (List<?>) pkList;
+        for (Object element : keys) {
+            Pair<?, ?> key = (Pair<?, ?>) element;
+            if (!(key.getFirst() instanceof MemberInfo) || !(key.getSecond() instanceof PublicKey)) {
+                throw new ClassCastException("No server key: " + key);
+            }
+        }
+        if (LOG.isLoggable(Level.FINE)) {
+            LOG.fine("Received " + keys.size() + " server keys from cluster @ " + source);
+        }
+        Map<MemberInfo, PublicKey> newKeys = new HashMap<>();
+        for (Object element : keys) {
+            Pair<?, ?> key = (Pair<?, ?>) element;
+            MemberInfo nodeInfo = (MemberInfo) key.getFirst();
+            PublicKey publicKey = (PublicKey) key.getSecond();
+            if (!servers.contains(nodeInfo)) {
+                LOG.warning(nodeInfo + ": Refused public key from " + source + ", not a server of its node list");
+                continue;
+            }
+            PublicKey knownKey = knownKeys.apply(nodeInfo);
+            if (knownKey == null) {
+                newKeys.put(nodeInfo, publicKey);
+            } else if (!knownKey.equals(publicKey)) {
+                LOG.warning(nodeInfo + ": Kept known public key, " + source + " sent a different one");
+            }
+        }
+        return newKeys;
+    }
+
+    private PublicKey getKnownServerKey(MemberInfo nodeInfo) {
+        PublicKey knownKey = ProUtil.getPublicKey(getController(), nodeInfo);
+        if (knownKey != null) {
+            cachedServerPublicKey.put(nodeInfo, Boolean.TRUE);
+        }
+        return knownKey;
+    }
+
+    /**
+     * INT-1991: If the node is a server of the primary service or of another federated service than this one.
+     */
+    private boolean isServerOfOtherService(MemberInfo nodeInfo) {
+        ServerClient primary = getController().getOSClient();
+        Member node = nodeInfo.getNode(getController(), false);
+        if (primary == null || primary == this || node == null) {
+            return false;
+        }
+        if (primary.isClusterServer(node)) {
+            return true;
+        }
+        for (ServerClient child : primary.getChildClients().values()) {
+            if (child != this && child.isClusterServer(node)) {
+                return true;
+            }
         }
         return false;
     }

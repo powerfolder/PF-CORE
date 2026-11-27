@@ -40,7 +40,11 @@ import javax.persistence.Id;
 import javax.persistence.Transient;
 import java.io.*;
 import java.net.InetSocketAddress;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -62,6 +66,13 @@ public class MemberInfo implements Serializable, D2DObject {
      * FolderInfo#serialVersionUID.
      */
     private static final long serialVersionUID = 100L;
+    /**
+     * INT-1991: The classes of a serialized node: its address and last connect time (a Timestamp when the server loaded
+     * it from its database). For a stream with nodes received from a server, see {@code AllowListObjectInputFilter}.
+     */
+    public static final Set<String> SERIAL_CLASSES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+        MemberInfo.class.getName(), "java.util.Date", "java.sql.Timestamp", "java.net.SocketAddress",
+        "java.net.InetSocketAddress", "java.net.InetAddress", "java.net.Inet4Address", "java.net.Inet6Address")));
     public static Internalizer<MemberInfo> INTERNALIZER;
 
     public static final String NODEID_IOS_PREFIX = "iOS_";
