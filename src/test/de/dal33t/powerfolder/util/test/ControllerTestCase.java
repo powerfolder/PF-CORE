@@ -55,10 +55,11 @@ import junit.framework.TestCase;
 public abstract class ControllerTestCase extends TestCase {
     // For the optional test folder.
     private static final Path TESTFOLDER_BASEDIR = TestHelper.getTestDir()
-        .resolve("ControllerBart/testFolder").toAbsolutePath();
+        .resolve("ControllerBart/PowerFolders/bart/testFolder").toAbsolutePath();
 
     private static final Path ENCRYPTED_TESTFOLDER_BASEDIR = TestHelper.getTestDir()
-            .resolve("ControllerBart/testFolder" + Constants.FOLDER_ENCRYPTION_SUFFIX).toAbsolutePath();
+            .resolve("ControllerBart/PowerFolders/bart/testFolder" + Constants.FOLDER_ENCRYPTION_SUFFIX)
+                .toAbsolutePath();
 
     private Controller controller;
 
