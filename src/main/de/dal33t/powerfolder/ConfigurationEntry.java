@@ -1405,8 +1405,17 @@ public enum ConfigurationEntry {
     FOLDER_CREATE_ALLOW_NETWORK("create.folder.allow.network", true),
 
     /**
-     * PFC-2226: Option to restrict new folder creation to the default storage
-     * path PFC-2424: If "Beginner mode" is switched on, set to "true"
+     * PFC-2226: restricts folders to the folders base dir ({@link #FOLDER_BASEDIR}).
+     * <p>
+     * Client: a new folder is set up directly in the folders base dir only. Unset means off.
+     * <p>
+     * INT-1983 Server: ON BY DEFAULT - unset means on, only {@code create.folder.basedir.only=false} turns it off (the
+     * start warns then). Every folder lies strictly below the folders base dir - further storage roots (storages API,
+     * database) do not widen it, new storage roots, a new folders base dir and account base paths lie at or below it;
+     * the base dir no longer moves to another storage (storage.select.policy). Exempt is only the maintenance folder.
+     * Folders registered elsewhere keep mounting, the server start reports them; an account whose base path lies
+     * elsewhere needs a new one before it creates folders. Off: folders below any storage root. Only the config file
+     * of each node sets it.
      */
     FOLDER_CREATE_IN_BASEDIR_ONLY("create.folder.basedir.only", false) {
         @Override

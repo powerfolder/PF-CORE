@@ -73,7 +73,7 @@ public class ConfigurationLoaderFileOnlyTest {
             "plugin.webinterface.password", "plugin.server.maintenancefolderid", "update.check.url",
             "avira.savapi.sdk_path", "dist.classname", "dist.binaryname", "ldap.0.factory.class", "x.exec",
             "x.command", "x.program", "x.jar", "x.library", "f.ABCDEF.dir", "f.ABCDEF.commit-dir",
-            "folderbase.deleteddir", " Plugins ", "LOGIN.SCRIPT"};
+            "folderbase.deleteddir", " Plugins ", "LOGIN.SCRIPT", "create.folder.basedir.only"};
         for (String key : fileOnly) {
             assertTrue(ConfigurationLoader.isFileOnly(key), key);
         }
