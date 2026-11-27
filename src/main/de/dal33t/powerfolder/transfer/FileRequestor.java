@@ -252,6 +252,11 @@ public class FileRequestor extends PFComponent {
                 // Folder.syncRemoteDeletions.
                 continue;
             }
+            if (Folder.namesSystemSubDir(fInfo)) {
+                // INT-1980: nothing is written into the system directory - stored before, no longer stored
+                logFine(fInfo + ": Not retrieved, inside the system directory");
+                continue;
+            }
             if (fInfo.isFile()) {
                 if (tm.isDownloadingActive(fInfo)
                     || tm.isDownloadingPending(fInfo))
