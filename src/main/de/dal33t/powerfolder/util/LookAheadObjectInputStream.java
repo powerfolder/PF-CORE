@@ -33,6 +33,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -76,6 +77,8 @@ public class LookAheadObjectInputStream extends ObjectInputStream {
     private final Collection<String> allowedClasses;
     // INT-1990: depth of the outermost hash table being read, 0 outside of one
     private long hashTableDepth;
+    // INT-1988: replaces each object as it is read, null for none
+    private final UnaryOperator<Object> objectResolver;
 
     @Override
     protected Class<?> resolveClass(ObjectStreamClass desc)
@@ -196,6 +199,7 @@ public class LookAheadObjectInputStream extends ObjectInputStream {
         this.maxDepth = 0;
         this.maxReferences = 0;
         this.allowedClasses = null;
+        this.objectResolver = null;
     }
 
     /** INT-1990: A file with its own bounds and allow-list, see openFile. */
@@ -207,12 +211,41 @@ public class LookAheadObjectInputStream extends ObjectInputStream {
         this.maxDepth = maxDepth;
         this.maxReferences = maxReferences;
         this.allowedClasses = allowedClasses;
+        this.objectResolver = null;
         // A stream filter replaces the process-wide one: it is asked on everything the bounds leave undecided.
         ObjectInputFilter global = getObjectInputFilter();
         setObjectInputFilter(info -> {
             ObjectInputFilter.Status status = checkLimits(info);
             return status == ObjectInputFilter.Status.UNDECIDED && global != null ? global.checkInput(info) : status;
         });
+    }
+
+    /**
+     * INT-1988: a message whose objects pass the resolver as soon as they are read.
+     *
+     * @param objectResolver
+     *            sees every object of the stream as soon as it is read, wherever it sits (an argument, a field, an
+     *            element of a collection), and returns the one to use instead. {@code null} keeps them.
+     */
+    public LookAheadObjectInputStream(InputStream in, UnaryOperator<Object> objectResolver) throws IOException {
+        super(in);
+        this.streamSize = 0;
+        this.maxDepth = 0;
+        this.maxReferences = 0;
+        this.allowedClasses = null;
+        this.objectResolver = objectResolver;
+        if (objectResolver != null) {
+            enableResolveObject(true);
+        }
+    }
+
+    /**
+     * INT-1988: runs for each object as soon as it is read - before the object holding it gets it, so a FileInfo
+     * already sees a replaced FolderInfo in its readObject. A back-reference gets the replacement as well.
+     */
+    @Override
+    protected Object resolveObject(Object obj) {
+        return objectResolver != null ? objectResolver.apply(obj) : obj;
     }
 
     private ObjectInputFilter.Status checkLimits(ObjectInputFilter.FilterInfo info) {

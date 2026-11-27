@@ -28,6 +28,7 @@ import java.lang.ref.Reference;
 import java.lang.ref.SoftReference;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.UnaryOperator;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.zip.GZIPInputStream;
@@ -253,15 +254,25 @@ public class ByteSerializer extends Loggable {
     public static Object deserializeStatic(byte[] base,
         boolean expectCompression) throws IOException, ClassNotFoundException
     {
+        return deserializeStatic(base, expectCompression, null);
+    }
+
+    /**
+     * INT-1988: {@link #deserializeStatic(byte[], boolean)}, with every object of the graph passed through
+     * {@code objectResolver} as it is read (see {@link LookAheadObjectInputStream#resolveObject(Object)}).
+     */
+    public static Object deserializeStatic(byte[] base, boolean expectCompression,
+        UnaryOperator<Object> objectResolver) throws IOException, ClassNotFoundException
+    {
         Object result;
         try {
-            result = deserialize0(base, expectCompression);
+            result = deserialize0(base, expectCompression, objectResolver);
         } catch (InvalidObjectException e) {
             // INT-1844: Stream was fine, its content was refused. Retrying with the other compression can't help.
             throw e;
         } catch (IOException e) {
             try {
-                result = deserialize0(base, !expectCompression);
+                result = deserialize0(base, !expectCompression, objectResolver);
             } catch (StreamCorruptedException e2) {
                 LOG.log(Level.FINE, "While deserializing "
                     + (expectCompression ? "compressed" : "uncompressed")
@@ -301,7 +312,7 @@ public class ByteSerializer extends Loggable {
      * @throws IOException
      * @throws ClassNotFoundException
      */
-    private static Object deserialize0(byte[] base, boolean compressed)
+    private static Object deserialize0(byte[] base, boolean compressed, UnaryOperator<Object> objectResolver)
         throws IOException, ClassNotFoundException
     {
         long start = System.currentTimeMillis();
@@ -317,7 +328,7 @@ public class ByteSerializer extends Loggable {
             } else {
                 targetIn = bin;
             }
-            in = new LookAheadObjectInputStream(targetIn);
+            in = new LookAheadObjectInputStream(targetIn, objectResolver);
             result = in.readUnshared();
             return result;
         } finally {

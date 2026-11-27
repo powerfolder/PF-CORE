@@ -128,7 +128,15 @@ public enum Feature {
      * PFS-5913: Every five minutes, how many cluster cache broadcasts went out and how many of them came from
      * soft locks, per region. Enable server-internally to see the traffic before it reaches a customer's cluster.
      */
-    LOG_CLUSTER_CACHE_BROADCASTS(false);
+    LOG_CLUSTER_CACHE_BROADCASTS(false),
+
+    /**
+     * INT-1988: This process is a server. Only the FolderInfos it holds itself (mounted, pooled, stored) count: one
+     * received from a peer never enters the pool and never outranks the held one. Enabled by the server at startup.
+     * Process-wide: a client controller in the same JVM (tests) runs with it as well; {@link #setupForTests()} turns it
+     * off again.
+     */
+    HELD_FOLDER_INFOS_ONLY(false);
 
     private static final Logger log = Logger.getLogger(Feature.class.getName());
 
