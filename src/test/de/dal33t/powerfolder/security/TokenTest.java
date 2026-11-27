@@ -118,6 +118,22 @@ public class TokenTest {
         }
     }
 
+    /** INT-1987: a merge or add-email link proves access to a mailbox only - its secret never logs in. */
+    @Test
+    public void verificationTokensNeverLogIn() {
+        for (Token token : new Token[]{Token.newMergeToken("initiator"), Token.newAddEmailToken("initiator")}) {
+            assertNull(token.getAccountInfo(), "No accountInfo - no login with the secret");
+            assertEquals("initiator", token.getVerificationAccountOID());
+            assertFalse(token.isPasswordReset(), "No password reset with the secret");
+            String secret = token.generateSecret();
+            assertTrue(token.validate(secret));
+            assertFalse(token.validate(token.getId()), "The token ID is no secret");
+        }
+        assertNull(Token.newPasswordResetToken("initiator").getVerificationAccountOID());
+        assertNull(Token.newAccessToken(150000L, testAccount()).getVerificationAccountOID());
+        assertThrows(RuntimeException.class, () -> Token.newMergeToken(" "));
+    }
+
     private static AccountInfo testAccount() {
         return new Account().createInfo();
     }

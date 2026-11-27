@@ -90,6 +90,8 @@ public class Token implements Serializable {
     private static final long MIGRATION_PASSWORD_TOKEN_TIMEOUT = 1000L * 60 * 60 * 24 * 28;
 
     public static final String NOTES_PASSWORD_RESET_PREFIX = "password_reset:";
+    /** INT-1987: merge and add-email verification tokens, see {@link #newVerificationToken(String, long)}. */
+    public static final String NOTES_VERIFICATION_PREFIX = "verification:";
     public static final String NOTES_OAUTH_CODE_PREFIX = "oauth_code:";
     public static final String NOTES_WOPI_PREFIX = "wopi:";
     // INT-1902: the file name comes last, so it may contain the separator
@@ -167,12 +169,14 @@ public class Token implements Serializable {
         return new Token(validTo, fedService, aInfo, null);
     }
 
-    public static Token newMergeToken(AccountInfo aInfo,
-                                      String usernameToMerge) {
-        Token token = newAccessToken(MERGE_TOKEN_TIMEOUT, aInfo);
-        token.addNotesWithDate(
-                aInfo.getUsername() + " merging with " + usernameToMerge);
-        return token;
+    /**
+     * INT-1987: confirms the merge of another account via the link in the mail to its address. See
+     * {@link #newVerificationToken(String, long)}.
+     *
+     * @param accountOID the OID of the account that initiated the merge.
+     */
+    public static Token newMergeToken(String accountOID) {
+        return newVerificationToken(accountOID, MERGE_TOKEN_TIMEOUT);
     }
 
     public static Token newCloseAccountToken(AccountInfo aInfo) {
@@ -180,12 +184,30 @@ public class Token implements Serializable {
         return token;
     }
 
-    public static Token newAddEmailToken(AccountInfo aInfo,
-                                         String eMailToAdd) {
-        Token token = newAccessToken(ADD_EMAIL_TOKEN_TIMEOUT, aInfo);
-        token.addNotesWithDate(
-                aInfo.getUsername() + " adding email " + eMailToAdd);
-        return token;
+    /**
+     * INT-1987: confirms an added e-mail address via the link in the mail to it. See
+     * {@link #newVerificationToken(String, long)}.
+     *
+     * @param accountOID the OID of the account the address is added to.
+     */
+    public static Token newAddEmailToken(String accountOID) {
+        return newVerificationToken(accountOID, ADD_EMAIL_TOKEN_TIMEOUT);
+    }
+
+    /**
+     * INT-1987: its secret goes into a mail and proves access to that mailbox. Like a password reset it carries NO
+     * accountInfo, so the secret never logs in; the account is bound via the notes.
+     */
+    private static Token newVerificationToken(String accountOID, long timeout) {
+        return newAccountBoundToken(NOTES_VERIFICATION_PREFIX, accountOID, timeout);
+    }
+
+    /**
+     * INT-1987: the OID of the account a merge or add-email verification token is bound to, or null if this is no
+     * such token.
+     */
+    public String getVerificationAccountOID() {
+        return getBoundAccountOID(NOTES_VERIFICATION_PREFIX);
     }
 
     /**
@@ -216,10 +238,26 @@ public class Token implements Serializable {
     }
 
     private static Token newPasswordResetToken(String accountOID, long timeout) {
+        return newAccountBoundToken(NOTES_PASSWORD_RESET_PREFIX, accountOID, timeout);
+    }
+
+    /**
+     * INT-1987: a token WITHOUT accountInfo - its secret never logs in. The account is bound via the notes, see
+     * {@link #getBoundAccountOID(String)}.
+     */
+    private static Token newAccountBoundToken(String notesPrefix, String accountOID, long timeout) {
         Reject.ifBlank(accountOID, "Account OID");
         Token token = new Token(new Date(System.currentTimeMillis() + timeout), null, null, null);
-        token.setNotes(NOTES_PASSWORD_RESET_PREFIX + accountOID);
+        token.setNotes(notesPrefix + accountOID);
         return token;
+    }
+
+    /** @return the OID of the account this token is bound to with the notes prefix, or null. */
+    private String getBoundAccountOID(String notesPrefix) {
+        if (notes == null || !notes.startsWith(notesPrefix)) {
+            return null;
+        }
+        return notes.substring(notesPrefix.length());
     }
 
     public boolean isPasswordReset() {
@@ -231,10 +269,7 @@ public class Token implements Serializable {
      *         password-reset token.
      */
     public String getPasswordResetAccountOID() {
-        if (!isPasswordReset()) {
-            return null;
-        }
-        return notes.substring(NOTES_PASSWORD_RESET_PREFIX.length());
+        return getBoundAccountOID(NOTES_PASSWORD_RESET_PREFIX);
     }
 
     /**
