@@ -34,6 +34,7 @@ import de.dal33t.powerfolder.light.*;
 import de.dal33t.powerfolder.message.*;
 import de.dal33t.powerfolder.search.LuceneIndexManager;
 import de.dal33t.powerfolder.security.FolderPermission;
+import de.dal33t.powerfolder.security.SecurityManagerClient;
 import de.dal33t.powerfolder.transfer.MetaFolderDataHandler;
 import de.dal33t.powerfolder.transfer.TransferPriorities;
 import de.dal33t.powerfolder.transfer.TransferPriorities.TransferPriority;
@@ -3728,9 +3729,13 @@ public class Folder extends PFComponent {
         archiver.setVersionsPerFile(versions);
     }
 
-    /** INT-1990: The folder database holds FileInfos, MemberInfos, a list and a date - nothing else is read. */
-    private static final Set<String> DB_CLASSES =
-        LookAheadObjectInputStream.fileClasses("de.dal33t.powerfolder.light.");
+    /**
+     * INT-1990: The folder database holds FileInfos, MemberInfos, a list and a date - nothing else is read. A FileInfo
+     * of a server may hold its account under the class name of earlier versions.
+     */
+    static final Set<String> DB_CLASSES =
+        LookAheadObjectInputStream.fileClasses("de.dal33t.powerfolder.light.",
+            SecurityManagerClient.NULL_ACCOUNT_CLASS);
 
     /**
      * Loads the folder database from disk
