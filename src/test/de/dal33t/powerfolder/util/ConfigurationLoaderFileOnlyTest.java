@@ -191,6 +191,41 @@ public class ConfigurationLoaderFileOnlyTest {
         assertEquals("Cluster", cluster.getProperty("web.title"));
     }
 
+    /**
+     * INT-1993: the admin account a server installs at start, the maintenance folder that tells it ran before and the
+     * switch for the default admin password only come from the node's own config file - never logged with a secret.
+     */
+    @Test
+    public void adminInstallationKeysOnlyFromTheOwnConfigFile() {
+        String[] keys = {"plugin.webinterface.username", "plugin.webinterface.password",
+            "plugin.server.maintenancefolderid", "security.admin.default_password.allowed"};
+        config.setProperty(SWITCH, "true");
+        for (String key : keys) {
+            assertTrue(ConfigurationLoader.isLocalOnly(key), key);
+
+            Properties pre = new Properties();
+            pre.setProperty(key, SECRET);
+            pre.setProperty(key + ConfigurationLoader.SUFFIX_OVERWRITE, "true");
+            ConfigurationLoader.mergeConfigs(pre, config, true);
+            assertFalse(config.containsKey(key), "Pre-configuration: " + key);
+
+            ConfigurationLoader.processMessage(controller, new ConfigurationLoadRequest(key, SECRET, true, false));
+            assertFalse(config.containsKey(key), "SetConfig: " + key);
+
+            assertFalse(ConfigurationLoader.acceptsFromCluster(controller,
+                new ConfigurationLoadRequest(key, SECRET, true, true), "node2"), "SetConfig, API on: " + key);
+
+            Properties cluster = new Properties();
+            cluster.setProperty(key, SECRET);
+            assertEquals(1, ConfigurationLoader.removeFileOnly(cluster), "Cluster.config: " + key);
+        }
+        // The refused admin password never in the log
+        for (LogRecord record : records) {
+            String line = record.getMessage();
+            assertFalse(line.startsWith("plugin.webinterface.password") && line.contains(SECRET), line);
+        }
+    }
+
     @Test
     public void requestToStringWithoutValue() {
         String text = new ConfigurationLoadRequest("mail.smtp.password", SECRET, true, true).toString();

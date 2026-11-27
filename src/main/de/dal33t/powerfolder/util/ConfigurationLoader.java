@@ -72,21 +72,22 @@ public class ConfigurationLoader {
      * merged from a pre-configuration (config URL, installer file, Cluster.config) and never set by a
      * {@link ConfigurationLoadRequest} - whoever can push configuration must not choose that command. INT-1981: so is
      * the switch for the generic configuration API. INT-1992: so is login.admin.client.enabled - server admin logins
-     * over the client protocol, from any address.
+     * over the client protocol, from any address. INT-1993: so are the admin account a server installs at start, the
+     * maintenance folder that tells a server ran before, and the switch that lets it run with the default password.
      */
     private static final Set<String> LOCAL_ONLY_KEYS = Set.of("login.script", "login.script.wait",
-        ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey(), "login.admin.client.enabled");
+        ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey(), "login.admin.client.enabled",
+        "plugin.webinterface.username", "plugin.webinterface.password", "plugin.server.maintenancefolderid",
+        "security.admin.default_password.allowed");
 
     /**
      * INT-1981: Keys the generic configuration API and the SetConfig cluster message never touch, also with
      * {@link ConfigurationEntry#CONFIG_API_ENABLED}: they pick the database and its driver, load classes or programs,
-     * load configuration from elsewhere, install an admin account at start or put a folder into a directory of the
-     * server.
+     * load configuration from elsewhere or put a folder into a directory of the server. The local-only keys as well.
      */
     // INT-1983: create.folder.basedir.only - on a server the boundary of every folder base
     private static final Set<String> FILE_ONLY_KEYS = Set.of("plugins", "plugins.disabled", "config.url",
-        "installer.file", "plugin.webinterface.username", "plugin.webinterface.password",
-        "plugin.server.maintenancefolderid", "create.folder.basedir.only");
+        "installer.file", "create.folder.basedir.only");
     private static final String[] FILE_ONLY_PREFIXES = {"hibernate.", "database.", "update."};
     /** INT-1981: a key naming a class, driver, program or library to load. Scripts: see {@link #isFileOnly}. */
     private static final String[] FILE_ONLY_PARTS = {"class", "driver", "exec", "command", "program", "binary", "jar",
@@ -648,8 +649,9 @@ public class ConfigurationLoader {
             // INT-1829
             if (isLocalOnly(key)) {
                 if (!value.equals(targetConfig.getProperty(key))) {
+                    // INT-1993: never a secret, e.g. the admin password
                     LOG.warning(key + ": Not taken from the pre-configuration, only the local config file sets it."
-                        + " Refused value: " + value);
+                        + (Debug.isSecretKey(key) ? "" : " Refused value: " + value));
                 }
                 continue;
             }
