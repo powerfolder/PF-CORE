@@ -389,6 +389,64 @@ public class NetworkUtilTest {
         assertTrue(all.contains((Inet4Address) InetAddress.getByName("128.64.32.16")));
     }
 
+    /** INT-1992: a range is an interval of addresses - octet by octet it missed addresses across a boundary */
+    @Test
+    public void testRangesAcrossOctetBoundaries() throws ParseException, UnknownHostException {
+        String[][] table = {
+            // range, address, contained
+            {"10.0.5.0-10.1.0.0", "10.0.6.0", "true"},
+            {"10.0.5.0-10.1.0.0", "10.0.255.255", "true"},
+            {"10.0.5.0-10.1.0.0", "10.1.0.0", "true"},
+            {"10.0.5.0-10.1.0.0", "10.1.0.1", "false"},
+            {"10.0.5.0-10.1.0.0", "10.0.4.255", "false"},
+            {"192.168.1.200-192.168.2.10", "192.168.1.250", "true"},
+            {"192.168.1.200-192.168.2.10", "192.168.2.5", "true"},
+            {"192.168.1.200-192.168.2.10", "192.168.2.11", "false"},
+            {"192.168.1.200-192.168.2.10", "192.168.1.199", "false"},
+            {"9.255.255.255-11.0.0.0", "10.200.3.4", "true"},
+            {"9.255.255.255-11.0.0.0", "11.0.0.1", "false"},
+            {"127.0.0.1", "127.0.0.1", "true"},
+            {"127.0.0.1", "127.0.0.2", "false"},
+        };
+        for (String[] row : table) {
+            assertEquals(Boolean.parseBoolean(row[2]),
+                AddressRange.parseRange(row[0]).contains((Inet4Address) InetAddress.getByName(row[1])),
+                row[0] + " contains " + row[1]);
+        }
+    }
+
+    /** INT-1992: CIDR networks, the syntax of net.trusted.proxies */
+    @Test
+    public void testCidrNetworks() throws ParseException, UnknownHostException {
+        String[][] table = {
+            {"10.0.0.0/8", "10.255.255.255", "true"},
+            {"10.0.0.0/8", "11.0.0.0", "false"},
+            {"192.168.4.0/22", "192.168.7.255", "true"},
+            {"192.168.4.0/22", "192.168.8.0", "false"},
+            {"192.168.5.77/22", "192.168.4.0", "true"},
+            {"203.0.113.7/32", "203.0.113.7", "true"},
+            {"203.0.113.7/32", "203.0.113.8", "false"},
+            {"0.0.0.0/0", "255.255.255.255", "true"},
+            {" 172.16.0.0 / 12 ", "172.31.0.1", "true"},
+        };
+        for (String[] row : table) {
+            assertEquals(Boolean.parseBoolean(row[2]),
+                AddressRange.parseRange(row[0]).contains((Inet4Address) InetAddress.getByName(row[1])),
+                row[0] + " contains " + row[1]);
+        }
+        assertEquals("192.168.4.0-192.168.7.255", AddressRange.parseRange("192.168.5.77/22").toString());
+    }
+
+    /** INT-1992: invalid entries are refused - and never handed to a name server */
+    @Test
+    public void testInvalidRanges() {
+        for (String invalid : new String[]{"", "admin.example.com", "10.0.0.256", "300.1.1.1", "10.0.0.0/33",
+            "10.0.0.9-10.0.0.1", "10.0.0", "10.0.0.1-", "2001:db8::1", "10.0.0.0/8/8", null})
+        {
+            assertThrows(ParseException.class, () -> AddressRange.parseRange(invalid), String.valueOf(invalid));
+        }
+    }
+
     /**
      * Disabled since it came over from {@code NetUtilTest}: it does reverse lookups against
      * powerfolder.com hosts, so it needs a name server and the records to stay as they are.

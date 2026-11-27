@@ -113,7 +113,9 @@ public class D2DSocketConnectionHandler extends AbstractSocketConnectionHandler
 
     @Override
     public InetSocketAddress getRemoteAddress() {
-        String realIp = realClientIpByPort.get(socket.getPort());
+        // INT-1992: only the WebSocket relay of this server, which connects over loopback, has a registered client
+        String realIp = socket.getInetAddress() != null && socket.getInetAddress().isLoopbackAddress()
+            ? realClientIpByPort.get(socket.getPort()) : null;
         if (realIp != null) {
             try {
                 return new InetSocketAddress(InetAddress.getByName(realIp), socket.getPort());
