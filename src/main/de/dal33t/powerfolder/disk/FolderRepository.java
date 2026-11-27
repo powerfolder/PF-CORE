@@ -64,6 +64,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
+import java.util.function.BiPredicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
@@ -238,6 +239,12 @@ public class FolderRepository extends PFComponent implements Runnable {
      * correctness.
      */
     private final Object[] mountLocks = newMountLocks(1024);
+
+    /**
+     * INT-1983: decides whether a folder may have its base at a place - a server allows only its storage roots. Asked
+     * before a base is created, mounted or moved to. Unset on a client: there the user puts folders where he wants.
+     */
+    private volatile BiPredicate<FolderInfo, Path> basePathGuard;
 
     private static Object[] newMountLocks(int count) {
         Object[] locks = new Object[count];
@@ -1810,6 +1817,10 @@ public class FolderRepository extends PFComponent implements Runnable {
      * @return the freshly created folder
      */
     public Folder createFolder(FolderInfo folderInfo, FolderSettings folderSettings) {
+        // INT-1983: before any directory is created. A subfolder's base is settled in mountFolder and checked there
+        if (!folderInfo.isSubFolder()) {
+            requireAllowedBase(folderInfo, folderSettings.getLocalBaseDir());
+        }
         try {
             if (folderInfo.isSubFolder()) {
                 // PF-1790/PFC-3543: a subfolder's base IS its location inside the top folder, and the
@@ -1873,6 +1884,31 @@ public class FolderRepository extends PFComponent implements Runnable {
         }
     }
 
+    /**
+     * INT-1983: installs the check every new, mounted or moved-to folder base has to pass - see {@link #basePathGuard}.
+     *
+     * @param basePathGuard answers whether the folder may have its base at the path, {@code null} allows every place
+     */
+    public void setBasePathGuard(BiPredicate<FolderInfo, Path> basePathGuard) {
+        this.basePathGuard = basePathGuard;
+    }
+
+    /**
+     * INT-1983: whether the {@link #basePathGuard} allows the folder its base at {@code baseDir}. Ask before anything
+     * irreversible happens; the guard logs a refusal with who asked.
+     */
+    public boolean allowsBase(FolderInfo folderInfo, Path baseDir) {
+        BiPredicate<FolderInfo, Path> guard = basePathGuard;
+        return guard == null || baseDir == null || guard.test(folderInfo, baseDir);
+    }
+
+    /** INT-1983: refuses a base the {@link #basePathGuard} does not allow - the caller only learns "not allowed". */
+    private void requireAllowedBase(FolderInfo folderInfo, Path baseDir) {
+        if (!allowsBase(folderInfo, baseDir)) {
+            throw new de.dal33t.powerfolder.security.SecurityException("Folder base path not allowed");
+        }
+    }
+
     /** The lock that mounts of {@code folderInfo} share. Mounts of other folders rarely meet it. */
     private Object mountLockFor(FolderInfo folderInfo) {
         // Spread the hash the way ConcurrentHashMap does: the low bits alone pick the stripe, and a
@@ -1899,6 +1935,8 @@ public class FolderRepository extends PFComponent implements Runnable {
             folderInfo = Folder.atLocation(getFolder(folderInfo.getTopFolder()), folderInfo, location);
         }
         folderSettings = correctSubFolderBaseDir(folderInfo, folderSettings);
+        // INT-1983: the common path of all mounts - the base as it is finally used, before anything is created there
+        requireAllowedBase(folderInfo, folderSettings.getLocalBaseDir());
         if (folderInfo.isSubFolder()) {
             try {
                 Files.createDirectories(folderSettings.getLocalBaseDir());
@@ -3661,6 +3699,8 @@ public class FolderRepository extends PFComponent implements Runnable {
         if (folder.getLocalBase().equals(newBase) || !Files.isDirectory(newBase)) {
             return folder;
         }
+        // INT-1983: before the folder is unmounted from its current place
+        requireAllowedBase(folder.getInfo(), newBase);
         basedirScanLock.readLock().lock();
         try {
             FolderSettings fs = FolderSettings.load(getController(), folder.getConfigEntryId()).changeBaseDir(newBase);
@@ -3708,6 +3748,10 @@ public class FolderRepository extends PFComponent implements Runnable {
         }
 
         targetPath = PathUtils.removeInvalidFilenameChars(targetPath);
+        // INT-1983: before any data moves. Refused like a busy target - nothing happens, the caller rolls back
+        if (!allowsBase(folder.getInfo(), targetPath)) {
+            return null;
+        }
 
         if (Files.exists(targetPath) && !PathUtils.isEmptyDir(targetPath)) {
             Path localBase = folder.getPhysicalDir();

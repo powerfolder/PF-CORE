@@ -208,33 +208,33 @@ public abstract class FiveControllerTestCase extends MultipleControllerTestCase
         if (isEncryptedStorageTest){
             
             TESTFOLDER_BASEDIR_BART = TestHelper
-                    .getTestDir().resolve("ControllerBart/testFolder" 
+                    .getTestDir().resolve("ControllerBart/PowerFolders/bart/testFolder" 
                             + Constants.FOLDER_ENCRYPTION_SUFFIX).toAbsolutePath();
             TESTFOLDER_BASEDIR_HOMER = TestHelper
-                    .getTestDir().resolve("ControllerHomer/testFolder" 
+                    .getTestDir().resolve("ControllerHomer/PowerFolders/homer/testFolder" 
                             + Constants.FOLDER_ENCRYPTION_SUFFIX).toAbsolutePath();
             TESTFOLDER_BASEDIR_MARGE = TestHelper
-                    .getTestDir().resolve("ControllerMarge/testFolder" 
+                    .getTestDir().resolve("ControllerMarge/PowerFolders/marge/testFolder" 
                             + Constants.FOLDER_ENCRYPTION_SUFFIX).toAbsolutePath();
             TESTFOLDER_BASEDIR_LISA = TestHelper
-                    .getTestDir().resolve("ControllerLisa/testFolder" 
+                    .getTestDir().resolve("ControllerLisa/PowerFolders/lisa/testFolder" 
                             + Constants.FOLDER_ENCRYPTION_SUFFIX).toAbsolutePath();
             TESTFOLDER_BASEDIR_MAGGIE = TestHelper
-                    .getTestDir().resolve("ControllerMaggie/testFolder" 
+                    .getTestDir().resolve("ControllerMaggie/PowerFolders/maggie/testFolder" 
                             + Constants.FOLDER_ENCRYPTION_SUFFIX).toAbsolutePath();
 
         } else {
 
             TESTFOLDER_BASEDIR_BART = TestHelper
-                    .getTestDir().resolve("ControllerBart/testFolder").toAbsolutePath();
+                    .getTestDir().resolve("ControllerBart/PowerFolders/bart/testFolder").toAbsolutePath();
             TESTFOLDER_BASEDIR_HOMER = TestHelper
-                    .getTestDir().resolve("ControllerHomer/testFolder").toAbsolutePath();
+                    .getTestDir().resolve("ControllerHomer/PowerFolders/homer/testFolder").toAbsolutePath();
             TESTFOLDER_BASEDIR_MARGE = TestHelper
-                    .getTestDir().resolve("ControllerMarge/testFolder").toAbsolutePath();
+                    .getTestDir().resolve("ControllerMarge/PowerFolders/marge/testFolder").toAbsolutePath();
             TESTFOLDER_BASEDIR_LISA = TestHelper
-                    .getTestDir().resolve("ControllerLisa/testFolder").toAbsolutePath();
+                    .getTestDir().resolve("ControllerLisa/PowerFolders/lisa/testFolder").toAbsolutePath();
             TESTFOLDER_BASEDIR_MAGGIE = TestHelper
-                    .getTestDir().resolve("ControllerMaggie/testFolder").toAbsolutePath();
+                    .getTestDir().resolve("ControllerMaggie/PowerFolders/maggie/testFolder").toAbsolutePath();
 
         }
     }
