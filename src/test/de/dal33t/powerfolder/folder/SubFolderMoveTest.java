@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -522,6 +523,92 @@ public class SubFolderMoveTest extends ControllerTestCase {
         FolderInfo[] barriers = InterruptedSubFolderIndex.barriersOf(getFolder().getInfo());
         assertEquals(1, barriers.length, "Precondition: the subfolder is still a barrier");
         assertEquals("moved", barriers[0].locationPath(), "The barrier must follow the data, not stay at the old location");
+    }
+
+    /** INT-1978: a copy reads and writes inside the folder only - no absolute path, no '..', no system directory. */
+    @Test
+    public void testCopyingStaysInsideTheFolder() throws IOException {
+        Path base = getFolder().getLocalBase();
+        TestHelper.createRandomFile(Files.createDirectories(base.resolve(PARENT_DIR)), "content.txt");
+        Path outside = Files.createDirectories(base.toAbsolutePath().getParent().resolveSibling("outside-1978"));
+        TestHelper.createRandomFile(outside, "secret.txt");
+        scanFolder(getFolder());
+
+        String[] sources = {outside.toAbsolutePath().toString(), "../" + outside.getFileName(),
+            PARENT_DIR + "/../../" + outside.getFileName()};
+        for (String source : sources) {
+            assertNull(getFolder().copyTree(source, "copies"), source + ": a source outside the folder");
+        }
+        String[] targets = {".PowerFolder/lp" + getFolder().getId() + ".json", ".powerfolder/x", ".PowerFolder./x",
+            outside.resolve("stolen").toAbsolutePath().toString(), "../stolen", PARENT_DIR + "/inner"};
+        for (String target : targets) {
+            assertNull(getFolder().copyTree(PARENT_DIR, target), target + ": a target outside the folder or the source");
+        }
+        assertFalse(Files.exists(base.resolve("copies")), "Nothing was copied");
+        assertFalse(Files.exists(base.resolve(PARENT_DIR + "/inner")), "...not into the source either");
+        assertFalse(Files.exists(base.resolve(".PowerFolder/x")), "...not into the system directory");
+        assertFalse(Files.exists(outside.resolve("stolen")), "...nor outside");
+
+        assertNotNull(getFolder().copyTree(PARENT_DIR, "copies"), "A copy inside the folder still works");
+        assertTrue(Files.exists(base.resolve("copies/content.txt")));
+    }
+
+    /** INT-1978: the copy follows links - a source holding one that leads out is not copied at all. */
+    @Test
+    public void testCopyingRefusesALinkLeadingOut() throws IOException {
+        Path base = getFolder().getLocalBase();
+        Path outside = Files.createDirectories(base.toAbsolutePath().getParent().resolveSibling("outside-link"));
+        TestHelper.createRandomFile(outside, "secret.txt");
+        Path dir = Files.createDirectories(base.resolve(PARENT_DIR));
+        TestHelper.createRandomFile(dir, "content.txt");
+        Assumptions.assumeTrue(FolderLocationTest.createLink(dir.resolve("link"), outside),
+            "Links cannot be created here");
+        scanFolder(getFolder());
+
+        assertNull(getFolder().copyTree(PARENT_DIR, "copies"), "A directory holding the link");
+        assertNull(getFolder().copyTree(PARENT_DIR + "/link", "copies"), "The link itself");
+        assertFalse(Files.exists(base.resolve("copies")), "Nothing was copied");
+
+        DirectoryInfo sourceDir = (DirectoryInfo) getFolder().getFileInfo(PARENT_DIR);
+        assertNotNull(sourceDir, "Precondition: the directory is scanned in");
+        assertFalse(getFolder().copy(sourceDir, base.resolve("plain-copy")), "The plain copy (web move) as well");
+        assertFalse(Files.exists(base.resolve("plain-copy/link/secret.txt")), "...reads nothing through the link");
+    }
+
+    /** INT-1978: what the copy leaves out is not checked for links either - the system directory of a share. */
+    @Test
+    public void testALinkInsideTheSystemDirectoryDoesNotStopTheCopy() throws IOException {
+        Path base = getFolder().getLocalBase();
+        Path outside = Files.createDirectories(base.toAbsolutePath().getParent().resolveSibling("outside-sys"));
+        Path systemDir = Files.createDirectories(base.resolve(PARENT_DIR + "/" + Constants.POWERFOLDER_SYSTEM_SUBDIR));
+        TestHelper.createRandomFile(base.resolve(PARENT_DIR), "content.txt");
+        Assumptions.assumeTrue(FolderLocationTest.createLink(systemDir.resolve("link"), outside),
+            "Links cannot be created here");
+        scanFolder(getFolder());
+
+        assertNotNull(getFolder().copyTree(PARENT_DIR, "copies"));
+        assertTrue(Files.exists(base.resolve("copies/content.txt")));
+        assertFalse(Files.exists(base.resolve("copies/" + Constants.POWERFOLDER_SYSTEM_SUBDIR)));
+    }
+
+    /** INT-1978: a subfolder moves to a place inside its top folder only. */
+    @Test
+    public void testMovingStaysInsideTheTopFolder() throws IOException {
+        Folder subFolder = shareSubDirectory(SHARED_DIR);
+        TestHelper.createRandomFile(subFolder.getLocalBase(), "content.txt");
+        scanFolder(getFolder());
+        Path outside = getFolder().getLocalBase().toAbsolutePath().getParent().resolveSibling("outside-move");
+
+        String[] targets = {outside.toAbsolutePath().toString(), "../outside-move", "moved/../../outside-move",
+            ".PowerFolder/moved", "moved/.powerfolder", ".PowerFolder./moved"};
+        for (String target : targets) {
+            assertNull(subFolder.move(target), target + ": not a place inside the top folder");
+        }
+        assertEquals(SHARED_DIR, subFolder.getInfo().locationPath(), "Nothing moved");
+        assertTrue(Files.exists(subFolder.getLocalBase().resolve("content.txt")));
+        assertFalse(Files.exists(outside), "...nothing outside");
+
+        assertNotNull(subFolder.move("moved"), "A move inside the top folder still works");
     }
 
     // Helpers ****************************************************************
