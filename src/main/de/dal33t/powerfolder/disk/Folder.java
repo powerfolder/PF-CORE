@@ -1957,6 +1957,10 @@ public class Folder extends PFComponent {
             diskItemFilter);
     }
 
+    /** INT-1990: The folder database holds FileInfos, MemberInfos, a list and a date - nothing else is read. */
+    private static final Set<String> DB_CLASSES =
+        LookAheadObjectInputStream.fileClasses("de.dal33t.powerfolder.light.");
+
     /**
      * Loads the folder database from disk
      *
@@ -1973,9 +1977,7 @@ public class Folder extends PFComponent {
                     + dbFile.toAbsolutePath());
                 return false;
             }
-            try (ObjectInputStream in = new ObjectInputStream(new BufferedInputStream(
-                Files.newInputStream(dbFile))))
-            {
+            try (ObjectInputStream in = LookAheadObjectInputStream.openFile(dbFile, DB_CLASSES)) {
                 // load files and scan in
 
                 FileInfo[] files = (FileInfo[]) in.readObject();
@@ -3027,8 +3029,11 @@ public class Folder extends PFComponent {
         if (f == null || Files.notExists(f)) {
             return membersMap;
         }
-        try (ObjectInputStream ois = new ObjectInputStream(new BufferedInputStream(Files.newInputStream(f)))) {
+        // INT-1990: The members file is synced between all members of the folder.
+        try (ObjectInputStream ois = LookAheadObjectInputStream.openFile(f, DB_CLASSES)) {
             membersMap.putAll((Map<String, MemberInfo>) ois.readObject());
+        } catch (InvalidClassException e) {
+            logWarning(f + ": Ignoring members file, unable to read. " + e);
         } catch (IOException | ClassNotFoundException e) {
             logFine("Unable to read members file " + fileInfo + ". Ignoring. " + e);
         } catch (RuntimeException e) {

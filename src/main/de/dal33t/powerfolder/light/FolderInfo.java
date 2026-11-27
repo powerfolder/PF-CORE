@@ -25,6 +25,7 @@ import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.d2d.D2DObject;
 import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.protocol.FolderInfoProto;
+import de.dal33t.powerfolder.util.LookAheadObjectInputStream;
 import de.dal33t.powerfolder.util.Reject;
 import de.dal33t.powerfolder.util.Translation;
 import de.dal33t.powerfolder.util.Util;
@@ -39,6 +40,7 @@ import java.io.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -56,6 +58,8 @@ import static de.dal33t.powerfolder.util.StringUtils.isNotBlank;
 @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 public class FolderInfo implements Serializable, Cloneable, D2DObject {
     private static final Logger LOG = Logger.getLogger(FolderInfo.class.getName());
+    private static final Set<String> FILE_CLASSES =
+        LookAheadObjectInputStream.fileClasses(FolderInfo.class.getName());
     private static final long serialVersionUID = 102L;
     private static final Internalizer<FolderInfo> INTERNALIZER = new FolderInfoInternalizer();
 
@@ -487,12 +491,11 @@ public class FolderInfo implements Serializable, Cloneable, D2DObject {
         if (Files.notExists(file)) {
             return null;
         }
-        try (InputStream fin = Files.newInputStream(file)) {
-            ObjectInputStream oin = new ObjectInputStream(
-                    new BufferedInputStream(fin));
+        // INT-1990: The file lies in the system directory of the folder, only a FolderInfo is read from it.
+        try (ObjectInputStream oin = LookAheadObjectInputStream.openFile(file, FILE_CLASSES)) {
             return (FolderInfo) oin.readObject();
         } catch (Exception e) {
-            LOG.warning("Unable to read FolderInfo from " + file + ". " + e);
+            LOG.warning(file + ": Unable to read FolderInfo. " + e);
         }
         return null;
     }
