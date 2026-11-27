@@ -1516,6 +1516,59 @@ public class PathUtils {
     }
 
     /**
+     * INT-1979: Whether a file about to be written stays below a base: inside it - also where a link on the way
+     * points - outside of every system directory below it (also under another name of it, e.g. a short name) and no
+     * link itself.
+     *
+     * @param base         the directory the target must stay in
+     * @param target       the file about to be written
+     * @param resolveLinks false on a file system without links (a vault): the names alone decide
+     * @return why the target leaves the base, {@code null} if it stays inside
+     */
+    public static String reasonOutside(Path base, Path target, boolean resolveLinks) {
+        Path normalizedBase = base.normalize();
+        Path normalized = target.normalize();
+        if (!normalized.startsWith(normalizedBase) || normalized.equals(normalizedBase)) {
+            return "is outside of " + base;
+        }
+        if (namesSystemDirectory(normalizedBase.relativize(normalized))) {
+            return "is in a system directory";
+        }
+        if (Files.isSymbolicLink(normalized)) {
+            return "is a link";
+        }
+        if (!resolveLinks) {
+            return null;
+        }
+        Path present = normalized;
+        while (present != null && Files.notExists(present, LinkOption.NOFOLLOW_LINKS)) {
+            present = present.getParent();
+        }
+        try {
+            Path realBase = normalizedBase.toRealPath();
+            Path real = present != null ? present.toRealPath() : null;
+            if (real == null || !real.startsWith(realBase)) {
+                return "leaves " + base + " through a link";
+            }
+            if (namesSystemDirectory(realBase.relativize(real))) {
+                return "is in a system directory";
+            }
+        } catch (IOException e) {
+            return "is not resolvable: " + e;
+        }
+        return null;
+    }
+
+    private static boolean namesSystemDirectory(Path relative) {
+        for (Path segment : relative) {
+            if (Constants.POWERFOLDER_SYSTEM_SUBDIR.equalsIgnoreCase(segment.toString())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Do not scan POWERFOLDER_SYSTEM_SUBDIR (".PowerFolder").
      *
      * @param relOrAbsfilePath The relative OR absolute path.

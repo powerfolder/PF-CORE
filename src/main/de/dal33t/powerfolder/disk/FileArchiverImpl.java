@@ -700,11 +700,20 @@ public class FileArchiverImpl implements FileArchiver {
     @Override
     public boolean restore(FileInfo versionInfo, Path target)
             throws IOException {
+        if (!FileInfo.isSafeRelativeName(versionInfo.getRelativeName())) {
+            log.warning(versionInfo.toDetailString() + ": Not restored, name leaves the archive");
+            return false;
+        }
         Path archiveFile = getArchiveTarget(versionInfo);
         if (Files.notExists(archiveFile)) {
             // Try with the old format, adding _K_nnn to end of file name, after
             // extension.
             archiveFile = getOldArchiveTarget(versionInfo);
+        }
+        if (Files.exists(archiveFile) && !isArchivedFile(archiveFile)) {
+            log.warning(versionInfo.toDetailString() + ": Not restored, " + archiveFile
+                + " is no file of the archive");
+            return false;
         }
         if (Files.exists(archiveFile)) {
             log.fine("Restoring " + versionInfo.getRelativeName() + " to "
@@ -723,6 +732,24 @@ public class FileArchiverImpl implements FileArchiver {
             // target.setLastModified(versionInfo.getModifiedDate().getTime());
             return true;
         } else {
+            return false;
+        }
+    }
+
+    /**
+     * INT-1979: A version is a plain file below the archive directory - no link, also none on the way to it, that
+     * leads to a file elsewhere.
+     */
+    private boolean isArchivedFile(Path archiveFile) {
+        if (!Files.isRegularFile(archiveFile, LinkOption.NOFOLLOW_LINKS)
+            || !archiveFile.normalize().startsWith(archiveDirectory.normalize()))
+        {
+            return false;
+        }
+        try {
+            return archiveFile.toRealPath().startsWith(archiveDirectory.toRealPath());
+        } catch (IOException e) {
+            log.warning(archiveFile + ": Not resolvable in the archive. " + e);
             return false;
         }
     }

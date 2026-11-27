@@ -2464,4 +2464,82 @@ public class PathUtilsTest extends TestCase {
         }
 
     }
+
+    /** INT-1979: a restore target stays below its base - by name and where links on the way point. */
+    @Test
+    public void testReasonOutsideByName() throws IOException {
+        Path base = Files.createDirectories(baseDir.resolve("restoreBase"));
+        assertNull(PathUtils.reasonOutside(base, base.resolve("doc.txt"), true));
+        assertNull(PathUtils.reasonOutside(base, base.resolve("new/deeper/doc.txt"), true), "Missing dirs are fine");
+        assertNotNull(PathUtils.reasonOutside(base, base, true), "Not the base itself");
+        assertNotNull(PathUtils.reasonOutside(base, base.resolve("../elsewhere.txt"), true), "No traversal");
+        assertNotNull(PathUtils.reasonOutside(base, base.resolve("a/../../elsewhere.txt"), true));
+        assertNotNull(PathUtils.reasonOutside(base, baseDir.resolve("other/doc.txt"), true), "Not beside the base");
+        assertNotNull(PathUtils.reasonOutside(base, base.resolve(Constants.POWERFOLDER_SYSTEM_SUBDIR + "/x"), true));
+        assertNotNull(PathUtils.reasonOutside(base, base.resolve("sub/.powerfolder/x"), true),
+            "No system directory, whatever its case");
+        assertNotNull(PathUtils.reasonOutside(base, base.resolve(".PowerFolder"), false),
+            "Also without resolving links");
+    }
+
+    @Test
+    public void testReasonOutsideThroughFileLink() throws IOException {
+        Path base = Files.createDirectories(baseDir.resolve("restoreLinked"));
+        Path outsideFile = Files.write(Files.createDirectories(baseDir.resolve("outside")).resolve("secret.txt"),
+            new byte[]{1});
+        Path fileLink = base.resolve("link.txt");
+        try {
+            Files.createSymbolicLink(fileLink, outsideFile);
+        } catch (IOException | UnsupportedOperationException e) {
+            assumeTrue(false, "Symbolic links not permitted here: " + e);
+        }
+        assertNotNull(PathUtils.reasonOutside(base, fileLink, true), "The target itself is a link");
+        assertNotNull(PathUtils.reasonOutside(base, fileLink, false), "... also on a file system without links");
+    }
+
+    @Test
+    public void testReasonOutsideThroughDirectoryLink() throws IOException {
+        Path base = Files.createDirectories(baseDir.resolve("restoreDirLinked"));
+        Path outside = Files.createDirectories(baseDir.resolve("outsideDir"));
+        Path dirLink = base.resolve("linkedDir");
+        linkDirectory(dirLink, outside);
+        assertNotNull(PathUtils.reasonOutside(base, dirLink.resolve("x.txt"), true), "A link on the way leads out");
+        assertNotNull(PathUtils.reasonOutside(base, dirLink.resolve("new/x.txt"), true));
+        assertNull(PathUtils.reasonOutside(base, dirLink.resolve("x.txt"), false), "Names alone - a vault");
+    }
+
+    /** A symbolic link, else on Windows a junction - that one needs no privilege. */
+    public static void linkDirectory(Path link, Path target) throws IOException {
+        try {
+            Files.createSymbolicLink(link, target);
+            return;
+        } catch (IOException | UnsupportedOperationException e) {
+            assumeTrue(OSUtil.isWindowsSystem(), "Symbolic links not permitted here: " + e);
+        }
+        try {
+            Process mklink = new ProcessBuilder("cmd", "/c", "mklink", "/J", link.toString(), target.toString())
+                .redirectErrorStream(true).start();
+            mklink.getInputStream().readAllBytes();
+            assumeTrue(mklink.waitFor() == 0 && Files.exists(link), "No junction either");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException(e);
+        }
+    }
+
+    /** INT-1979: another name of the system directory, e.g. with a trailing dot on Windows, is no way into it. */
+    @Test
+    public void testReasonOutsideBySystemDirectoryAlias() throws IOException {
+        assumeTrue(OSUtil.isWindowsSystem(), "Name aliases are a Windows matter");
+        Path base = Files.createDirectories(baseDir.resolve("restoreAlias"));
+        Files.createDirectories(base.resolve(Constants.POWERFOLDER_SYSTEM_SUBDIR));
+        Path alias;
+        try {
+            alias = base.resolve(Constants.POWERFOLDER_SYSTEM_SUBDIR + ".").resolve("x.txt");
+        } catch (InvalidPathException e) {
+            assumeTrue(false, "Name not accepted: " + e);
+            return;
+        }
+        assertNotNull(PathUtils.reasonOutside(base, alias, true));
+    }
 }

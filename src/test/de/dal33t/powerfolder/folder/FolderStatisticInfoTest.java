@@ -21,6 +21,10 @@ package de.dal33t.powerfolder.folder;
 import de.dal33t.powerfolder.light.FolderStatisticInfo;
 import junit.framework.TestCase;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -58,5 +62,31 @@ public class FolderStatisticInfoTest extends TestCase {
             t.printStackTrace();
         }
         return null;
+    }
+
+    /** INT-1979: the statistic lies in the folder - an object other than a statistic planted there is never read. */
+    public void testPlantedObjectIsNotDeserialized() throws Exception {
+        Path file = Files.createTempFile("FolderStatistic", ".planted");
+        try {
+            try (ObjectOutputStream out = new ObjectOutputStream(Files.newOutputStream(file))) {
+                out.writeObject(new Planted());
+            }
+            Planted.read = false;
+            assertNull(FolderStatisticInfo.load(file));
+            assertFalse(Planted.read, "Its readObject never ran");
+        } finally {
+            Files.deleteIfExists(file);
+        }
+    }
+
+    /** Stands in for a gadget: its readObject would run on deserialization. */
+    private static final class Planted implements Serializable {
+        private static final long serialVersionUID = 1L;
+        static volatile boolean read;
+
+        private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+            read = true;
+            in.defaultReadObject();
+        }
     }
 }
