@@ -23,6 +23,7 @@ import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.Member;
 import de.dal33t.powerfolder.disk.FolderStatistic;
 import de.dal33t.powerfolder.util.Format;
+import de.dal33t.powerfolder.util.LookAheadObjectInputStream;
 import de.dal33t.powerfolder.util.Reject;
 import de.dal33t.powerfolder.util.Util;
 import de.dal33t.powerfolder.util.logging.Loggable;
@@ -323,8 +324,8 @@ public class FolderStatisticInfo extends Loggable implements Serializable {
             return null;
         }
         try (InputStream fin = Files.newInputStream(file)) {
-            ObjectInputStream oin = new ObjectInputStream(
-                new BufferedInputStream(fin));
+            // INT-1979/INT-1880: In the folder's system directory - not trusted to hold only the statistic
+            ObjectInputStream oin = new LookAheadObjectInputStream(new BufferedInputStream(fin));
             FolderStatisticInfo stats = (FolderStatisticInfo) oin.readObject();
             // PFS-818: Check if not corrupt;
             if (stats.isValid()) {
