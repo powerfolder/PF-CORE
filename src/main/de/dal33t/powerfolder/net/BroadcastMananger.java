@@ -409,7 +409,8 @@ public class BroadcastMananger extends PFComponent implements Runnable {
                     return false;
                 }
 
-                if (node.isConnected() && node.isOnLAN()) {
+                if (node.isConnected() && (node.isOnLAN() || node.isServer())) {
+                    // INT-1849: A connected server is never taken over, a LAN connect would only drop its connection
                     return false;
                 }
 

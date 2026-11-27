@@ -1144,7 +1144,12 @@ public class NodeManager extends PFComponent {
                 acceptHandler = true;
             } else {
                 // Old member, check its connection state
-                if (!member.isOnLAN() && handler.isOnLAN()) {
+                if (member.isServer() && member.isConnected()) {
+                    // INT-1849: A new connection never takes over the one of a connected server
+                    rejectCause = "Duplicate connection detected to server " + member.getNick() + " ("
+                        + member.getReconnectAddress() + ")";
+                    acceptHandler = false;
+                } else if (!member.isOnLAN() && handler.isOnLAN()) {
                     // Only accept handler, if our one is disco! or our is not
                     // on LAN
                     acceptHandler = true;
