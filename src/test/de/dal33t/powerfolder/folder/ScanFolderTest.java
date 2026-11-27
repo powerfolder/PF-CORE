@@ -106,7 +106,9 @@ public class ScanFolderTest extends ControllerTestCase {
         FileInfo inside = FileInfoFactory.lookupInstance(getFolder().getInfo(), "a/..hidden/b..c.txt");
         assertEquals(getFolder().getLocalBase().resolve("a/..hidden/b..c.txt"), getFolder().getDiskFile(inside));
         // INT-1840: A drive-relative name ("C:x") is a plain name inside the folder, never a path on drive C:.
-        FileInfo driveLike = FileInfoFactory.lookupInstance(getFolder().getInfo(), "C:x/y.txt");
+        // INT-1989: FileInfo refuses such a name on Windows - one that comes in anyway still resolves inside.
+        FileInfo driveLike = FileInfoFactory.lookupInstance(getFolder().getInfo(), "a/y.txt");
+        field.set(driveLike, "C:x/y.txt");
         assertTrue(getFolder().getDiskFile(driveLike).normalize().startsWith(getFolder().getLocalBase().normalize()));
     }
 
