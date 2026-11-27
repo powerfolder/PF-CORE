@@ -23,6 +23,7 @@ import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.Member;
 import de.dal33t.powerfolder.disk.FolderStatistic;
 import de.dal33t.powerfolder.util.Format;
+import de.dal33t.powerfolder.util.LookAheadObjectInputStream;
 import de.dal33t.powerfolder.util.Reject;
 import de.dal33t.powerfolder.util.Util;
 import de.dal33t.powerfolder.util.logging.Loggable;
@@ -34,6 +35,7 @@ import java.nio.file.Path;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Logger;
 
 /**
@@ -46,6 +48,8 @@ import java.util.logging.Logger;
 public class FolderStatisticInfo extends Loggable implements Serializable {
 
     private static final int MAX_FILE_SIZE = 500 * 1024;
+    private static final Set<String> FILE_CLASSES =
+        LookAheadObjectInputStream.fileClasses("de.dal33t.powerfolder.light.");
 
     /*
      * WARNING: Changing this value causes SIGNIFICANT problems and is virtually never the right
@@ -320,14 +324,15 @@ public class FolderStatisticInfo extends Loggable implements Serializable {
                 "Unable to read folder stats size from " + file + ". " + e);
             return null;
         }
-        try (InputStream fin = Files.newInputStream(file)) {
-            ObjectInputStream oin = new ObjectInputStream(
-                new BufferedInputStream(fin));
+        // INT-1990: In the system directory of the folder - read as the statistics only
+        try (ObjectInputStream oin = LookAheadObjectInputStream.openFile(file, FILE_CLASSES)) {
             FolderStatisticInfo stats = (FolderStatisticInfo) oin.readObject();
             // PFS-818: Check if not corrupt;
             if (stats.isValid()) {
                 return stats;
             }
+        } catch (InvalidClassException e) {
+            Logger.getLogger(FolderStatisticInfo.class.getName()).warning(file + ": Ignoring folder stats. " + e);
         } catch (Exception e) {
             Logger.getLogger(FolderStatisticInfo.class.getName()).fine(
                 "Unable to read folder stats from " + file + ". " + e);

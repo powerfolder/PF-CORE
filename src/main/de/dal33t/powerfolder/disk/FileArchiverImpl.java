@@ -23,6 +23,7 @@ import de.dal33t.powerfolder.disk.dao.FileInfoDAO;
 import de.dal33t.powerfolder.disk.problem.FileProblemHelper;
 import de.dal33t.powerfolder.light.*;
 import de.dal33t.powerfolder.security.Account;
+import de.dal33t.powerfolder.util.LookAheadObjectInputStream;
 import de.dal33t.powerfolder.util.PathUtils;
 import de.dal33t.powerfolder.util.Reject;
 import de.dal33t.powerfolder.util.StreamUtils;
@@ -62,6 +63,9 @@ public class FileArchiverImpl implements FileArchiver {
     private static final String SIZE_INFO_FILE = "Size";
     private static final String META_SUFFIX = ".meta";
     private static final String META_WRITING_SUFFIX = META_SUFFIX + ".writing";
+    // INT-1990: The archive metadata in the system directory of the folder holds the FileInfo of the version.
+    private static final Set<String> META_CLASSES =
+        LookAheadObjectInputStream.fileClasses("de.dal33t.powerfolder.light.");
 
     private final Path archiveDirectory;
     private volatile int versionsPerFile;
@@ -916,7 +920,8 @@ public class FileArchiverImpl implements FileArchiver {
         if (!Files.exists(metaFile)) {
             return null;
         }
-        try (ObjectInputStream in = new ObjectInputStream(Files.newInputStream(metaFile))) {
+        // INT-1990: The archive lies in the folder - its metadata is read as a FileInfo only
+        try (ObjectInputStream in = LookAheadObjectInputStream.openFile(metaFile, META_CLASSES)) {
             Object value = in.readObject();
             if (value instanceof FileInfo) {
                 return (FileInfo) value;
