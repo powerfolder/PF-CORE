@@ -448,6 +448,13 @@ public enum ConfigurationEntry {
     CONFIG_URL("config.url"),
 
     /**
+     * INT-1981: A server reads and changes its configuration generically - preferences API getConfig, setConfig,
+     * getAll, the admin preferences page and the cluster message SetConfig - only when this is true. Only the node's
+     * own config file sets it (see {@link de.dal33t.powerfolder.util.ConfigurationLoader#isLocalOnly(String)}).
+     */
+    CONFIG_API_ENABLED("config.api.enabled", false),
+
+    /**
      * If this URL should override all previously set or default values.
      */
     CONFIG_OVERWRITE_VALUES("config.overwrite", false),
