@@ -4968,6 +4968,39 @@ public class Folder extends PFComponent {
     }
 
     /**
+     * INT-1979: A restore writes only into this folder: below its base - also where a link on the way points - never
+     * into its system directory and never through a link at the target itself.
+     *
+     * @param target the file a restore is about to write
+     * @throws SecurityException if the target leaves this folder
+     */
+    public void checkRestoreTarget(Path target) {
+        Reject.ifNull(target, "Target");
+        // Inside the vault: its paths have no links that leave it
+        String refusal = PathUtils.reasonOutside(normalizedLocalBase, target,
+            !EncryptedFileSystemUtils.isCryptoInstance(localBase));
+        if (refusal != null) {
+            throw new SecurityException(target + ": Restore target " + refusal + " - folder " + this);
+        }
+    }
+
+    /**
+     * INT-1979: A restore reads only a version of a file this folder's database knows, at most at the version the
+     * database holds - never one only found under its name in the archive.
+     *
+     * @param versionInfo the archived version a restore is about to read
+     * @throws SecurityException if the database of this folder does not know that version
+     */
+    public void checkRestoreSource(FileInfo versionInfo) {
+        Reject.ifNull(versionInfo, "Version");
+        FileInfo known = getFile(versionInfo);
+        if (known == null || versionInfo.getVersion() > known.getVersion()) {
+            throw new SecurityException(versionInfo.toDetailString() + ": Version unknown to folder " + this
+                + (known != null ? ", known up to version " + known.getVersion() : ""));
+        }
+    }
+
+    /**
      * @return true if members are there, were files can be downloaded from.
      *         Remote nodes have to have free upload capacity.
      */
