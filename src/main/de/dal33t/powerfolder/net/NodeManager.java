@@ -1088,6 +1088,13 @@ public class NodeManager extends PFComponent {
             throw new ConnectionException("Loopback connection detected to "
                 + handler + ", disconnecting").with(handler);
         }
+        if (remoteIsServer && handler instanceof D2DSocketConnectionHandler) {
+            // INT-1849: A server never connects via D2D - a D2D connection never carries the identity of a server
+            logWarning(remoteIdentity.getMemberInfo().getNick() + ": Refused D2D connection as server from "
+                + handler.getRemoteAddress());
+            handler.shutdown();
+            throw new ConnectionException("D2D connection as server refused " + handler).with(handler);
+        }
         if (!remoteIdentity.getMemberInfo().isOnSameNetwork(getController())) {
             logConnectionProblem(remoteIsServer, (remoteIsServer
                 ? "Server not on same network "
@@ -1121,6 +1128,8 @@ public class NodeManager extends PFComponent {
         Member member;
         // Accept node ?
         boolean acceptHandler;
+        // INT-1849: Takes over the connection of a connected server - only once the new one proved its identity
+        boolean serverTakeover = false;
         String rejectCause = null;
 
         // Accept only one node at a time
@@ -1144,15 +1153,11 @@ public class NodeManager extends PFComponent {
                 acceptHandler = true;
             } else {
                 // Old member, check its connection state
-                if (member.isServer() && member.isConnected()) {
-                    // INT-1849: A new connection never takes over the one of a connected server
-                    rejectCause = "Duplicate connection detected to server " + member.getNick() + " ("
-                        + member.getReconnectAddress() + ")";
-                    acceptHandler = false;
-                } else if (!member.isOnLAN() && handler.isOnLAN()) {
+                if (!member.isOnLAN() && handler.isOnLAN()) {
                     // Only accept handler, if our one is disco! or our is not
                     // on LAN
                     acceptHandler = true;
+                    serverTakeover = member.isServer() && member.isConnected();
                     // #841 NOT isCompletelyConnected()
                 } else if (!(handler instanceof D2DSocketConnectionHandler) && member.isConnected()) {
                     rejectCause = "Duplicate connection detected to "
@@ -1170,6 +1175,12 @@ public class NodeManager extends PFComponent {
             }
         }
 
+        if (acceptHandler && serverTakeover && !handler.validateIdentity()) {
+            // INT-1849: The connection of the server stays until a new one proved its identity
+            acceptHandler = false;
+            rejectCause = "Unproven identity of server " + member.getNick() + " (" + handler.getRemoteAddress()
+                + "), keeping its connection";
+        }
         if (acceptHandler) {
             if (member.getPeer() != handler) {
                 if (member.isConnected()) {

@@ -21,8 +21,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /**
- * INT-1849: A new connection never takes over the connection of a connected server - neither from the LAN nor over
- * D2D. A client keeps switching to the better LAN connection as before.
+ * INT-1849: A LAN connection takes over the connection of a connected server only once it proved the identity of
+ * the server; the old connection stays until then. Never over D2D. A client keeps switching to the better LAN
+ * connection as before.
  */
 public class NodeManagerServerTakeoverTest {
 
@@ -58,13 +59,33 @@ public class NodeManagerServerTakeoverTest {
     }
 
     @Test
-    public void testLANConnectionNeverTakesOverConnectedServer() throws Exception {
+    public void testValidatedLANConnectionTakesOverConnectedServer() throws Exception {
         connected(true, false);
         ConnectionHandler lan = handler(mock(ConnectionHandler.class), true);
+        when(lan.validateIdentity()).thenReturn(true);
+        assertSame(member, nodeManager.acceptConnection(lan));
+        verify(member).shutdown();
+        verify(member).setPeer(lan);
+    }
+
+    @Test
+    public void testUnprovenLANConnectionKeepsConnectedServer() throws Exception {
+        connected(true, false);
+        ConnectionHandler lan = handler(mock(ConnectionHandler.class), true);
+        when(lan.validateIdentity()).thenReturn(false);
         assertThrows(ConnectionException.class, () -> nodeManager.acceptConnection(lan));
         verify(member, never()).shutdown();
         verify(member, never()).setPeer(any());
         verify(lan).shutdown();
+    }
+
+    @Test
+    public void testWANConnectionNeverTakesOverConnectedServer() {
+        connected(true, false);
+        ConnectionHandler wan = handler(mock(ConnectionHandler.class), false);
+        when(wan.validateIdentity()).thenReturn(true);
+        assertThrows(ConnectionException.class, () -> nodeManager.acceptConnection(wan), "Duplicate as before");
+        verify(member, never()).shutdown();
     }
 
     @Test
@@ -75,6 +96,22 @@ public class NodeManagerServerTakeoverTest {
         verify(member, never()).shutdown();
         verify(member, never()).setPeer(any());
         verify(d2d).shutdown();
+    }
+
+    @Test
+    public void testD2DNeverCarriesServerIdentity() throws Exception {
+        when(member.isServer()).thenReturn(true);
+        ConnectionHandler d2d = handler(mock(D2DSocketConnectionHandler.class), false);
+        assertThrows(ConnectionException.class, () -> nodeManager.acceptConnection(d2d), "Server not connected");
+        verify(member, never()).setPeer(any());
+        verify(d2d).shutdown();
+    }
+
+    @Test
+    public void testD2DOfClientAccepted() throws Exception {
+        ConnectionHandler d2d = handler(mock(D2DSocketConnectionHandler.class), false);
+        assertSame(member, nodeManager.acceptConnection(d2d));
+        verify(member).setPeer(d2d);
     }
 
     @Test
