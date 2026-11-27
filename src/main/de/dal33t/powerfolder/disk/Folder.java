@@ -862,6 +862,11 @@ public class Folder extends PFComponent {
     }
 
     private boolean scanDownloadFile0(FileInfo fInfo, Path tempFile) {
+        // INT-1980: a download never lands in the system directory
+        if (namesSystemSubDir(fInfo)) {
+            logWarning(fInfo + ": Download into the system directory refused");
+            return false;
+        }
         // FIXME What happens if the file was locally modified before the
         // download finished? There should be a check here if the current local
         // version differs from the version when the download began. In that
@@ -1471,6 +1476,12 @@ public class Folder extends PFComponent {
         if (isFiner()) {
             logFiner("Scanning file: " + fInfo + ", folderId: " + fInfo);
         }
+        // INT-1980: nothing in the system directory becomes a file of this folder - restore, upload or a request
+        // for it from a member would otherwise make it one, and serve it.
+        if (namesSystemSubDir(fInfo)) {
+            logWarning(fInfo + ": Skipped scan - inside the system directory");
+            return null;
+        }
         Path file = getDiskFile(fInfo);
 
         // ignore our database file
@@ -1651,6 +1662,11 @@ public class Folder extends PFComponent {
 
         if (dir.equals(getSystemSubDir0())) {
             logFine("Ignoring system subdirectory: " + dir);
+            return;
+        }
+        // INT-1980: nor a directory inside it, in any spelling - a member names them, the scanner never does
+        if (namesSystemSubDir(dirInfo)) {
+            logWarning(dirInfo + ": Skipped scan - inside the system directory");
             return;
         }
 
@@ -3362,6 +3378,11 @@ public class Folder extends PFComponent {
             if (diskItemFilter.isExcluded(remoteFile)) {
                 return;
             }
+            // INT-1980: no member deletes anything in the system directory
+            if (namesSystemSubDir(remoteFile)) {
+                logWarning(remoteFile + ": Deletion inside the system directory refused from " + member);
+                return;
+            }
 
             // Add to local file to database if was deleted on remote
             if (localFile == null) {
@@ -3938,6 +3959,37 @@ public class Folder extends PFComponent {
         store(member, newDomainSize, Arrays.asList(fileInfos));
     }
 
+    /** INT-1980: The files without those inside the system directory - a member's file list may name them. */
+    private Collection<FileInfo> filterSystemSubDirFiles(Member member, Collection<FileInfo> fileInfos) {
+        if (fileInfos == null || fileInfos.isEmpty()) {
+            return fileInfos;
+        }
+        // Allocates only when a file has to be dropped - this runs for every store
+        if (fileInfos.stream().noneMatch(Folder::namesSystemSubDir)) {
+            return fileInfos;
+        }
+        List<FileInfo> kept = new ArrayList<>(fileInfos.size());
+        for (FileInfo fInfo : fileInfos) {
+            if (!namesSystemSubDir(fInfo)) {
+                kept.add(fInfo);
+            }
+        }
+        logWarning(this + ": Refused to store " + (fileInfos.size() - kept.size())
+            + " file(s) inside the system directory from " + member);
+        return kept;
+    }
+
+    /**
+     * INT-1980: Whether a file names something in the system directory of a folder - the database, archive and
+     * permission snapshot of the server, never content. Such a file is not stored, downloaded, served, deleted or
+     * scanned: no remote member or user writes or reads the system directory through the sync.
+     *
+     * @see PathUtils#isInSystemSubDir(String)
+     */
+    public static boolean namesSystemSubDir(FileInfo fInfo) {
+        return fInfo != null && PathUtils.isInSystemSubDir(fInfo.getRelativeName());
+    }
+
     private void store(Member member, Collection<FileInfo> fileInfos) {
         store(member, -1, fileInfos);
     }
@@ -3945,6 +3997,7 @@ public class Folder extends PFComponent {
     private void store(Member member, int newDomainSize,
         Collection<FileInfo> fileInfos)
     {
+        fileInfos = filterSystemSubDirFiles(member, fileInfos);
         synchronized (dbAccessLock) {
             String domainID = member.isMySelf() ? null : member.getId();
             if (newDomainSize > 0) {

@@ -1502,6 +1502,140 @@ public class PathUtils {
     }
 
     /**
+     * INT-1980: Whether a path that a user or a remote member names lies in the system directory of a folder
+     * ({@link Constants#POWERFOLDER_SYSTEM_SUBDIR}): the database, archive, permission snapshot and upload forms of
+     * the server - its own state, never content. Asked by every user-initiated read and write, never by the server's
+     * own writes.
+     * <p>
+     * A segment counts in every spelling a file system may resolve to that directory: any case, percent-encoded,
+     * Unicode compatibility forms and ignorable format characters, trailing dots and spaces and an NTFS stream suffix
+     * (Windows drops them), the 8.3 short name. Slashes and backslashes both separate. Any segment counts, also one a
+     * later ".." leaves again - nothing a user does passes through the system directory.
+     *
+     * @param path a relative name, or a path relative to a folder or to the store of folders. Null is none.
+     * @return true if one of its segments names the system directory.
+     */
+    public static boolean isInSystemSubDir(String path) {
+        // Decoded up to three times in all: a name may arrive encoded once more than its channel decodes.
+        return isInSystemSubDir(path, 3);
+    }
+
+    private static boolean isInSystemSubDir(String path, int decodes) {
+        if (path == null) {
+            return false;
+        }
+        int start = 0;
+        for (int i = 0; i <= path.length(); i++) {
+            if (i == path.length() || path.charAt(i) == '/' || path.charAt(i) == '\\') {
+                if (i > start && namesSystemSubDir(path, start, i, decodes)) {
+                    return true;
+                }
+                start = i + 1;
+            }
+        }
+        return false;
+    }
+
+    /** The 8.3 short name prefix Windows generates for the system directory: six chars without the dot and "~". */
+    private static final String SYSTEM_SUBDIR_SHORT_PREFIX;
+    static {
+        String longName = Constants.POWERFOLDER_SYSTEM_SUBDIR.replaceFirst("^\\.+", "");
+        SYSTEM_SUBDIR_SHORT_PREFIX = longName.substring(0, Math.min(6, longName.length())) + '~';
+    }
+
+    private static boolean namesSystemSubDir(String path, int start, int end, int decodes) {
+        for (int i = start; i < end; i++) {
+            char c = path.charAt(i);
+            if (c == '%' || c > 0x7F) {
+                return namesSystemSubDir(path.substring(start, end), decodes);
+            }
+        }
+        // Plain ASCII, the sync's every file: compared in place, no copy
+        return isSystemSubDirName(path, start, end);
+    }
+
+    private static boolean namesSystemSubDir(String segment, int decodes) {
+        String candidate = segment;
+        while (true) {
+            String name = withoutCompatibilityForms(candidate);
+            if (isSystemSubDirName(name, 0, name.length())) {
+                return true;
+            }
+            if (decodes-- <= 0 || candidate.indexOf('%') < 0) {
+                return false;
+            }
+            try {
+                String decoded = java.net.URLDecoder.decode(candidate, "UTF-8");
+                if (decoded.equals(candidate)) {
+                    return false;
+                }
+                candidate = decoded;
+            } catch (IllegalArgumentException | UnsupportedEncodingException e) {
+                return false;
+            }
+            // A decoded separator splits again - with the decodes left, so nesting costs no more
+            if (candidate.indexOf('/') >= 0 || candidate.indexOf('\\') >= 0) {
+                return isInSystemSubDir(candidate, decodes);
+            }
+        }
+    }
+
+    /** The name in Unicode compatibility form without invisible format chars - itself if it has none to change. */
+    private static String withoutCompatibilityForms(String name) {
+        boolean ascii = true;
+        for (int i = 0; ascii && i < name.length(); i++) {
+            ascii = name.charAt(i) <= 0x7F;
+        }
+        if (ascii) {
+            return name;
+        }
+        // Umlauts and CJK names are normalized already: a quick check, no copy
+        boolean unchanged = java.text.Normalizer.isNormalized(name, java.text.Normalizer.Form.NFKC);
+        for (int i = 0; unchanged && i < name.length(); i += Character.charCount(name.codePointAt(i))) {
+            unchanged = Character.getType(name.codePointAt(i)) != Character.FORMAT;
+        }
+        if (unchanged) {
+            return name;
+        }
+        String normalized = java.text.Normalizer.normalize(name, java.text.Normalizer.Form.NFKC);
+        StringBuilder visible = new StringBuilder(normalized.length());
+        for (int i = 0; i < normalized.length(); i += Character.charCount(normalized.codePointAt(i))) {
+            int c = normalized.codePointAt(i);
+            if (Character.getType(c) != Character.FORMAT) {
+                visible.appendCodePoint(c);
+            }
+        }
+        return visible.toString();
+    }
+
+    private static boolean isSystemSubDirName(String name, int start, int end) {
+        // NTFS: "name:stream" and "name::$INDEX_ALLOCATION" address the name itself.
+        int stop = start;
+        while (stop < end && name.charAt(stop) != ':') {
+            stop++;
+        }
+        // Windows drops trailing dots and spaces
+        while (stop > start && (name.charAt(stop - 1) == '.' || Character.isWhitespace(name.charAt(stop - 1)))) {
+            stop--;
+        }
+        int length = stop - start;
+        String systemSubDir = Constants.POWERFOLDER_SYSTEM_SUBDIR;
+        if (length == systemSubDir.length() && name.regionMatches(true, start, systemSubDir, 0, length)) {
+            return true;
+        }
+        int prefix = SYSTEM_SUBDIR_SHORT_PREFIX.length();
+        if (length <= prefix || !name.regionMatches(true, start, SYSTEM_SUBDIR_SHORT_PREFIX, 0, prefix)) {
+            return false;
+        }
+        for (int i = start + prefix; i < stop; i++) {
+            if (!Character.isDigit(name.charAt(i))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Do not scan POWERFOLDER_SYSTEM_SUBDIR (".PowerFolder").
      *
      * @param file   Guess what
