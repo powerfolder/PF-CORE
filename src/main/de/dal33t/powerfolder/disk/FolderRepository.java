@@ -60,6 +60,7 @@ import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.BiPredicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -127,6 +128,12 @@ public class FolderRepository extends PFComponent implements Runnable {
      * A list of folder base directories that have been removed in the past.
      */
     private final Set<Path> ignoredFolderDirectories = new CopyOnWriteArraySet<Path>();
+
+    /**
+     * INT-1983: decides whether a folder may have its base at a place - a server allows only its storage roots. Asked
+     * before a base is created, mounted or moved to. Unset on a client: there the user puts folders where he wants.
+     */
+    private volatile BiPredicate<FolderInfo, Path> basePathGuard;
 
     /**
      * Mutex for the periodical looking for new folders / removing folders not
@@ -1097,6 +1104,10 @@ public class FolderRepository extends PFComponent implements Runnable {
      */
     public Folder createFolder(FolderInfo folderInfo,
                                FolderSettings folderSettings) {
+        // INT-1983: before any directory is created. A subfolder's base is checked where the folder is created
+        if (!folderInfo.isSubFolder()) {
+            requireAllowedBase(folderInfo, folderSettings.getLocalBaseDir());
+        }
         try {
             if (ConfigurationEntry.FOLDER_CREATE_USE_EXISTING
                     .getValueBoolean(getController())) {
@@ -1127,6 +1138,31 @@ public class FolderRepository extends PFComponent implements Runnable {
         }
 
         return folder;
+    }
+
+    /**
+     * INT-1983: installs the check every new, mounted or moved-to folder base has to pass - see {@link #basePathGuard}.
+     *
+     * @param basePathGuard answers whether the folder may have its base at the path, {@code null} allows every place
+     */
+    public void setBasePathGuard(BiPredicate<FolderInfo, Path> basePathGuard) {
+        this.basePathGuard = basePathGuard;
+    }
+
+    /**
+     * INT-1983: whether the {@link #basePathGuard} allows the folder its base at {@code baseDir}. Ask before anything
+     * irreversible happens; the guard logs a refusal with who asked.
+     */
+    public boolean allowsBase(FolderInfo folderInfo, Path baseDir) {
+        BiPredicate<FolderInfo, Path> guard = basePathGuard;
+        return guard == null || baseDir == null || guard.test(folderInfo, baseDir);
+    }
+
+    /** INT-1983: refuses a base the {@link #basePathGuard} does not allow - the caller only learns "not allowed". */
+    private void requireAllowedBase(FolderInfo folderInfo, Path baseDir) {
+        if (!allowsBase(folderInfo, baseDir)) {
+            throw new de.dal33t.powerfolder.security.SecurityException("Folder base path not allowed");
+        }
     }
 
     /**
@@ -1172,12 +1208,16 @@ public class FolderRepository extends PFComponent implements Runnable {
             }
         }
 
+        // INT-1983: the common path of all mounts - the base as it is finally used, before anything is created there
+        requireAllowedBase(folderInfo, folderSettings.getLocalBaseDir());
+
         // PFC-2226: Option to restrict new folder creation to the default
         // storage path.
         // Note, this is a last check. User should never get here because of
         // other checks.
-        if (ConfigurationEntry.FOLDER_CREATE_IN_BASEDIR_ONLY
-                .getValueBoolean(getController())) {
+        // INT-1983: not on a server - there the base path guard keeps folders anywhere below the folders base dir
+        boolean server = basePathGuard != null || ProUtil.isServerConfig(getController());
+        if (!server && ConfigurationEntry.FOLDER_CREATE_IN_BASEDIR_ONLY.getValueBoolean(getController())) {
             Path localBaseDirParent = folderSettings.getLocalBaseDir()
                     .getParent();
             if (localBaseDirParent != null) {
@@ -2679,6 +2719,10 @@ public class FolderRepository extends PFComponent implements Runnable {
         }
 
         targetPath = PathUtils.removeInvalidFilenameChars(targetPath);
+        // INT-1983: before any data moves. Refused like a busy target - nothing happens, the caller rolls back
+        if (!allowsBase(folder.getInfo(), targetPath)) {
+            return null;
+        }
 
         if (Files.exists(targetPath) && !PathUtils.isEmptyDir(targetPath)) {
             Path localBase = folder.getPhysicalDir();
