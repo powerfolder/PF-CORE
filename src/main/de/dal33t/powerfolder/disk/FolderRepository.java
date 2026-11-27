@@ -1975,8 +1975,9 @@ public class FolderRepository extends PFComponent implements Runnable {
         // storage path.
         // Note, this is a last check. User should never get here because of
         // other checks.
-        if (ConfigurationEntry.FOLDER_CREATE_IN_BASEDIR_ONLY
-                .getValueBoolean(getController())) {
+        // INT-1983: not on a server - there the base path guard keeps folders anywhere below the folders base dir
+        boolean server = basePathGuard != null || ProUtil.isServerConfig(getController());
+        if (!server && ConfigurationEntry.FOLDER_CREATE_IN_BASEDIR_ONLY.getValueBoolean(getController())) {
             Path localBaseDirParent = folderSettings.getLocalBaseDir()
                     .getParent();
             if (localBaseDirParent != null) {
