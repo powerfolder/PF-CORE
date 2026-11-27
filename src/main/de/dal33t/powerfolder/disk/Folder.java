@@ -48,6 +48,7 @@ import de.dal33t.powerfolder.util.pattern.DefaultExcludes;
 import java.io.*;
 import java.nio.file.*;
 import java.nio.file.DirectoryStream.Filter;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.UserPrincipal;
@@ -2064,10 +2065,23 @@ public class Folder extends PFComponent {
         Reject.ifBlank(targetLocation, "targetLocation");
         Reject.ifTrue(isSubFolder(), this + ": Copying subfolders along is done from the top folder");
 
-        Path sourcePath = getLocalBase().resolve(sourceLocation);
-        Path destination = getLocalBase().resolve(targetLocation);
+        // INT-1978: both ends are places inside this folder, and the copy never lands inside what it copies
+        Path sourcePath = resolveLocation(sourceLocation);
+        Path destination = resolveLocation(targetLocation);
+        if (sourcePath == null || destination == null || destination.startsWith(sourcePath)) {
+            logWarning(this + ": Refused to copy " + sourceLocation + " to " + targetLocation
+                + " - not a place inside this folder");
+            return null;
+        }
         if (Files.notExists(sourcePath)) {
             logWarning(this + ": Unable to copy " + sourceLocation + " - not on disk");
+            return null;
+        }
+        // Only the system directories are left out - the content behind a barrier is what the copy is about here.
+        Filter<Path> systemDirs = path -> path.getFileName() != null
+            && Constants.POWERFOLDER_SYSTEM_SUBDIR.equals(path.getFileName().toString());
+        if (linksOutOf(sourcePath, systemDirs)) {
+            logWarning(this + ": Refused to copy " + sourceLocation + " - it holds a link that leads out of it");
             return null;
         }
         // The barriers inside the source, deepest last: a nested one is shared after the one above it,
@@ -2075,10 +2089,7 @@ public class Folder extends PFComponent {
         List<FolderInfo> barriers = interruptedSubFoldersIn(sourceLocation);
         try {
             watcher.addIgnoreFile(FileInfoFactory.lookupInstance(this, destination));
-            // Only the system directories are left out - the content behind a barrier is what the copy
-            // is about here.
-            PathUtils.recursiveCopyVisitor(sourcePath, destination, path -> path.getFileName() != null
-                    && Constants.POWERFOLDER_SYSTEM_SUBDIR.equals(path.getFileName().toString()));
+            PathUtils.recursiveCopyVisitor(sourcePath, destination, systemDirs);
         } catch (IOException e) {
             logWarning(this + ": Unable to copy " + sourceLocation + " to " + destination + ". " + e);
             return null;
@@ -2115,6 +2126,141 @@ public class Folder extends PFComponent {
         logInfo(this + ": Copied " + sourceLocation + " to " + targetLocation + " - " + created.size()
             + " of " + barriers.size() + " interrupted subfolder(s) reproduced at the copy");
         return created;
+    }
+
+    /**
+     * INT-1978: Whether {@code location} is spelled the way a folder names its content - relative, '/'-separated,
+     * without empty, '.' or '..' parts and outside the system directory, in any case and with the trailing dots and
+     * blanks Windows drops, without control characters. Permissions are resolved on exactly this string, so it must
+     * not name any other place. Stricter than {@link FileInfo#isSafeRelativeName}, which it builds on.
+     */
+    public static boolean isPlainLocation(String location) {
+        if (StringUtils.isBlank(location) || !FileInfo.isSafeRelativeName(location)) {
+            return false;
+        }
+        // No file name needs one, and a line break would forge lines in the log of a refusal
+        if (location.chars().anyMatch(c -> c < 0x20 || c == 0x7F)) {
+            return false;
+        }
+        // On Windows a backslash separates and a colon names a drive or a stream
+        if ("\\".equals(FileSystems.getDefault().getSeparator())
+            && (location.indexOf('\\') >= 0 || location.indexOf(':') >= 0))
+        {
+            return false;
+        }
+        for (String part : location.split("/", -1)) {
+            if (withoutTrailingDots(part).isEmpty() || isSystemDirName(part)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** INT-1978: {@code .PowerFolder} as the file system may read it - any case, trailing dots and blanks dropped. */
+    private static boolean isSystemDirName(String name) {
+        return Constants.POWERFOLDER_SYSTEM_SUBDIR.equalsIgnoreCase(withoutTrailingDots(name));
+    }
+
+    private static String withoutTrailingDots(String name) {
+        int end = name.length();
+        while (end > 0 && (name.charAt(end - 1) == '.' || name.charAt(end - 1) == ' ')) {
+            end--;
+        }
+        return name.substring(0, end);
+    }
+
+    /**
+     * INT-1978: The place {@code location} names below the local base of this folder, or {@code null} when it names
+     * none: not a {@link #isPlainLocation plain location}, the base itself, outside of it, or through a link. Every
+     * part that exists already is checked, so a place that does not exist yet is judged by its nearest existing
+     * parent.
+     */
+    public Path resolveLocation(String location) {
+        if (!isPlainLocation(location)) {
+            return null;
+        }
+        try {
+            Path base = getLocalBase().toAbsolutePath().normalize();
+            Path path = base.resolve(location).normalize();
+            if (!path.startsWith(base) || path.equals(base)) {
+                return null;
+            }
+            Path existing = null;
+            Path current = base;
+            for (Path part : base.relativize(path)) {
+                current = current.resolve(part);
+                if (!Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
+                    break;
+                }
+                if (Files.isSymbolicLink(current)) {
+                    return null;
+                }
+                existing = current;
+            }
+            if (existing != null) {
+                /* Junctions are no symbolic links, and on Windows another case or a short name reaches the same
+                 * directory - the real path has to be the very place the permissions were resolved for */
+                Path realBase = base.toRealPath();
+                Path real = existing.toRealPath();
+                if (!real.startsWith(realBase)
+                    || !realBase.relativize(real).toString().equals(base.relativize(existing).toString()))
+                {
+                    return null;
+                }
+            }
+            return path;
+        } catch (IOException | InvalidPathException e) {
+            return null;
+        }
+    }
+
+    /**
+     * INT-1978: Whether {@code dir}, or something below it, leads out of it - a link or junction pointing elsewhere,
+     * or a device, pipe or socket. The copy follows links, so what it reaches must be what was checked. What the copy
+     * leaves out ({@code skipDirectory}) is not looked at. On Windows every reparse point is "other", deduplicated
+     * and tiered files as well - there only where it leads counts.
+     */
+    private static boolean linksOutOf(Path dir, Filter<Path> skipDirectory) {
+        try {
+            // The real place of the name, not of what it points to - a link as the copied item itself leads out
+            Path absolute = dir.toAbsolutePath().normalize();
+            Path parent = absolute.getParent();
+            Path realDir = parent != null ? parent.toRealPath().resolve(absolute.getFileName()) : absolute.toRealPath();
+            boolean windows = OSUtil.isWindowsSystem();
+            boolean[] out = {false};
+            Files.walkFileTree(dir, new SimpleFileVisitor<Path>() {
+                @Override
+                public FileVisitResult preVisitDirectory(Path path, BasicFileAttributes attrs) throws IOException {
+                    if (!path.equals(dir) && skipDirectory.accept(path)) {
+                        return FileVisitResult.SKIP_SUBTREE;
+                    }
+                    return visitFile(path, attrs);
+                }
+
+                @Override
+                public FileVisitResult visitFile(Path path, BasicFileAttributes attrs) {
+                    if (attrs.isOther() && !attrs.isDirectory() && !windows) {
+                        out[0] = true;
+                    } else if (attrs.isSymbolicLink() || attrs.isOther()) {
+                        try {
+                            out[0] = !path.toRealPath().startsWith(realDir);
+                        } catch (IOException e) {
+                            out[0] = true;
+                        }
+                    }
+                    return out[0] ? FileVisitResult.TERMINATE : FileVisitResult.CONTINUE;
+                }
+
+                @Override
+                public FileVisitResult visitFileFailed(Path path, IOException e) {
+                    out[0] = true;
+                    return FileVisitResult.TERMINATE;
+                }
+            });
+            return out[0];
+        } catch (IOException e) {
+            return true;
+        }
     }
 
     /**
@@ -2172,10 +2318,16 @@ public class Folder extends PFComponent {
         Reject.ifFalse(Files.exists(sourceFilePath), sourceFilePath + " does not exist");
         Reject.ifTrue(PathUtils.isSubdirectory(sourceFilePath, destinationFilePath),
                 destinationFilePath + " must not be a subdirectory of " + sourceFilePath);
+        // INT-1978: the copy follows links - none of them may take it out of what is copied
+        Filter<Path> notUserContent = notUserContent();
+        if (linksOutOf(sourceFilePath, notUserContent)) {
+            logWarning(this + ": Refused to copy " + sourceFile + " - it holds a link that leads out of it");
+            return false;
+        }
 
         try {
             watcher.addIgnoreFile(destinationFile);
-            PathUtils.recursiveCopyVisitor(sourceFilePath, destinationFilePath, notUserContent());
+            PathUtils.recursiveCopyVisitor(sourceFilePath, destinationFilePath, notUserContent);
             return true;
         } catch (IOException e) {
             logWarning(this + ": Unable to copy " + sourceFile +
@@ -2665,7 +2817,12 @@ public class Folder extends PFComponent {
             logWarning(this + ": Refusing to move into its own subtree: " + newLocation);
             return null;
         }
-        Path newBase = topFolder.getLocalBase().resolve(newLocation);
+        // INT-1978: the new place is inside the top folder - not absolute, no '..', no link, not the system directory
+        Path newBase = topFolder.resolveLocation(newLocation);
+        if (newBase == null) {
+            logWarning(this + ": Refusing to move to " + newLocation + " - not a place inside " + topFolder);
+            return null;
+        }
         if (Files.exists(newBase)) {
             logWarning(this + ": Refusing to move onto an existing directory " + newBase);
             return null;
