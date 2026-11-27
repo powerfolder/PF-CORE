@@ -67,6 +67,9 @@ public class FileArchiverImpl implements FileArchiver {
     private static final String SIZE_INFO_FILE = "Size";
     private static final String META_SUFFIX = ".meta";
     private static final String META_WRITING_SUFFIX = META_SUFFIX + ".writing";
+    // INT-1990: The archive metadata in the system directory of the folder holds the FileInfo of the version.
+    private static final Set<String> META_CLASSES =
+        LookAheadObjectInputStream.fileClasses("de.dal33t.powerfolder.light.");
 
     private final Path archiveDirectory;
     private volatile int versionsPerFile;
@@ -1021,8 +1024,8 @@ public class FileArchiverImpl implements FileArchiver {
         if (!Files.exists(metaFile)) {
             return null;
         }
-        // INT-1979/INT-1880: The archive lies in the folder - its files are not trusted to hold only a FileInfo
-        try (ObjectInputStream in = new LookAheadObjectInputStream(Files.newInputStream(metaFile))) {
+        // INT-1979/INT-1880/INT-1990: The archive lies in the folder - its metadata is read as a FileInfo only
+        try (ObjectInputStream in = LookAheadObjectInputStream.openFile(metaFile, META_CLASSES)) {
             Object value = in.readObject();
             if (value instanceof FileInfo) {
                 return (FileInfo) value;

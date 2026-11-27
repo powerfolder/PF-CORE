@@ -44,6 +44,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.function.BooleanSupplier;
 
@@ -56,6 +57,14 @@ import java.util.function.BooleanSupplier;
 public abstract class AbstractDownloadManager extends PFComponent implements
     DownloadManager
 {
+    /**
+     * INT-1990: The resume state in the system directory of the folder: the FileInfo and a list of the parts state and
+     * record. The parts tree nests as deep as it halves the range of a file.
+     */
+    static final Set<String> META_CLASSES = LookAheadObjectInputStream.fileClasses(
+        "de.dal33t.powerfolder.light.", FilePartsState.class.getName(), FilePartsRecord.class.getName(),
+        PartInfo.class.getName(), Partitions.class.getName(), Range.class.getName());
+    static final long META_MAX_DEPTH = 80;
 
     private enum InternalState {
         WAITING_FOR_SOURCE, WAITING_FOR_UPLOAD_READY, WAITING_FOR_FILEPARTSRECORD,
@@ -954,7 +963,7 @@ public abstract class AbstractDownloadManager extends PFComponent implements
             return;
         }
 
-        try (ObjectInputStream in = new ObjectInputStream(new BufferedInputStream(Files.newInputStream(mf)))) {
+        try (ObjectInputStream in = LookAheadObjectInputStream.openFile(mf, META_MAX_DEPTH, META_CLASSES)) {
             FileInfo fi = (FileInfo) in.readObject();
             if (fi.isVersionDateAndSizeIdentical(fileInfo)) {
                 List<?> content = (List<?>) in.readObject();
@@ -971,6 +980,9 @@ public abstract class AbstractDownloadManager extends PFComponent implements
                 deleteMetaData();
             }
         } catch (Exception e) {
+            if (e instanceof InvalidClassException) {
+                logWarning(mf + ": Unable to resume download of " + getFileInfo().toDetailString() + ". " + e);
+            }
             remotePartRecord = null;
             filePartsState = null;
             deleteMetaData();
