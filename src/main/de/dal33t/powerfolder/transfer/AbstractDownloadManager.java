@@ -60,9 +60,8 @@ public abstract class AbstractDownloadManager extends PFComponent implements
      * INT-1990: The resume state in the system directory of the folder: the FileInfo and a list of the parts state and
      * record. The parts tree nests as deep as it halves the range of a file.
      */
-    static final Set<String> META_CLASSES = LookAheadObjectInputStream.fileClasses(
-        "de.dal33t.powerfolder.light.", FilePartsState.class.getName(), FilePartsRecord.class.getName(),
-        PartInfo.class.getName(), Partitions.class.getName(), Range.class.getName());
+    static final Set<String> META_CLASSES = FileInfo.fileClasses(FilePartsState.class.getName(),
+        FilePartsRecord.class.getName(), PartInfo.class.getName(), Partitions.class.getName(), Range.class.getName());
     static final long META_MAX_DEPTH = 80;
 
     private enum InternalState {

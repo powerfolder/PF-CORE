@@ -64,8 +64,7 @@ public class FileArchiverImpl implements FileArchiver {
     private static final String META_SUFFIX = ".meta";
     private static final String META_WRITING_SUFFIX = META_SUFFIX + ".writing";
     // INT-1990: The archive metadata in the system directory of the folder holds the FileInfo of the version.
-    private static final Set<String> META_CLASSES =
-        LookAheadObjectInputStream.fileClasses("de.dal33t.powerfolder.light.");
+    static final Set<String> META_CLASSES = FileInfo.fileClasses();
 
     private final Path archiveDirectory;
     private volatile int versionsPerFile;
