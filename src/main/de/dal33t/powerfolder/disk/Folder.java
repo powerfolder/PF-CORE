@@ -1973,9 +1973,11 @@ public class Folder extends PFComponent {
             diskItemFilter);
     }
 
-    /** INT-1990: The folder database holds FileInfos, MemberInfos, a list and a date - nothing else is read. */
-    private static final Set<String> DB_CLASSES =
-        LookAheadObjectInputStream.fileClasses("de.dal33t.powerfolder.light.");
+    /**
+     * INT-1990: The folder database holds FileInfos, MemberInfos, a list and a date - nothing else is read. A FileInfo
+     * of a server may hold its account under the class name of earlier versions.
+     */
+    static final Set<String> DB_CLASSES = FileInfo.fileClasses();
 
     /**
      * Loads the folder database from disk

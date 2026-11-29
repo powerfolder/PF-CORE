@@ -17,9 +17,12 @@
  */
 package de.dal33t.powerfolder.transfer;
 
+import de.dal33t.powerfolder.light.AccountInfo;
 import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.light.FileInfoFactory;
 import de.dal33t.powerfolder.light.FolderInfoFactory;
+import de.dal33t.powerfolder.security.FolderPermission;
+import de.dal33t.powerfolder.security.NullAccountFiles;
 import de.dal33t.powerfolder.util.LookAheadObjectInputStream;
 import de.dal33t.powerfolder.util.PathUtils;
 import de.dal33t.powerfolder.util.Range;
@@ -84,6 +87,24 @@ public class DownloadMetaFileTest {
         }
     }
 
+    /** A download from a server: earlier versions stored its account under the name of an anonymous class. */
+    @Test
+    public void resumeStateWithTheAccountOfAServerIsRead() throws Exception {
+        FileInfo fInfo = FileInfoFactory.unmarshallExistingFile(FolderInfoFactory.newTopFolderForTest("int1990"),
+            "a.bin", null, 10L, null, NullAccountFiles.legacyAccount(), new Date(5000), 1, null, false, null);
+        Path file = dir.resolve("legacy-meta");
+        try (ObjectOutputStream out = NullAccountFiles.legacyStream(Files.newOutputStream(file))) {
+            out.writeObject(fInfo);
+            out.writeObject(new LinkedList<>());
+        }
+        try (ObjectInputStream in = openMeta(file)) {
+            AccountInfo account = ((FileInfo) in.readObject()).getModifiedByAccount();
+            assertSame(AccountInfo.class, account.getClass());
+            assertNull(account.getOID());
+            assertEquals(List.of(), in.readObject());
+        }
+    }
+
     @Test
     public void foreignClassIsRefused() throws Exception {
         Path file = write(new LinkedList<>(List.of(new URL("http://localhost/"))));
@@ -92,6 +113,19 @@ public class DownloadMetaFileTest {
             fail("Read although refused: " + read);
         } catch (InvalidClassException e) {
             // Expected
+        }
+    }
+
+    /** Of its package only the account of a server passes, under its class name of earlier versions. */
+    @Test
+    public void otherSecurityClassIsRefused() throws Exception {
+        Path file = write(new LinkedList<>(List.of(FolderPermission.read(FolderInfoFactory.newTopFolderForTest(
+            "int1994")))));
+        try (ObjectInputStream in = openMeta(file)) {
+            Object read = in.readObject();
+            fail("Read although refused: " + read);
+        } catch (InvalidClassException e) {
+            // expected
         }
     }
 

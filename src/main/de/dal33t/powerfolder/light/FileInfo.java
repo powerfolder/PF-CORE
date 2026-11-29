@@ -30,6 +30,7 @@ import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.disk.FolderRepository;
 import de.dal33t.powerfolder.disk.Lock;
 import de.dal33t.powerfolder.protocol.FileInfoProto;
+import de.dal33t.powerfolder.security.SecurityManagerClient;
 import de.dal33t.powerfolder.util.*;
 import de.dal33t.powerfolder.util.os.OSUtil;
 
@@ -42,6 +43,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.Date;
 import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -75,6 +77,19 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
     public static final String PROPERTYNAME_VERSION = "version";
     public static final String PROPERTYNAME_DELETED = "deleted";
     public static final String PROPERTYNAME_FOLDER_INFO = "folderInfo";
+
+    /**
+     * INT-1990/INT-1994: The classes of a file of FileInfos (folder database, archive and download metadata) for
+     * {@link LookAheadObjectInputStream#openFile}: the light classes, the account of a server under its class name of
+     * earlier versions (read as a plain account) and the given classes.
+     */
+    public static Set<String> fileClasses(String... classes) {
+        String[] all = new String[classes.length + 2];
+        all[0] = "de.dal33t.powerfolder.light.";
+        all[1] = SecurityManagerClient.LEGACY_NULL_ACCOUNT_CLASS;
+        System.arraycopy(classes, 0, all, 2, classes.length);
+        return LookAheadObjectInputStream.fileClasses(all);
+    }
 
     private static final long serialVersionUID = 100L;
 
