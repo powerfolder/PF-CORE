@@ -298,6 +298,10 @@ public class UtilTest {
         assertFalse(Util.isValidEmail("Test@Test"));
         assertFalse(Util.isValidEmail("tes\"t@test'.com"));
 
+        // PFS-4215: a mail to an address with umlauts never arrives - in the local part nor in the domain
+        assertFalse(Util.isValidEmail("\u00e4bc@example.com"));
+        assertFalse(Util.isValidEmail("abc@ex\u00e4mple.com"));
+        assertFalse(Util.isValidEmail("ABC@EX\u00c4MPLE.COM"));
     }
 
     @Test
