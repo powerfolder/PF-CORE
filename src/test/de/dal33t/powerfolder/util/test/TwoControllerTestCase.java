@@ -135,17 +135,16 @@ public abstract class TwoControllerTestCase {
         Files.createDirectories(Paths.get("build/test/ControllerBart"));
         Files.createDirectories(Paths.get("build/test/ControllerLisa"));
 
-        // Copy fresh configs (with free ephemeral ports, see copyConfigWithFreePort)
+        // Copy fresh configs (with free ephemeral ports, see copyConfigWithFreePort) and start the controllers. Each
+        // config is copied right before its controller starts: a port picked before Bart's start (30 s and more on a
+        // loaded runner) can be taken by another socket before Lisa binds it.
         TestHelper.copyConfigWithFreePort(
             Paths.get("src/test-resources/ControllerBart.config"),
             Paths.get("build/test/ControllerBart/PowerFolder.config"));
+        startControllerBart();
         TestHelper.copyConfigWithFreePort(
             Paths.get("src/test-resources/ControllerLisa.config"),
             Paths.get("build/test/ControllerLisa/PowerFolder.config"));
-
-        // Start controllers
-        //System.out.println("-------------- Starting Controllers ----------------");
-        startControllerBart();
         startControllerLisa();
 
         ConfigurationEntry.SERVER_FEDERATION_ENABLED.setValue(getContollerBart(), false);
