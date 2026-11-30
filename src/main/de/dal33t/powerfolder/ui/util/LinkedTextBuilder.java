@@ -38,7 +38,7 @@ import de.dal33t.powerfolder.util.StringUtils;
 public class LinkedTextBuilder {
 
     /** PF-1968: width in pixels a line of dialog text wraps at, as in the Cryptomator dialog */
-    static final int TEXT_WIDTH = 420;
+    static final int TEXT_WIDTH = 546;
 
     /**
      * All lines starting with http:// are transformed into linkLabels.
@@ -84,7 +84,8 @@ public class LinkedTextBuilder {
             return label;
         }
         String html = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-        label.setText("<html><body style='width: " + TEXT_WIDTH + "px'>" + html + "</body></html>");
+        // Swing's HTML draws a CSS px as 1.3 pixels, a pt as one
+        label.setText("<html><body style='width: " + TEXT_WIDTH + "pt'>" + html + "</body></html>");
         // Screen readers read the sentence, not the markup
         label.getAccessibleContext().setAccessibleName(line);
         return label;
