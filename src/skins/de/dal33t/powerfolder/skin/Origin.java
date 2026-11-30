@@ -27,7 +27,7 @@ import java.util.Properties;
 import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.ui.util.Icons;
 
-public class Origin extends AbstractSyntheticaSkin {
+public class Origin extends AbstractSkin {
     public static String ICON_PROPERTIES_FILENAME = "de/dal33t/powerfolder/skin/origin/icons.properties";
 
     public static final String NAME = "Origin";

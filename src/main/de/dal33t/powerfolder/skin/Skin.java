@@ -19,10 +19,8 @@
  */
 package de.dal33t.powerfolder.skin;
 
-import java.text.ParseException;
 import java.util.Properties;
 
-import javax.swing.LookAndFeel;
 
 /**
  * Interface which describes the information that can be retrieved from a skin,
@@ -37,12 +35,6 @@ public interface Skin {
      */
     String getName();
 
-    /**
-     * @return LookAndFeel.
-     * @throws ParseException
-     *             If something went wrong on parsing the skin.
-     */
-    LookAndFeel getLookAndFeel() throws ParseException;
 
     /**
      * @return icon properties to use. Return <code>null</code> if default set

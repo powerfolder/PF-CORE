@@ -33,8 +33,7 @@ import de.dal33t.powerfolder.ui.action.BaseAction;
 import de.dal33t.powerfolder.ui.util.CursorUtils;
 
 /**
- * Class showing image button with no border, except when hover or pressed. Uses
- * Synthetica features to do border.
+ * Class showing image button with no border, except when hover or pressed.
  */
 public class JToggleButtonMini extends JToggleButton {
 

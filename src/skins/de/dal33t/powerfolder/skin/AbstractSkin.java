@@ -20,37 +20,23 @@
 package de.dal33t.powerfolder.skin;
 
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Properties;
 
-import de.dal33t.powerfolder.ui.util.Icons;
+/**
+ * Base class for own skins. The client always runs FlatLaf (light or dark, following the OS); a skin contributes its
+ * icons and its brand colour.
+ */
+public abstract class AbstractSkin implements Skin {
 
-public class LightSky extends AbstractSyntheticaSkin {
-    public static String ICON_PROPERTIES_FILENAME = "de/dal33t/powerfolder/skin/lightsky/icons.properties";
+    public abstract Properties getIconsProperties();
 
-    public static final String NAME = "Light Sky";
+    public abstract String getName();
 
-    @Override
-    public String getName() {
-        return NAME;
-    }
+    public abstract String getID();
 
-    @Override
-    public String getID() {
-        return "LightSky";
-    }
-
-    @Override
-    public Properties getIconsProperties() {
-        Properties p = new Properties();
-        Properties my = Icons.loadProperties(ICON_PROPERTIES_FILENAME);
-        p.putAll(my);
-        return p;
-    }
-
-    @Override
-    public Path getDefaultSynthXMLPath() {
-        return Paths.get("/de/dal33t/powerfolder/skin/lightsky/synth.xml");
-    }
-
+    /**
+     * @return the classpath path of the skin's synth.xml. Only its "Primary color" BACKGROUND entry is read: it
+     *         becomes the FlatLaf accent colour (see {@code LookAndFeelSupport}).
+     */
+    public abstract Path getDefaultSynthXMLPath();
 }

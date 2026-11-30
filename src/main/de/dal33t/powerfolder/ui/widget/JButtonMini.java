@@ -36,8 +36,7 @@ import de.dal33t.powerfolder.event.WeakPropertyChangeListener;
 import de.dal33t.powerfolder.ui.util.CursorUtils;
 
 /**
- * Class showing image button with no border, except when hover or pressed. Uses
- * Synthetica features to do border.
+ * Class showing image button with no border, except when hover or pressed.
  */
 public class JButtonMini extends JButton {
 

@@ -9,8 +9,6 @@
     <libelement value="jar://$MODULE_DIR$/lib/forms-1.2.0.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/validation-2.0.1.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/binding-2.0.6.jar!/" />
-    <libelement value="jar://$MODULE_DIR$/lib/synthetica.jar!/" />
-    <libelement value="jar://$MODULE_DIR$/lib/syntheticaAddons.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/hibernate-core-5.6.15.Final.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/jakarta.persistence-api-2.2.3.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/jboss-logging-3.4.3.Final.jar!/" />
@@ -489,24 +487,6 @@
       <library>
         <CLASSES>
           <root url="jar://$MODULE_DIR$/lib/squirrel-foundation-0.3.8.jar!/" />
-        </CLASSES>
-        <JAVADOC />
-        <SOURCES />
-      </library>
-    </orderEntry>
-    <orderEntry type="module-library" exported="">
-      <library>
-        <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/synthetica.jar!/" />
-        </CLASSES>
-        <JAVADOC />
-        <SOURCES />
-      </library>
-    </orderEntry>
-    <orderEntry type="module-library" exported="">
-      <library>
-        <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/syntheticaAddons.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />

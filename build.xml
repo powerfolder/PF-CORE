@@ -161,9 +161,6 @@ For creation of the installer:
 
 			<include name="annotations-16.0.1.jar" />
 
-			<include name="synthetica.jar" />
-			<include name="syntheticaAddons.jar" />
-
 			<!-- Modern flat Look and Feel (light + dark), PFI-93 UI modernization -->
 			<include name="flatlaf-3.5.4.jar" />
 
