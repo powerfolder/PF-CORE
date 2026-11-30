@@ -220,11 +220,14 @@ public class MainFrame extends PFUIComponent {
         JLabel textLine = new JLabel("Ag");
         textLine.setFont(loginActionLabel.getUIComponent().getFont());
         int lineHeight = textLine.getPreferredSize().height;
-        FormLayout accountLayout = new FormLayout("fill:pref:grow", "max(pref;" + lineHeight + "px), 3dlu, pref");
+        // PFC-3666: the no-quota text sits 1dlu under the name; the storage bar keeps its 3dlu (1dlu + 2dlu inset).
+        FormLayout accountLayout = new FormLayout("fill:pref:grow", "max(pref;" + lineHeight + "px), 1dlu, pref");
         accountLayout.setHonorsVisibility(false);
         PanelBuilder account = new PanelBuilder(accountLayout);
         account.add(loginActionLabel.getUIComponent(), cc.xy(1, 1));
-        account.add(usagePB, cc.xy(1, 3, "left, center"));
+        int barGap = com.jgoodies.forms.layout.Sizes.dialogUnitYAsPixel(2, usagePB);
+        account.add(usagePB, new CellConstraints(1, 3, 1, 1, CellConstraints.LEFT, CellConstraints.TOP,
+            new java.awt.Insets(barGap, 0, 0, 0)));
         account.add(noStorageText, cc.xy(1, 3));
         account.getPanel().setOpaque(false);
         builder.add(avatarLabel, cc.xy(1, 1, "center, center"));
