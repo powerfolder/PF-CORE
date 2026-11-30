@@ -1911,7 +1911,7 @@ public class Member extends PFComponent implements Comparable<Member> {
                         ConfigurationLoader
                             .processMessage(getController(), clr);
                     } else if (ConfigurationLoader.acceptsFromCluster(getController(), clr, getNick())) {
-                        // INT-1981: a server only with config.api.enabled in its own config file
+                        // INT-1981: a server only while config.api.enabled is on (PFS-6020: by default)
                         ConfigurationLoader.processMessage(getController(), clr);
                     }
                 } else {

@@ -71,7 +71,8 @@ public class ConfigurationLoader {
      * INT-1829: Keys only the node's own config file sets. They make the server run a command, so they are never
      * merged from a pre-configuration (config URL, installer file, Cluster.config) and never set by a
      * {@link ConfigurationLoadRequest} - whoever can push configuration must not choose that command. INT-1981: so is
-     * the switch for the generic configuration API. INT-1992: so is login.admin.client.enabled - server admin logins
+     * the switch for the generic configuration API - PFS-6020: switching it off comes from a pre-configuration too
+     * ({@link #isConfigApiSwitchedOff}). INT-1992: so is login.admin.client.enabled - server admin logins
      * over the client protocol, from any address. INT-1993: so are the admin account a server installs at start, the
      * maintenance folder that tells a server ran before, and the switch that lets it run with the default password.
      */
@@ -142,14 +143,25 @@ public class ConfigurationLoader {
     }
 
     /**
+     * PFS-6020: {@link ConfigurationEntry#CONFIG_API_ENABLED} switched off. Unlike the other local-only keys it is
+     * taken from a pre-configuration or Cluster.config too - the restrictive value only, so a cloud is locked down
+     * centrally.
+     */
+    static boolean isConfigApiSwitchedOff(String key, String value) {
+        return key != null && ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey().equals(key.trim()) && value != null
+            && "false".equalsIgnoreCase(value.trim());
+    }
+
+    /**
      * INT-1981: Drops the file-only keys from a configuration that does not come from the node's own config file.
+     * PFS-6020: config.api.enabled=false stays.
      *
      * @return the number of keys dropped
      */
     public static int removeFileOnly(Properties config) {
         int n = 0;
         for (String key : config.stringPropertyNames()) {
-            if (isFileOnly(key)) {
+            if (isFileOnly(key) && !isConfigApiSwitchedOff(key, config.getProperty(key))) {
                 config.remove(key);
                 n++;
             }
@@ -644,6 +656,15 @@ public class ConfigurationLoader {
 
             // PFC-2747 / PFS-1574
             if (key.endsWith(SUFFIX_OVERWRITE)) {
+                continue;
+            }
+            // PFS-6020: switching the config API off always wins, also over the own config file and without .overwrite
+            if (isConfigApiSwitchedOff(key, value)) {
+                if (!isConfigApiSwitchedOff(key, targetConfig.getProperty(key))) {
+                    targetConfig.setProperty(key, "false");
+                    LOG.info(key + ": Switched off by the pre-configuration");
+                    n++;
+                }
                 continue;
             }
             // INT-1829

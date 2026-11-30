@@ -24,8 +24,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * INT-1981: database, plugin, script and folder directory settings and the switch config.api.enabled only come from
- * the node's own config file. A server takes a SetConfig from another node only with the switch on, and never for a
- * file-only key. No value is ever logged.
+ * the node's own config file (PFS-6020: switching it off also from a pre-configuration). A server takes a SetConfig
+ * from another node only with the switch on, and never for a file-only key. No value is ever logged.
  */
 public class ConfigurationLoaderFileOnlyTest {
 
@@ -94,14 +94,35 @@ public class ConfigurationLoaderFileOnlyTest {
         assertTrue(ConfigurationLoader.isLocalOnly(SWITCH));
         assertTrue(ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller), "PFS-6020: missing entry = on");
 
-        // Never merged from a pre-configuration, config URL or Cluster.config
+        // Switching on never comes from a pre-configuration, config URL or Cluster.config - an own false stays
+        config.setProperty(SWITCH, "false");
         Properties pre = new Properties();
         pre.setProperty(SWITCH, "true");
         pre.setProperty(SWITCH + ConfigurationLoader.SUFFIX_OVERWRITE, "true");
         pre.setProperty("web.title", "Remote");
         ConfigurationLoader.mergeConfigs(pre, config, true);
-        assertFalse(config.containsKey(SWITCH));
+        assertEquals("false", config.getProperty(SWITCH));
+        assertFalse(ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller));
         assertEquals("Remote", config.getProperty("web.title"));
+    }
+
+    /** PFS-6020: switching off comes from a pre-configuration or Cluster.config - the cloud is locked down centrally */
+    @Test
+    public void switchOffComesFromThePreConfiguration() {
+        config.setProperty(SWITCH, "true");
+        Properties pre = new Properties();
+        pre.setProperty(SWITCH, " FALSE ");
+        assertEquals(1, ConfigurationLoader.mergeConfigs(pre, config, false), "Also without overwrite");
+        assertFalse(ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller));
+
+        Properties empty = new Properties();
+        assertEquals(1, ConfigurationLoader.mergeConfigs(pre, empty, false));
+        assertEquals("false", empty.getProperty(SWITCH), "Missing entry switched off");
+
+        Properties cluster = new Properties();
+        cluster.setProperty(SWITCH, "false");
+        assertEquals(0, ConfigurationLoader.removeFileOnly(cluster), "Cluster.config keeps the off value");
+        assertEquals("false", cluster.getProperty(SWITCH));
     }
 
     /** INT-1992: never from a pre-configuration, config URL, Cluster.config or SetConfig - also with the API on */
