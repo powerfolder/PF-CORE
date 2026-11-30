@@ -32,8 +32,12 @@
             <os family="windows"/>
         </condition>
 
+        <!-- A variable that is defined but empty counts as not set -->
         <condition property="nvd.api.key.set">
-            <isset property="env.NVD_API_KEY"/>
+            <and>
+                <isset property="env.SECURITY_SCAN_NVD_API_KEY"/>
+                <not><equals arg1="${env.SECURITY_SCAN_NVD_API_KEY}" arg2=""/></not>
+            </and>
         </condition>
 
         <exec executable="${dc.executable}" failonerror="false" resultproperty="dc.result">
@@ -54,7 +58,7 @@
             <arg value="--disableAssembly"/>
             <arg value="--disableOssIndex"/>
             <arg value="--nvdApiKey" if:set="nvd.api.key.set"/>
-            <arg value="${env.NVD_API_KEY}" if:set="nvd.api.key.set"/>
+            <arg value="${env.SECURITY_SCAN_NVD_API_KEY}" if:set="nvd.api.key.set"/>
         </exec>
         <!-- The findings for the CI log, with the JDK's own XSLT - the runner has no jq -->
         <delete file="${reports.dir}/dependency-check-findings.txt"/>

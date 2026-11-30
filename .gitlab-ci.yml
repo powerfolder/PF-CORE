@@ -24,8 +24,9 @@ security-java-scan:
   variables:
     GIT_STRATEGY: clone
     CVSS_FAIL_THRESHOLD: "7"
-  # The fresh clone wipes tools/, so without a cache every run re-downloads the whole NVD (400k+ records, 40+ min
-  # without NVD_API_KEY) and is that long exposed to NVD hiccups and to stray kills on the shared runner.
+  # The fresh clone wipes tools/, so without a cache every run re-downloads the whole NVD (400k+ records,
+  # 40+ min without SECURITY_SCAN_NVD_API_KEY) and is that long exposed to NVD hiccups and to stray kills on the
+  # shared runner.
   # Keyed by the dependency-check version: a new version may change the database schema.
   cache:
     key: dependency-check-12.1.0
@@ -42,7 +43,10 @@ security-java-scan:
     # job needs no other tool: Ant unzips dependency-check itself, the JDK's XSLT lists the findings.
     - command -v ant >/dev/null || { apt-get update && apt-get install -y ant; }
     - mkdir -p reports
-    - if [ -z "$NVD_API_KEY" ]; then echo "NVD_API_KEY not set - NVD download is heavily rate limited"; fi
+    - |
+      if [ -z "$SECURITY_SCAN_NVD_API_KEY" ]; then
+        echo "SECURITY_SCAN_NVD_API_KEY not set - NVD download is heavily rate limited"
+      fi
   script:
     # The Ant target fails on findings and lists them in a text file (XSLT over the XML report, no jq needed).
     - |
