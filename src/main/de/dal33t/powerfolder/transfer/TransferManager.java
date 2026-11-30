@@ -22,6 +22,7 @@ package de.dal33t.powerfolder.transfer;
 import de.dal33t.powerfolder.*;
 import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.disk.FolderRepository;
+import de.dal33t.powerfolder.disk.SystemSubDirRefusals;
 import de.dal33t.powerfolder.disk.problem.NoSpaceOnFileStoreProblem;
 import de.dal33t.powerfolder.event.ListenerSupportFactory;
 import de.dal33t.powerfolder.event.TransferManagerEvent;
@@ -1175,8 +1176,7 @@ public class TransferManager extends PFComponent {
         }
         // INT-1980: nothing of the system directory is served
         if (Folder.namesSystemSubDir(dl.file)) {
-            logWarning(dl.file + ": Upload of the system directory refused to " + from.getNick() + " / "
-                + from.getAccountInfo());
+            SystemSubDirRefusals.refused(dl.file.getFolderInfo(), from, "upload", List.of(dl.file));
             return null;
         }
         Folder folder = dl.file
@@ -1682,7 +1682,7 @@ public class TransferManager extends PFComponent {
             }
             // INT-1980: nothing is downloaded into the system directory
             if (Folder.namesSystemSubDir(fInfo)) {
-                logWarning(fInfo + ": Download into the system directory refused");
+                SystemSubDirRefusals.refused(fInfo.getFolderInfo(), null, null, "download", List.of(fInfo));
                 return null;
             }
 

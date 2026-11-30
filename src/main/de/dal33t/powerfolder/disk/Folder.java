@@ -1287,7 +1287,7 @@ public class Folder extends PFComponent {
     private boolean scanDownloadFile0(FileInfo fInfo, Path tempFile, AccountInfo sourceAccount) {
         // INT-1980: a download never lands in the system directory
         if (namesSystemSubDir(fInfo)) {
-            logWarning(fInfo + ": Download into the system directory refused");
+            SystemSubDirRefusals.refused(currentInfo, null, null, "download", List.of(fInfo));
             return false;
         }
         // FIXME What happens if the file was locally modified before the
@@ -1966,7 +1966,7 @@ public class Folder extends PFComponent {
         // INT-1980: nothing in the system directory becomes a file of this folder - restore, upload or a request
         // for it from a member would otherwise make it one, and serve it.
         if (namesSystemSubDir(fInfo)) {
-            logWarning(fInfo + ": Skipped scan - inside the system directory");
+            SystemSubDirRefusals.refused(currentInfo, null, null, "scan", List.of(fInfo));
             return null;
         }
         Path file = getDiskFile(fInfo);
@@ -2165,7 +2165,7 @@ public class Folder extends PFComponent {
         }
         // INT-1980: nor a directory inside it, in any spelling - a member names them, the scanner never does
         if (namesSystemSubDir(dirInfo)) {
-            logWarning(dirInfo + ": Skipped scan - inside the system directory");
+            SystemSubDirRefusals.refused(currentInfo, null, null, "scan", List.of(dirInfo));
             return;
         }
 
@@ -2973,13 +2973,15 @@ public class Folder extends PFComponent {
             return fileInfos;
         }
         List<FileInfo> kept = new ArrayList<>(fileInfos.size());
+        List<FileInfo> refused = new ArrayList<>();
         for (FileInfo fInfo : fileInfos) {
-            if (!namesSystemSubDir(fInfo)) {
+            if (namesSystemSubDir(fInfo)) {
+                refused.add(fInfo);
+            } else {
                 kept.add(fInfo);
             }
         }
-        logWarning(this + ": Refused to store " + (fileInfos.size() - kept.size())
-            + " file(s) inside the system directory from " + member);
+        SystemSubDirRefusals.refused(currentInfo, member, "storing", refused);
         return kept;
     }
 
@@ -5254,7 +5256,7 @@ public class Folder extends PFComponent {
             }
             // INT-1980: no member deletes anything in the system directory
             if (namesSystemSubDir(remoteFile)) {
-                logWarning(remoteFile + ": Deletion inside the system directory refused from " + member);
+                SystemSubDirRefusals.refused(currentInfo, member, "deletion", List.of(remoteFile));
                 return;
             }
 
