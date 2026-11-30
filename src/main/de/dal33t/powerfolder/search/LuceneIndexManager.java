@@ -134,7 +134,7 @@ public class LuceneIndexManager extends PFComponent {
 
     /**
      * The fields a QUOTED phrase is searched in. The tags are among them: a tag is written as a phrase
-     * ("Hallo BVL 2") and putting it in quotes is the obvious way to ask for exactly it - which found
+     * ("Hello Tag 2") and putting it in quotes is the obvious way to ask for exactly it - which found
      * nothing at all while the tag field stood outside this list.
      */
     private static final String[] PHRASE_FIELDS =
@@ -401,7 +401,7 @@ public class LuceneIndexManager extends PFComponent {
 
     /**
      * PFS-5778: Opens the index in the background, on the bounded indexing pool (PFS-5311), so that the
-     * first search after a mount finds it open. Measured on narvi: without this the first search into a
+     * first search after a mount finds it open. Measured on the test system: without this the first search into a
      * workspace of 130 subfolders paid 0.5 s, into one of 200 already mounted subfolders 1.8 s, the
      * second one 0.1 s. The mount itself does not wait - that was the point of opening late. During the
      * first minute after start nothing is warmed up: thousands of folders mount then, and the indexing
@@ -2389,7 +2389,7 @@ public class LuceneIndexManager extends PFComponent {
 
         /* An index the next start throws away is not worth two fsyncs. commitAndRefresh() is one
          * and writer.close() is another, and both of them write an index that the rebuild will
-         * overwrite - the same reasoning the discard path already follows. narvi holds 7 425
+         * overwrite - the same reasoning the discard path already follows. the test system holds 7 425
          * interrupted subfolders after a migration, each of them an index of its own, and closing
          * them took 63 of the 70 seconds its shutdown lasted. */
         /* PFC-3536: the directory may be gone - deleted with the share it belonged to - and then there is

@@ -4514,7 +4514,7 @@ public class FolderRepository extends PFComponent implements Runnable {
      * <p>
      * The closing then runs side by side as well. Closing one index is a commit and a file handle,
      * a few milliseconds, and that is fine until a migration leaves thousands of interrupted
-     * subfolders behind, each of them a folder with an index of its own. narvi carries 7 425 of
+     * subfolders behind, each of them a folder with an index of its own. the test system carries 7 425 of
      * them, and closing them in sequence took 63 of the 70 seconds its shutdown lasted. Nothing
      * here waits on anything else, so the only reason it was slow is that it was serial.
      * <p>

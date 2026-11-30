@@ -133,7 +133,7 @@ public class AccountTest {
     }
 
     /**
-     * PFS-5510: mirrors the manually verified end-to-end scenario (localhost + narvi QA):
+     * PFS-5510: mirrors the manually verified end-to-end scenario (localhost + test system QA):
      * hans@powerfolder.com holds direct READ on the top folder "!Test!", the group "Schreibgruppe"
      * holds READ_WRITE on the shared subfolder "!Test!/Schreibrechte", and hans is a member of that
      * group. hans must be able to write inside "Schreibrechte" (root and deeper) while the rest of

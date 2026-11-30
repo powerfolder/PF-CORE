@@ -36,11 +36,11 @@ public class ProfilingTest {
     @Test
     public void testURISplit() {
         assertEquals("/webdav",
-                Profiling.shortenURI("/webdav/NAS/QNAP/CloudBackup/vm-store-daten/vm-store/Belege/5000/VM-Store/"));
+                Profiling.shortenURI("/webdav/NAS/QNAP/CloudBackup/shop-data/shop/receipts/5000/Shop/"));
         assertEquals("/webdav",
-                Profiling.shortenURI("/webdav/NAS/QNAP/CloudBackup/vm-store-daten/vm-store/Belege/5000/VM-Store"));
+                Profiling.shortenURI("/webdav/NAS/QNAP/CloudBackup/shop-data/shop/receipts/5000/Shop"));
         assertEquals("/webdav",
-                Profiling.shortenURI("/webdav/NAS/QNAP/CloudBackup/vm-store-daten/vm-store/Belege/"));
+                Profiling.shortenURI("/webdav/NAS/QNAP/CloudBackup/shop-data/shop/receipts/"));
         assertEquals("/webdav", Profiling.shortenURI("/webdav/NAS/"));
         assertEquals("/webdav", Profiling.shortenURI("/webdav/NAS"));
         assertEquals("/webdav", Profiling.shortenURI("/webdav/"));

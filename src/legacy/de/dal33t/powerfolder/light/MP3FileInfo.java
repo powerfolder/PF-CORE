@@ -22,7 +22,7 @@ package de.dal33t.powerfolder.light;
 /**
  * Detailed file info for a MP3 file
  * 
- * @author <a href="mailto:jan@van-oosterom.demon.nl">Jan van Osterom </a>
+ * @author Jan van Oosterom
  * @version $Revision: 1.2 $
  */
 @Deprecated

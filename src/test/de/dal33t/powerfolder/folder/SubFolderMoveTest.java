@@ -443,7 +443,7 @@ public class SubFolderMoveTest extends ControllerTestCase {
     }
 
     /**
-     * AK-8 (BVL spec 5): copying a directory that holds a subfolder with interrupted inheritance must
+     * AK-8 (customer spec 5): copying a directory that holds a subfolder with interrupted inheritance must
      * carry the interruption - the copy is decoupled from the target parent and takes over the explicit
      * permissions of the template. Today the copy is bytes and nothing else.
      */

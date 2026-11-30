@@ -56,21 +56,21 @@ public class OSUtilTest {
 
 
     @Test
-    @Disabled("Depends on the external host prepsysh.nas.lrz.de")
-    public void testHttpsConnectionToPrepsysh() throws Exception {
+    @Disabled("Depends on an external host")
+    public void testHttpsConnectionToExternalHost() throws Exception {
         assertTrue( OSUtil.configureTruststore(),"configureTruststore() should succeed");
 
-        URL url = new URL("https://prepsysh.nas.lrz.de/");
+        URL url = new URL("https://www.example.org/");
         HttpsURLConnection conn = (HttpsURLConnection) url.openConnection();
         conn.setConnectTimeout(5000);
         conn.setReadTimeout(5000);
 
         int code = conn.getResponseCode();
         // we don't know the exact status code in advance, but must be >=200 and <500
-        assertTrue( code >= 200 && code < 500,"Unexpected HTTP response code from prepsysh: " + code);
+        assertTrue( code >= 200 && code < 500,"Unexpected HTTP response code from the external host: " + code);
 
         InputStream in = conn.getInputStream();
-        assertNotNull( in,"Response stream from prepsysh should not be null");
+        assertNotNull( in,"Response stream from the external host should not be null");
         in.close();
         conn.disconnect();
     }
