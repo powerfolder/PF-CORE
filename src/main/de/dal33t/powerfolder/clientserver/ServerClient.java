@@ -128,6 +128,8 @@ public class ServerClient extends PFComponent {
      * PFC-2589: Don't auto login, if the last login was unsuccessfull
      */
     private final AtomicBoolean lastLoginSuccessful = new AtomicBoolean(true);
+    /** PFC-3665: the server refused the last login's credentials - not a connection error */
+    private final AtomicBoolean loginRefused = new AtomicBoolean(false);
 
     /**
      * ONLY FOR TESTS: If this client should connect to the server where it is
@@ -1067,6 +1069,7 @@ public class ServerClient extends PFComponent {
         synchronized (loginLock) {
 
             loggingIn.set(true);
+            loginRefused.set(false);
 
             String prevUsername = username;
             String prevPasswordObf = passwordObf;
@@ -1155,6 +1158,7 @@ public class ServerClient extends PFComponent {
 
                 if (!loginOk) {
                     logWarning("Login to " + server + " (" + theUsername + ") failed!");
+                    loginRefused.set(true);
                     setAnonAccount();
                     fireLogin(accountDetails, false);
                     return accountDetails.getAccount();
@@ -1907,6 +1911,14 @@ public class ServerClient extends PFComponent {
      */
     public boolean isLoggingIn() {
         return loggingIn.get();
+    }
+
+    /**
+     * PFC-3665: whether the server refused the credentials of the last login (token or password), as opposed to a
+     * connection error. The credentials stay saved: a server-side hiccup (database, LDAP) also arrives as refusal.
+     */
+    public boolean isLoginRefused() {
+        return loginRefused.get();
     }
 
     /**

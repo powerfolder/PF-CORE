@@ -431,7 +431,10 @@ public class LoginPanel extends PFWizardPanel {
         }
 
         public void login(ServerClientEvent event) {
-            if (idPSelectBox != null && idPSelectBox.isBrowserLoginOpened()) {
+            // PFC-3665: the saved credentials worked after all (e.g. after a reconnect) - nothing left to ask.
+            // Showing only while the user has not submitted: an own login runs on the next (working) panel.
+            boolean loggedInMeanwhile = event.isLoginSuccess() && isShowing();
+            if (loggedInMeanwhile || idPSelectBox != null && idPSelectBox.isBrowserLoginOpened()) {
                 JDialog diag = getWizardDialog();
                 diag.setVisible(false);
                 diag.dispose();

@@ -562,6 +562,13 @@ public class ApplicationModel extends PFUIComponent {
             handleSyncStatusChange();
             checkCloudSpace(event);
 
+            // PFC-3665: saved credentials refused (e.g. an expired token) - ask for a login right away
+            ServerClient client = event.getClient();
+            if (client != null && !event.isLoginSuccess() && client.isLoginRefused() && !PFWizard.isWizardOpen()) {
+                PFWizard.openLoginWizard(getController(), client);
+                return;
+            }
+
             if (event.getAccountDetails().getAccount()
                 .hasPermission(AdminPermission.INSTANCE))
             {
