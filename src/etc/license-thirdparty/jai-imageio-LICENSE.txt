@@ -1,7 +1,7 @@
 Java Advanced Imaging Image I/O Tools 1.4.0
 https://github.com/jai-imageio/jai-imageio-core
 
-Includes: jai-imageio-core, jai-imageio-jpeg2000
+Includes: jai-imageio-core
 
 Copyright 2005-2025 Sun Microsystems, Inc. and contributors
 
