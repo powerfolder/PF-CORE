@@ -38,44 +38,51 @@ security-java-scan:
     when:
       - runner_system_failure
   before_script:
-    - apt-get update && apt-get install -y ant unzip curl jq
+    # Only an image runs as root; the shell runner brings Ant along and may not install anything. The rest of the
+    # job needs no other tool: Ant unzips dependency-check itself, the JDK's XSLT lists the findings.
+    - command -v ant >/dev/null || { apt-get update && apt-get install -y ant; }
     - mkdir -p reports
     - if [ -z "$NVD_API_KEY" ]; then echo "NVD_API_KEY not set - NVD download is heavily rate limited"; fi
   script:
-    # The Ant target fails on findings; the report is evaluated below either way, so the log names every finding.
+    # The Ant target fails on findings and lists them in a text file (XSLT over the XML report, no jq needed).
     - |
-      REPORT=reports/dependency-check-report.json
-      LINE='!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!'
-      banner() { { echo "$LINE"; echo '!!'; printf '!!  %s\n' "$@"; echo '!!'; echo "$LINE"; } | sed 's/.*/\x1b[31;1m&\x1b[0m/'; }
-      scan() { rm -f "$REPORT"; ant -f security-scan.xml dependency-check -Dcvss.fail.threshold=$CVSS_FAIL_THRESHOLD; }
+      REPORT=reports/dependency-check-report.xml
+      FINDINGS_FILE=reports/dependency-check-findings.txt
+      banner() { C=$1; M=$2; shift 2; L=$(printf "$M%.0s" $(seq 100))
+        { echo "$L"; echo "$M$M"; printf "$M$M  %s\n" "$@"; echo "$M$M"; echo "$L"; } \
+          | sed "s/.*/\x1b[${C};1m&\x1b[0m/"; }
+      scan() { rm -f "$REPORT" "$FINDINGS_FILE"
+        ant -f security-scan.xml dependency-check -Dcvss.fail.threshold=$CVSS_FAIL_THRESHOLD; }
       scan && RC=0 || RC=$?
       if [ $RC -ne 0 ] && [ ! -f "$REPORT" ]; then
         echo "dependency-check wrote no report (NVD update or tool error) - retrying once"
         scan && RC=0 || RC=$?
       fi
       if [ ! -f "$REPORT" ]; then
-        banner "ERROR: SECURITY SCAN FAILED - dependency-check wrote no report (exit $RC), see the log above"
+        banner 31 '!' "ERROR: SECURITY SCAN FAILED - dependency-check wrote no report (exit $RC)" '' \
+          "See the log above."
         exit 1
       fi
-      FINDINGS=$(jq -r --argjson t "$CVSS_FAIL_THRESHOLD" '[(.dependencies // [])[] | .fileName as $f
-        | (.vulnerabilities // [])[] | {f: $f, id: .name, sev: ((.severity // "?") | ascii_upcase), s: ([(.cvssv2,
-          .cvssv3, .cvssv4) | .. | (.baseScore?, .score?) | if type == "string" then tonumber? else . end | numbers]
-          | max // 0)} | select(.s >= $t)] | sort_by(-.s) | .[]
-        | "\(.sev + (" " * (8 - (.sev | length)))) \(.s)  \(.id)  (\(.f))"' "$REPORT")
+      # No findings: grep exits 1, which would end the script under the runner's set -eo pipefail
+      FINDINGS=$(grep -v '^[[:space:]]*$' "$FINDINGS_FILE" 2>/dev/null || true)
       if [ -n "$FINDINGS" ]; then
         COUNT=$(printf '%s\n' "$FINDINGS" | wc -l)
         set -f; IFS='
       '
-        banner "WARNING: $COUNT VULNERABILITY(IES) WITH CVSS >= $CVSS_FAIL_THRESHOLD FOUND IN JAVA LIBRARIES!" '' \
+        banner 31 '!' \
+          "WARNING: $COUNT VULNERABILITY(IES) WITH CVSS >= $CVSS_FAIL_THRESHOLD FOUND IN JAVA LIBRARIES!" '' \
           $FINDINGS '' "Fix: update the library, or suppress a false positive in dependency-check-suppressions.xml" \
           "Full report: job artifact reports/dependency-check-report.html"
         exit 1
       fi
       if [ $RC -ne 0 ]; then
-        banner "ERROR: dependency-check failed (exit $RC) - see the log above and reports/dependency-check-report.html"
+        banner 31 '!' "ERROR: SECURITY SCAN FAILED - dependency-check exit $RC" '' \
+          "See the log above and the job artifact reports/dependency-check-report.html"
         exit 1
       fi
-      echo "Security scan: no vulnerabilities with CVSS >= $CVSS_FAIL_THRESHOLD in Java libraries"
+      banner 32 '#' "OK: NO VULNERABILITIES WITH CVSS >= $CVSS_FAIL_THRESHOLD FOUND IN JAVA LIBRARIES - ALL CLEAR" '' \
+        "dependency-check scan completed successfully, everything is fine." \
+        "Full report: job artifact reports/dependency-check-report.html"
   artifacts:
     paths:
       - reports/

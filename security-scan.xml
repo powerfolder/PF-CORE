@@ -46,7 +46,7 @@
             <arg value="--format"/>
             <arg value="HTML"/>
             <arg value="--format"/>
-            <arg value="JSON"/>
+            <arg value="XML"/>
             <arg value="--failOnCVSS"/>
             <arg value="${cvss.fail.threshold}"/>
             <arg value="--suppression"/>
@@ -56,6 +56,13 @@
             <arg value="--nvdApiKey" if:set="nvd.api.key.set"/>
             <arg value="${env.NVD_API_KEY}" if:set="nvd.api.key.set"/>
         </exec>
+        <!-- The findings for the CI log, with the JDK's own XSLT - the runner has no jq -->
+        <delete file="${reports.dir}/dependency-check-findings.txt"/>
+        <available file="${reports.dir}/dependency-check-report.xml" property="dc.report.written"/>
+        <xslt in="${reports.dir}/dependency-check-report.xml" out="${reports.dir}/dependency-check-findings.txt"
+              style="${basedir}/security-scan-findings.xsl" force="true" if:set="dc.report.written">
+            <param name="threshold" expression="${cvss.fail.threshold}"/>
+        </xslt>
         <!-- A non-zero exit is a finding (CVSS >= threshold) or a scan error (e.g. NVD update): both fail the build -->
         <fail message="dependency-check exit ${dc.result}: CVSS &gt;= ${cvss.fail.threshold} findings or scan error">
             <condition>
