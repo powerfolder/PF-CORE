@@ -92,7 +92,7 @@ public class ConfigurationLoaderFileOnlyTest {
     @Test
     public void switchIsLocalOnly() {
         assertTrue(ConfigurationLoader.isLocalOnly(SWITCH));
-        assertFalse(ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller), "Missing entry = off");
+        assertTrue(ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller), "PFS-6020: missing entry = on");
 
         // Never merged from a pre-configuration, config URL or Cluster.config
         Properties pre = new Properties();
@@ -129,6 +129,7 @@ public class ConfigurationLoaderFileOnlyTest {
 
     @Test
     public void clusterSetConfigRefusedWhileSwitchOff() {
+        config.setProperty(SWITCH, "false");
         ConfigurationLoadRequest clr = new ConfigurationLoadRequest("web.title", SECRET, true, true);
 
         assertFalse(ConfigurationLoader.acceptsFromCluster(controller, clr, "node2"));
