@@ -145,11 +145,29 @@ public class ConfigurationLoader {
     /**
      * PFS-6020: {@link ConfigurationEntry#CONFIG_API_ENABLED} switched off. Unlike the other local-only keys it is
      * taken from a pre-configuration or Cluster.config too - the restrictive value only, so a cloud is locked down
-     * centrally.
+     * centrally. Off like {@link ConfigurationEntry#getValueBoolean}: any value but blank or "true".
      */
-    static boolean isConfigApiSwitchedOff(String key, String value) {
-        return key != null && ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey().equals(key.trim()) && value != null
-            && "false".equalsIgnoreCase(value.trim());
+    public static boolean isConfigApiSwitchedOff(String key, String value) {
+        return key != null && ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey().equals(key.trim())
+            && StringUtils.isNotBlank(value) && !"true".equalsIgnoreCase(value.trim());
+    }
+
+    /**
+     * PFS-6020: takes a switch-off of {@link ConfigurationEntry#CONFIG_API_ENABLED} from {@code preConfig} into
+     * {@code targetConfig} - always, also over an own true. Nothing else.
+     *
+     * @return true if the target changed
+     */
+    public static boolean mergeConfigApiSwitchOff(Properties preConfig, Properties targetConfig) {
+        String key = ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey();
+        if (!isConfigApiSwitchedOff(key, preConfig.getProperty(key))
+            || isConfigApiSwitchedOff(key, targetConfig.getProperty(key)))
+        {
+            return false;
+        }
+        targetConfig.setProperty(key, "false");
+        LOG.info(key + ": Switched off by the pre-configuration");
+        return true;
     }
 
     /**
@@ -170,8 +188,8 @@ public class ConfigurationLoader {
     }
 
     /**
-     * INT-1981: A server takes a SetConfig from another node only with {@link ConfigurationEntry#CONFIG_API_ENABLED}
-     * in its own config file, and never for a {@link #isFileOnly(String) file-only} key. A refused message is logged
+     * INT-1981: A server takes a SetConfig from another node only while {@link ConfigurationEntry#CONFIG_API_ENABLED}
+     * is on, and never for a {@link #isFileOnly(String) file-only} key. A refused message is logged
      * with sender and key, never with the value.
      *
      * @param from the node that sent the message
@@ -660,9 +678,7 @@ public class ConfigurationLoader {
             }
             // PFS-6020: switching the config API off always wins, also over the own config file and without .overwrite
             if (isConfigApiSwitchedOff(key, value)) {
-                if (!isConfigApiSwitchedOff(key, targetConfig.getProperty(key))) {
-                    targetConfig.setProperty(key, "false");
-                    LOG.info(key + ": Switched off by the pre-configuration");
+                if (mergeConfigApiSwitchOff(preConfig, targetConfig)) {
                     n++;
                 }
                 continue;

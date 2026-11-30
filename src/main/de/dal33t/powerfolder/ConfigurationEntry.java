@@ -450,9 +450,10 @@ public enum ConfigurationEntry {
     /**
      * INT-1981: A server reads and changes its configuration generically - preferences API getConfig, setConfig,
      * getAll, the admin preferences page and the cluster message SetConfig - only when this is true. Only the node's
-     * own config file sets it (see {@link de.dal33t.powerfolder.util.ConfigurationLoader#isLocalOnly(String)}).
-     * PFS-6020: on by default so a fresh install can configure through the web. Only false switches it off - in the
-     * own config file, or centrally in a pre-configuration / Cluster.config (the off value is taken from there).
+     * own config file switches it on (see {@link de.dal33t.powerfolder.util.ConfigurationLoader#isLocalOnly(String)}).
+     * PFS-6020: on by default so a fresh install can configure through the web. Off by the own config file, or
+     * centrally by a pre-configuration / Cluster.config - taken over into the own config file, so switching back on
+     * means editing the config file of each node.
      */
     CONFIG_API_ENABLED("config.api.enabled", true),
 

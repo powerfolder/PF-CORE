@@ -104,6 +104,11 @@ public class ConfigurationLoaderFileOnlyTest {
         assertEquals("false", config.getProperty(SWITCH));
         assertFalse(ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller));
         assertEquals("Remote", config.getProperty("web.title"));
+
+        // ... and a node without an own entry gets none
+        Properties empty = new Properties();
+        assertEquals(1, ConfigurationLoader.mergeConfigs(pre, empty, true), "Only web.title merged");
+        assertFalse(empty.containsKey(SWITCH));
     }
 
     /** PFS-6020: switching off comes from a pre-configuration or Cluster.config - the cloud is locked down centrally */
@@ -123,6 +128,18 @@ public class ConfigurationLoaderFileOnlyTest {
         cluster.setProperty(SWITCH, "false");
         assertEquals(0, ConfigurationLoader.removeFileOnly(cluster), "Cluster.config keeps the off value");
         assertEquals("false", cluster.getProperty(SWITCH));
+
+        // Off like getValueBoolean: any value but blank or true
+        for (String off : new String[]{"no", "0", "off"}) {
+            Properties own = new Properties();
+            Properties offPre = new Properties();
+            offPre.setProperty(SWITCH, off);
+            assertTrue(ConfigurationLoader.mergeConfigApiSwitchOff(offPre, own), off);
+            assertEquals("false", own.getProperty(SWITCH), off);
+        }
+        Properties blank = new Properties();
+        blank.setProperty(SWITCH, " ");
+        assertFalse(ConfigurationLoader.mergeConfigApiSwitchOff(blank, new Properties()), "Blank is no switch-off");
     }
 
     /** INT-1992: never from a pre-configuration, config URL, Cluster.config or SetConfig - also with the API on */
