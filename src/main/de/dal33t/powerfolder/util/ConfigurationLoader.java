@@ -71,7 +71,8 @@ public class ConfigurationLoader {
      * INT-1829: Keys only the node's own config file sets. They make the server run a command, so they are never
      * merged from a pre-configuration (config URL, installer file, Cluster.config) and never set by a
      * {@link ConfigurationLoadRequest} - whoever can push configuration must not choose that command. INT-1981: so is
-     * the switch for the generic configuration API. INT-1992: so is login.admin.client.enabled - server admin logins
+     * the switch for the generic configuration API - PFS-6020: switching it off comes from a pre-configuration too
+     * ({@link #isConfigApiSwitchedOff}). INT-1992: so is login.admin.client.enabled - server admin logins
      * over the client protocol, from any address.
      */
     private static final Set<String> LOCAL_ONLY_KEYS = Set.of("login.script", "login.script.wait",
@@ -141,14 +142,43 @@ public class ConfigurationLoader {
     }
 
     /**
+     * PFS-6020: {@link ConfigurationEntry#CONFIG_API_ENABLED} switched off. Unlike the other local-only keys it is
+     * taken from a pre-configuration or Cluster.config too - the restrictive value only, so a cloud is locked down
+     * centrally. Off like {@link ConfigurationEntry#getValueBoolean}: any value but blank or "true".
+     */
+    public static boolean isConfigApiSwitchedOff(String key, String value) {
+        return key != null && ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey().equals(key.trim())
+            && StringUtils.isNotBlank(value) && !"true".equalsIgnoreCase(value.trim());
+    }
+
+    /**
+     * PFS-6020: takes a switch-off of {@link ConfigurationEntry#CONFIG_API_ENABLED} from {@code preConfig} into
+     * {@code targetConfig} - always, also over an own true. Nothing else.
+     *
+     * @return true if the target changed
+     */
+    public static boolean mergeConfigApiSwitchOff(Properties preConfig, Properties targetConfig) {
+        String key = ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey();
+        if (!isConfigApiSwitchedOff(key, preConfig.getProperty(key))
+            || isConfigApiSwitchedOff(key, targetConfig.getProperty(key)))
+        {
+            return false;
+        }
+        targetConfig.setProperty(key, "false");
+        LOG.info(key + ": Switched off by the pre-configuration");
+        return true;
+    }
+
+    /**
      * INT-1981: Drops the file-only keys from a configuration that does not come from the node's own config file.
+     * PFS-6020: config.api.enabled=false stays.
      *
      * @return the number of keys dropped
      */
     public static int removeFileOnly(Properties config) {
         int n = 0;
         for (String key : config.stringPropertyNames()) {
-            if (isFileOnly(key)) {
+            if (isFileOnly(key) && !isConfigApiSwitchedOff(key, config.getProperty(key))) {
                 config.remove(key);
                 n++;
             }
@@ -157,8 +187,8 @@ public class ConfigurationLoader {
     }
 
     /**
-     * INT-1981: A server takes a SetConfig from another node only with {@link ConfigurationEntry#CONFIG_API_ENABLED}
-     * in its own config file, and never for a {@link #isFileOnly(String) file-only} key. A refused message is logged
+     * INT-1981: A server takes a SetConfig from another node only while {@link ConfigurationEntry#CONFIG_API_ENABLED}
+     * is on, and never for a {@link #isFileOnly(String) file-only} key. A refused message is logged
      * with sender and key, never with the value.
      *
      * @param from the node that sent the message
@@ -643,6 +673,13 @@ public class ConfigurationLoader {
 
             // PFC-2747 / PFS-1574
             if (key.endsWith(SUFFIX_OVERWRITE)) {
+                continue;
+            }
+            // PFS-6020: switching the config API off always wins, also over the own config file and without .overwrite
+            if (isConfigApiSwitchedOff(key, value)) {
+                if (mergeConfigApiSwitchOff(preConfig, targetConfig)) {
+                    n++;
+                }
                 continue;
             }
             // INT-1829

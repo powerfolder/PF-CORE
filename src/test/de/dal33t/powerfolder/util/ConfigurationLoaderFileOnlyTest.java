@@ -24,8 +24,8 @@ import static org.mockito.Mockito.when;
 
 /**
  * INT-1981: database, plugin, script and folder directory settings and the switch config.api.enabled only come from
- * the node's own config file. A server takes a SetConfig from another node only with the switch on, and never for a
- * file-only key. No value is ever logged.
+ * the node's own config file (PFS-6020: switching it off also from a pre-configuration). A server takes a SetConfig
+ * from another node only with the switch on, and never for a file-only key. No value is ever logged.
  */
 public class ConfigurationLoaderFileOnlyTest {
 
@@ -92,16 +92,54 @@ public class ConfigurationLoaderFileOnlyTest {
     @Test
     public void switchIsLocalOnly() {
         assertTrue(ConfigurationLoader.isLocalOnly(SWITCH));
-        assertFalse("Missing entry = off", ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller));
+        assertTrue("PFS-6020: missing entry = on", ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller));
 
-        // Never merged from a pre-configuration, config URL or Cluster.config
+        // Switching on never comes from a pre-configuration, config URL or Cluster.config - an own false stays
+        config.setProperty(SWITCH, "false");
         Properties pre = new Properties();
         pre.setProperty(SWITCH, "true");
         pre.setProperty(SWITCH + ConfigurationLoader.SUFFIX_OVERWRITE, "true");
         pre.setProperty("web.title", "Remote");
         ConfigurationLoader.mergeConfigs(pre, config, true);
-        assertFalse(config.containsKey(SWITCH));
+        assertEquals("false", config.getProperty(SWITCH));
+        assertFalse(ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller));
         assertEquals("Remote", config.getProperty("web.title"));
+
+        // ... and a node without an own entry gets none
+        Properties empty = new Properties();
+        assertEquals("Only web.title merged", 1, ConfigurationLoader.mergeConfigs(pre, empty, true));
+        assertFalse(empty.containsKey(SWITCH));
+    }
+
+    /** PFS-6020: switching off comes from a pre-configuration or Cluster.config - the cloud is locked down centrally */
+    @Test
+    public void switchOffComesFromThePreConfiguration() {
+        config.setProperty(SWITCH, "true");
+        Properties pre = new Properties();
+        pre.setProperty(SWITCH, " FALSE ");
+        assertEquals("Also without overwrite", 1, ConfigurationLoader.mergeConfigs(pre, config, false));
+        assertFalse(ConfigurationEntry.CONFIG_API_ENABLED.getValueBoolean(controller));
+
+        Properties empty = new Properties();
+        assertEquals(1, ConfigurationLoader.mergeConfigs(pre, empty, false));
+        assertEquals("Missing entry switched off", "false", empty.getProperty(SWITCH));
+
+        Properties cluster = new Properties();
+        cluster.setProperty(SWITCH, "false");
+        assertEquals("Cluster.config keeps the off value", 0, ConfigurationLoader.removeFileOnly(cluster));
+        assertEquals("false", cluster.getProperty(SWITCH));
+
+        // Off like getValueBoolean: any value but blank or true
+        for (String off : new String[]{"no", "0", "off"}) {
+            Properties own = new Properties();
+            Properties offPre = new Properties();
+            offPre.setProperty(SWITCH, off);
+            assertTrue(off, ConfigurationLoader.mergeConfigApiSwitchOff(offPre, own));
+            assertEquals(off, "false", own.getProperty(SWITCH));
+        }
+        Properties blank = new Properties();
+        blank.setProperty(SWITCH, " ");
+        assertFalse("Blank is no switch-off", ConfigurationLoader.mergeConfigApiSwitchOff(blank, new Properties()));
     }
 
     /** INT-1992: never from a pre-configuration, config URL, Cluster.config or SetConfig - also with the API on */
@@ -129,6 +167,7 @@ public class ConfigurationLoaderFileOnlyTest {
 
     @Test
     public void clusterSetConfigRefusedWhileSwitchOff() {
+        config.setProperty(SWITCH, "false");
         ConfigurationLoadRequest clr = new ConfigurationLoadRequest("web.title", SECRET, true, true);
 
         assertFalse(ConfigurationLoader.acceptsFromCluster(controller, clr, "node2"));
