@@ -133,7 +133,9 @@ public class IOProvider extends PFComponent {
             indexingThreadPool = new ThreadPoolExecutor(maxIndexThreads, maxIndexThreads, 60L, TimeUnit.SECONDS,
                 new LinkedBlockingQueue<>(), r -> {
                     Thread t = indexThreadFactory.newThread(r);
-                    t.setPriority(Thread.MIN_PRIORITY);
+                    // PFS-6019: behind request handling, but not MIN: on Windows that is the lowest OS priority and a
+                    // busy server never gets round to indexing. Load is bounded by the thread count and the throttle.
+                    t.setPriority(Thread.NORM_PRIORITY - 1);
                     return t;
                 });
             logInfo("Search indexing thread pool started: maxThreads=" + maxIndexThreads);
