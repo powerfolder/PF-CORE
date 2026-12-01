@@ -400,7 +400,7 @@ public class Folder extends PFComponent {
 
         diskItemFilter = new DiskItemFilter();
 
-        correctTopAndSubfolderRelation();
+        checkTopAndSubfolderRelation();
         initFileInfoDAO();
         checkIfDeviceDisconnected();
 
@@ -933,37 +933,24 @@ public class Folder extends PFComponent {
     }
 
     /**
-     * Ensures that this folder’s top-/subfolder relationship matches its actual
-     * filesystem location.
-     *
-     * <p>The method compares the folder’s local base path with all known folders
-     * and corrects the hierarchy if necessary:</p>
+     * Checks this folder's top-/subfolder relationship against its location on disk and reports a mismatch.
      *
      * <ul>
-     *   <li>If the folder is located inside another top folder, it is corrected
-     *       to be a subfolder of that top folder.</li>
      *   <li>A subfolder found inside no mounted top folder is left unchanged - PFC-3649: its top folder may simply
      *       not be mounted yet.</li>
-     *   <li>The correct parent directory inside the top folder is derived from the
-     *       filesystem path.</li>
+     *   <li>A folder found inside the tree of another top folder is left unchanged as well - PFC-3640: where a folder
+     *       lies is decided by the server, and a version-bumped change made on a client travelled to it and detached
+     *       the folder from its data there.</li>
+     *   <li>The one exception, unchanged from before PFC-3640: on a server, a folder without its identity on disk
+     *       (no {@code .PowerFolder/FolderInfo}) is corrected to a subfolder of the top folder it lies in - on a
+     *       server the place of a subfolder is its location.</li>
      * </ul>
      *
-     * <p>The method is safe to call repeatedly and is intended to be executed
-     * whenever folder paths may have changed (e.g. after configuration updates,
-     * startup, or consistency checks).</p>
-     *
-     * <p>Folders on disconnected devices are ignored. Inconsistent or unsafe
-     * situations are logged but not force-corrected.</p>
+     * <p>Safe to call repeatedly. Folders on disconnected devices are ignored.</p>
      */
-    boolean correctTopAndSubfolderRelation() {
+    void checkTopAndSubfolderRelation() {
         if (isDeviceDisconnected() || currentInfo.isMetaFolder()) {
-            return false;
-        }
-        /* PFS-5850: a move is in flight - the data has left its old place on purpose, and deriving the
-         * parent from the filesystem now would answer with the place the folder is leaving. */
-        if (getController().getFolderRepository().isMoving(currentInfo)) {
-            logInfo(this + ": Not correcting the hierarchy while it is being moved");
-            return false;
+            return;
         }
 
         Folder foundTopFolder = null;
@@ -984,7 +971,7 @@ public class Folder extends PFComponent {
                 logInfo(this + ": NOT promoting to topfolder - no mounted folder found above " + getLocalBase()
                     + ", hierarchy left unchanged");
             }
-            return false;
+            return;
         }
 
         if (foundTopFolder.isSubFolder()) {
@@ -993,14 +980,25 @@ public class Folder extends PFComponent {
                             + "Folder is marked as subfolder but no top folder exists in the filesystem path. "
                             + "Path: " + foundTopFolder.getLocalBase()
             );
-            return false;
+            return;
         }
 
         // PFC-3649: own top folder not mounted - it is not another one's subfolder just because it lies in its tree
         if (getTopFolder() == null || getTopFolder().equals(foundTopFolder)) {
-            return false;
+            return;
         }
 
+        if (getMySelf().isServer() && FolderInfoFactory.readFrom(getLocalBase()) == null) {
+            correctToSubFolderOf(foundTopFolder);
+            return;
+        }
+        // PFC-3640: the server decides where a folder lies - two nested folders on disk are not restructured here
+        logWarning(this + ": Lies inside the tree of " + foundTopFolder + " at " + getLocalBase()
+            + ", hierarchy left unchanged");
+    }
+
+    /** The correction as it was before PFC-3640 - kept for a server folder without its identity on disk only. */
+    private void correctToSubFolderOf(Folder foundTopFolder) {
         logWarning(this + ": Correcting to subfolder of top " + foundTopFolder);
 
         FolderInfo folderInfo = getInfo();
@@ -1011,7 +1009,7 @@ public class Folder extends PFComponent {
         if (!folderBase.normalize().startsWith(topFolderBase.normalize())) {
             logWarning(this + ": Cannot correct parent. Folder path is not under topfolder base. "
                     + "folder=" + folderBase + ", top=" + topFolderBase);
-            return false;
+            return;
         }
 
         // Compute parent within topfolder:
@@ -1034,7 +1032,6 @@ public class Folder extends PFComponent {
 
         FolderInfo corrected = FolderInfoFactory.changeParent(folderInfo, parentDir);
         updateInfo(corrected);
-        return true;
     }
 
     /*
@@ -3123,9 +3120,8 @@ public class Folder extends PFComponent {
             // is gone. Collected before anything changes, rewritten outermost first.
             Map<Folder, FolderInfo> nested = movedNested(topFolder, oldLocation, newLocation);
             /* From here the data and the registration disagree until the folder is mounted again, and
-             * the two self-healers must keep their hands off it - the scan lock alone does not cover
-             * correctTopAndSubfolderRelation, which runs in the constructor of the instance this very
-             * move creates. Released in the finally below, on every path out. */
+             * the scan of the top folder must keep its hands off it (unshareSubFoldersIn). Released in the
+             * finally below, on every path out. */
             FolderRepository repository = getController().getFolderRepository();
             repository.setMoving(currentInfo, true);
             for (Folder child : nested.keySet()) {
@@ -7107,8 +7103,8 @@ public class Folder extends PFComponent {
         }
         this.currentInfo = folderInfo.intern(true);
         FolderInfo onDisk = FolderInfoFactory.readFrom(this);
-        // Losing parent or name means this folder loads as a top folder again on the next start and
-        // correctTopAndSubfolderRelation has to repair it once more. A lost version alone is minor.
+        // Losing parent or name means this folder loads as a top folder on the next start - only a server takes the
+        // parent from where it lies then (checkTopAndSubfolderRelation). A lost version alone is minor.
         boolean structural = onDisk == null
                 || !Util.equals(onDisk.getParent(), currentInfo.getParent())
                 || !onDisk.getName().equals(currentInfo.getName());

@@ -46,6 +46,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -95,6 +96,8 @@ public class Member extends PFComponent implements Comparable<Member> {
      * synchronization.
      */
     private final ReentrantLock folderJoinLock = new ReentrantLock();
+    /** PFC-3640: the folders whose hierarchy change from this member was refused - logged once each */
+    private final Set<String> refusedHierarchyChanges = ConcurrentHashMap.newKeySet();
 
     /** Folder memberships received? */
     // Next folder list to be processed
@@ -2177,6 +2180,45 @@ public class Member extends PFComponent implements Comparable<Member> {
     }
 
     /**
+     * PFC-3640: whether a received identity is refused because it changes where the folder lies - its top folder, or
+     * the location of a subfolder. The one place that decides it:
+     * <ul>
+     *   <li>From a client never - it derived the place from its own disk, the server took it over and the folder was
+     *       detached from its data. A client that invented a hierarchy keeps it locally; the server is unaffected,
+     *       and the next change of that folder on the server side brings both together again.</li>
+     *   <li>From a server, a server takes no change of the top folder - nothing legitimate sends one.</li>
+     *   <li>A subfolder never moves into another top folder, wherever it comes from.</li>
+     * </ul>
+     * What passes and moves a subfolder inside its top folder is a received move (PFC-3637); everything else that
+     * passes is a rename.
+     *
+     * @param local        the identity of the folder here
+     * @param received     the identity received with a higher version
+     * @param mySelfServer whether this node is a server
+     * @param fromServer   whether the sender is a server
+     * @return {@code true} if the received identity must not be taken over
+     */
+    static boolean refusesHierarchyChange(FolderInfo local, FolderInfo received, boolean mySelfServer,
+        boolean fromServer)
+    {
+        boolean moved = !local.isAtLocationOf(received);
+        boolean topChanged = !Objects.equals(local.getTopFolder(), received.getTopFolder());
+        boolean intoAnotherTop = topChanged && local.isSubFolder() && received.isSubFolder();
+        return moved && (!fromServer || topChanged && mySelfServer || intoAnotherTop);
+    }
+
+    /** PFC-3640: logged once per folder and member, then at FINE. */
+    private void refuseHierarchyChange(FolderInfo local, FolderInfo received, Member member) {
+        String message = local + ": Hierarchy change to " + received.getDisplayPath() + " from " + member
+            + " refused - only a server decides where a folder lies";
+        if (refusedHierarchyChanges.add(local.getId())) {
+            logInfo(message);
+        } else if (isFine()) {
+            logFine(message);
+        }
+    }
+
+    /**
      * Joins member to all local folders which are also available on remote
      * peer, removes member from all local folders, if not longer member of
      *
@@ -2235,6 +2277,12 @@ public class Member extends PFComponent implements Comparable<Member> {
                     Member member = fromPeer.getMember();
                     if (folderInfo.getVersion() > folder.getInfo().getVersion()) {
                         if (member != null && folder.hasAdminPermission(member)) {
+                            if (refusesHierarchyChange(folder.getInfo(), folderInfo, getMySelf().isServer(),
+                                member.isServer()))
+                            {
+                                refuseHierarchyChange(folder.getInfo(), folderInfo, member);
+                                continue;
+                            }
                             if (nameDiffers) {
                                 logInfo("Renaming local " + folder.getInfo() + ". Remote: " + folderInfo + ". " + member);
                             }

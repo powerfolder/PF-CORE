@@ -128,11 +128,10 @@ public class SubFolderMoveTest extends ControllerTestCase {
     }
 
     /**
-     * A move unmounts the folder, moves the directory and mounts it again. In that window two
-     * self-healers would "repair" the very disagreement the move is making: the hierarchy correction
-     * derives the parent from the filesystem, and a scan of the folder above sees the old directory
-     * gone and dissolves the share. Both have to recognise a move in flight - and let go of it again
-     * when it is over.
+     * A move unmounts the folder, moves the directory and mounts it again. In that window a scan of
+     * the folder above would "repair" the very disagreement the move is making: it sees the old
+     * directory gone and dissolves the share. It has to recognise a move in flight - and let go of it
+     * again when it is over.
      */
     @Test
     public void testAMoveInFlightIsProtectedFromTheSelfHealers() throws IOException {
@@ -144,8 +143,7 @@ public class SubFolderMoveTest extends ControllerTestCase {
         assertNotNull(moved, "The move must not be refused");
 
         assertFalse(repository.isMoving(moved.getInfo()), "The mark is gone once the move is done");
-        // The correction runs in the constructor of the mounted instance - with the mark set it must
-        // have kept its hands off, so the folder is still a subfolder at its new place.
+        // The hierarchy check in the constructor of the mounted instance changes nothing (PFC-3640).
         assertTrue(moved.getInfo().isSubFolder(), "The moved folder is still a subfolder");
         assertEquals("moved", moved.getInfo().locationPath());
         assertSame(moved, repository.findSubFolder(FileInfoFactory.lookupDirectory(getFolder().getInfo(), "moved")), "...and the share is still registered");

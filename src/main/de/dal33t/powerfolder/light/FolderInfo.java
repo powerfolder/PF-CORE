@@ -318,6 +318,15 @@ public class FolderInfo implements Serializable, Cloneable, D2DObject {
     }
 
     /**
+     * PFC-3640: whether the other identity is this folder at the same place - the same top folder and the same location
+     * in it. A renamed top folder stays at its place, a renamed subfolder does not.
+     */
+    public boolean isAtLocationOf(FolderInfo other) {
+        return equals(other) && Objects.equals(getTopFolder(), other.getTopFolder())
+            && Objects.equals(locationPath(), other.locationPath());
+    }
+
+    /**
      * PFC-3576: human-readable location for admin lists. For a subfolder this is the top folder's
      * localized name plus the relative location ("TopFolder/sub/path/leaf"), so admins can tell which
      * top folder a subfolder belongs to; for a top folder it is just the localized (leaf) name.

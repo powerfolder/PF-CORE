@@ -18,11 +18,13 @@
  */
 package de.dal33t.powerfolder.disk;
 
+import de.dal33t.powerfolder.Constants;
 import de.dal33t.powerfolder.Feature;
 import de.dal33t.powerfolder.light.DirectoryInfo;
 import de.dal33t.powerfolder.light.FileInfoFactory;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.light.FolderInfoFactory;
+import de.dal33t.powerfolder.util.IdGenerator;
 import de.dal33t.powerfolder.util.test.ControllerTestCase;
 import de.dal33t.powerfolder.util.test.TestHelper;
 
@@ -31,10 +33,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Date;
 
 /**
- * PFC-3543: {@code Folder.correctTopAndSubfolderRelation()} promoted a subfolder to a top folder when
+ * PFC-3543: {@code Folder.checkTopAndSubfolderRelation()} promoted a subfolder to a top folder when
  * it found no mounted folder above its local base. For a subfolder with INTERRUPTED permission
  * inheritance that auto-correction is destructive: dropping the parent silently discards the
  * permission barrier, the location and the index entry - and the version-bumped change replicates.
@@ -86,7 +91,7 @@ public class InterruptedSubFolderPromotionTest extends ControllerTestCase {
             "No version bump - nothing may have changed");
 
         // Repeated correction runs (repository startup path) must stay a no-op as well.
-        assertFalse(mounted.correctTopAndSubfolderRelation());
+        mounted.checkTopAndSubfolderRelation();
         assertTrue(mounted.getInfo().isSubFolder());
     }
 
@@ -101,7 +106,7 @@ public class InterruptedSubFolderPromotionTest extends ControllerTestCase {
 
         assertTrue(mounted.getInfo().isSubFolder(), "Inheriting subfolder must NOT be promoted to a top folder");
         assertEquals(versionBefore, mounted.getInfo().getVersion(), "No version bump - nothing may have changed");
-        assertFalse(mounted.correctTopAndSubfolderRelation());
+        mounted.checkTopAndSubfolderRelation();
     }
 
     /** PFC-3649: the same when its top folder goes away while it stays mounted. */
@@ -117,7 +122,7 @@ public class InterruptedSubFolderPromotionTest extends ControllerTestCase {
 
         getController().getFolderRepository().removeFolder(topFolder, false);
 
-        assertFalse(mounted.correctTopAndSubfolderRelation(), "Inheriting subfolder must NOT be promoted");
+        mounted.checkTopAndSubfolderRelation();
         assertTrue(mounted.getInfo().isSubFolder());
         assertEquals(versionBefore, mounted.getInfo().getVersion());
     }
@@ -138,12 +143,11 @@ public class InterruptedSubFolderPromotionTest extends ControllerTestCase {
         int versionBefore = mounted.getInfo().getVersion();
 
         // Below the mounted top folder there is nothing to correct.
-        assertFalse(mounted.correctTopAndSubfolderRelation());
+        mounted.checkTopAndSubfolderRelation();
 
         getController().getFolderRepository().removeFolder(topFolder, false);
 
-        assertFalse(mounted.correctTopAndSubfolderRelation(),
-            "Interrupted subfolder must NOT be promoted when its top folder vanishes");
+        mounted.checkTopAndSubfolderRelation();
         assertTrue(mounted.getInfo().isSubFolder());
         assertFalse(mounted.getInfo().inheritsPermissions());
         assertEquals(versionBefore, mounted.getInfo().getVersion());
@@ -160,7 +164,7 @@ public class InterruptedSubFolderPromotionTest extends ControllerTestCase {
 
         Folder top = joinFolder(topInfo, topBase, SyncProfile.HOST_FILES);
 
-        assertFalse(sub.correctTopAndSubfolderRelation());
+        sub.checkTopAndSubfolderRelation();
         assertTrue(sub.getInfo().isSubFolder());
         assertEquals(top, sub.getTopFolder(), "The subfolder belongs to the top folder mounted after it");
         assertEquals(versionBefore, sub.getInfo().getVersion());
@@ -180,9 +184,78 @@ public class InterruptedSubFolderPromotionTest extends ControllerTestCase {
         Folder sub = joinFolder(inheriting, other.getLocalBase().resolve("plain"), SyncProfile.HOST_FILES);
         int versionBefore = sub.getInfo().getVersion();
 
-        assertFalse(sub.correctTopAndSubfolderRelation());
+        sub.checkTopAndSubfolderRelation();
         assertEquals(unmountedTop, sub.getInfo().getTopFolder(), "Stays a subfolder of its own top folder");
         assertEquals(versionBefore, sub.getInfo().getVersion());
+    }
+
+    /** PFC-3640: a folder synced inside the directory of another one stays a top folder of its own. */
+    @Test
+    public void testTopFolderInsideAnotherStaysTopFolder() {
+        setupTestFolder(SyncProfile.HOST_FILES);
+        Folder outer = getFolder();
+        FolderInfo innerInfo = FolderInfoFactory.newTopFolderForTest("inner");
+        int versionBefore = innerInfo.getVersion();
+
+        Folder inner = joinFolder(innerInfo, outer.getLocalBase().resolve("nested/inner"), SyncProfile.HOST_FILES);
+
+        assertTrue(inner.getInfo().isTopFolder(), "Must NOT be made a subfolder of the folder around it");
+        assertEquals(versionBefore, inner.getInfo().getVersion(), "No version bump - nothing may travel");
+        inner.checkTopAndSubfolderRelation();
+        assertTrue(inner.getInfo().isTopFolder());
+    }
+
+    /**
+     * PFC-3640: on a server, a folder without its identity on disk is still corrected to the subfolder of the top
+     * folder it lies in - as before. On a server the place of a subfolder is its location.
+     */
+    @Test
+    public void testServerCorrectsAFolderWithoutIdentity() throws IOException {
+        getController().getMySelf().setServer(true);
+        setupTestFolder(SyncProfile.HOST_FILES);
+        Folder top = getFolder();
+        Path base = top.getLocalBase().resolve("area/lost");
+        // The system directory is there, its FolderInfo file is gone
+        Files.createDirectories(base.resolve(Constants.POWERFOLDER_SYSTEM_SUBDIR));
+        FolderInfo lost = FolderInfoFactory.lookupInstance(IdGenerator.makeFolderId(), "lost");
+
+        Folder mounted = joinFolder(lost, base, SyncProfile.HOST_FILES);
+
+        assertTrue(mounted.getInfo().isSubFolder(), "Corrected to a subfolder");
+        assertEquals(top.getInfo(), mounted.getInfo().getTopFolder());
+        assertEquals("area/lost", mounted.getInfo().locationPath());
+    }
+
+    /** PFC-3640: a server leaves a folder with its identity on disk alone, wherever it lies. */
+    @Test
+    public void testServerKeepsAFolderWithItsIdentity() {
+        setupTestFolder(SyncProfile.HOST_FILES);
+        Folder top = getFolder();
+        FolderInfo inner = FolderInfoFactory.newTopFolderForTest("inner");
+        Folder mounted = joinFolder(inner, top.getLocalBase().resolve("area/inner"), SyncProfile.HOST_FILES);
+        // Writes the identity to disk
+        getController().getFolderRepository().renameFolder(FolderInfoFactory.rename(mounted.getInfo(), "renamed"),
+            false, null);
+        getController().getMySelf().setServer(true);
+
+        mounted.checkTopAndSubfolderRelation();
+
+        assertTrue(mounted.getInfo().isTopFolder());
+    }
+
+    /** PFC-3640: a client does not correct a folder without identity either - it takes the identity from its server. */
+    @Test
+    public void testClientKeepsAFolderWithoutIdentityATopFolder() throws IOException {
+        setupTestFolder(SyncProfile.HOST_FILES);
+        Folder top = getFolder();
+        Path base = top.getLocalBase().resolve("area/lost");
+        Files.createDirectories(base.resolve(Constants.POWERFOLDER_SYSTEM_SUBDIR));
+        FolderInfo lost = FolderInfoFactory.lookupInstance(IdGenerator.makeFolderId(), "lost");
+
+        Folder mounted = joinFolder(lost, base, SyncProfile.HOST_FILES);
+        mounted.checkTopAndSubfolderRelation();
+
+        assertTrue(mounted.getInfo().isTopFolder());
     }
 
     /**

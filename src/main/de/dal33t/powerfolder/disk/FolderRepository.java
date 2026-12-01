@@ -116,10 +116,10 @@ public class FolderRepository extends PFComponent implements Runnable {
 
     /**
      * Cache for {@link #findExistingFolder(Path, boolean)} without the extra real-path I/O.
-     * Optimizes {@link Folder#correctTopAndSubfolderRelation()}: it walks the complete ancestor
+     * Optimizes {@link Folder#checkTopAndSubfolderRelation()}: it walks the complete ancestor
      * chain of every folder, so the same parent directories are looked up over and over - each
      * time a full linear scan over all folders. That made startup O(n * depth * n) and burned
-     * minutes single-threaded in {@link #correctTopAndSubfolderRelations()} on large servers.
+     * minutes single-threaded in {@link #checkTopAndSubfolderRelations()} on large servers.
      * Only the pure in-memory comparison is cached, never a result derived from the filesystem,
      * and it is invalidated on every structural change (add / remove / rename). An empty
      * {@link Optional} caches the dominant "no folder at this path" answer, which
@@ -348,7 +348,7 @@ public class FolderRepository extends PFComponent implements Runnable {
 
         fixPFS3334();
         processV4Format();
-        correctTopAndSubfolderRelations();
+        checkTopAndSubfolderRelations();
 
         // Maintain link
         if (getController().isFirstStart()) {
@@ -711,10 +711,8 @@ public class FolderRepository extends PFComponent implements Runnable {
 
                 FolderInfo foInfo = FolderInfoFactory.readFrom(folderSettings.getLocalBaseDir());
                 if (foInfo == null) {
-                    // Parent unknown. The entry is filed under the top folders below and
-                    // Folder#correctTopAndSubfolderRelation derives the parent from the storage
-                    // location once the top folder exists - that is what the TODO that used to sit
-                    // here asked for, and it is implemented there.
+                    // Parent unknown. The entry is filed under the top folders below - PFC-3640: a server takes the
+                    // parent from the storage location (Folder#checkTopAndSubfolderRelation), a client from its server.
                     if (isFine()) {
                         logFine(folderName + '/' + folderEntryId + ": No FolderInfo meta-data file below "
                             + folderSettings.getLocalBaseDir() + ", parent unknown");
@@ -1639,11 +1637,9 @@ public class FolderRepository extends PFComponent implements Runnable {
      * PFS-5850: Whether this folder is being moved at this moment.
      * <p>
      * A move unmounts the folder, moves its directory and mounts it again at the new place. In that
-     * window the folder's data and its registration disagree on purpose, and two self-healers would
-     * "repair" exactly that: {@link Folder#correctTopAndSubfolderRelation()} derives the parent from
-     * the filesystem - it runs in the CONSTRUCTOR, so it fires on the very instance the move creates -
-     * and the scan of the folder above sees the old directory gone and dissolves the share. Both ask
-     * here first and leave the move alone.
+     * window the folder's data and its registration disagree on purpose, and the scan of the folder
+     * above would "repair" exactly that: it sees the old directory gone and dissolves the share. It
+     * asks here first and leaves the move alone.
      *
      * @param folderInfo the folder to ask about, may be {@code null}
      * @return {@code true} while a move of that folder is in flight
@@ -3463,9 +3459,9 @@ public class FolderRepository extends PFComponent implements Runnable {
         return foInfo;
     }
 
-    private void correctTopAndSubfolderRelations() {
+    private void checkTopAndSubfolderRelations() {
         for (Folder folder: getFolders()) {
-            folder.correctTopAndSubfolderRelation();
+            folder.checkTopAndSubfolderRelation();
         }
     }
 
