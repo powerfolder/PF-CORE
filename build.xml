@@ -140,7 +140,7 @@ For creation of the installer:
 		<!-- External Libraries -->
 		<fileset id="libs" dir="lib" casesensitive="yes">
 			<include name="commons-io-2.22.0.jar" />
-			<include name="commons-cli-1.0.jar" />
+			<include name="commons-cli-1.9.0.jar" />
 
 
 			<include name="binding-2.0.6.jar" />
