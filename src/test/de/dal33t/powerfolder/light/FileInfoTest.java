@@ -291,4 +291,23 @@ public class FileInfoTest {
         assertEquals(fInfo.getHashes(), copy.getHashes());
         assertEquals(fInfo.getTags(), copy.getTags());
     }
+
+    /** PFS-5902: The placeholder of a version recovered from the archive is no known account. */
+    @Test
+    public void testModifiedByKnownAccount() {
+        FolderInfo foInfo = FolderInfoFactory.newTopFolderForTest("Known account " + IdGenerator.makeFolderId());
+        MemberInfo device = new MemberInfo("Nickname", IdGenerator.makeId(), null);
+        AccountInfo alice = new AccountInfo(IdGenerator.makeId(), "alice", "Alice");
+
+        assertEquals(alice, file(foInfo, device, alice).getModifiedByKnownAccount());
+        assertNull(file(foInfo, device, null).getModifiedByKnownAccount());
+        FileInfo restored = file(foInfo, device, FileInfo.UNKNOWN_FROM_ARCHIVE);
+        assertEquals(FileInfo.UNKNOWN_FROM_ARCHIVE, restored.getModifiedByAccount(), "Sanity");
+        assertNull(restored.getModifiedByKnownAccount());
+    }
+
+    private static FileInfo file(FolderInfo foInfo, MemberInfo device, AccountInfo account) {
+        return FileInfoFactory.unmarshallExistingFile(foInfo, "file.txt", null, 1L, device, account, new Date(), 1,
+            null, false, null);
+    }
 }

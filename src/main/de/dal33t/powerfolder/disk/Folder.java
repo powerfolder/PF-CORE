@@ -1860,6 +1860,17 @@ public class Folder extends PFComponent {
      * @param fileInfo
      */
     public void scanAllParentDirectories(FileInfo fileInfo) {
+        scanAllParentDirectories(null, fileInfo);
+    }
+
+    /**
+     * Scans all parent directories of a file. Useful after restoring single
+     * files in deleted subdirs.
+     *
+     * @param changer  the account a recreated directory is credited to, {@code null} for none
+     * @param fileInfo
+     */
+    public void scanAllParentDirectories(AccountInfo changer, FileInfo fileInfo) {
         if (shutdown) {
             logFine(getName() + ": Already shutdown: Not scanAllParentDirectories: " + fileInfo.toDetailString());
             return;
@@ -1876,7 +1887,7 @@ public class Folder extends PFComponent {
             if (isFiner()) {
                 logFiner("Scanning parent dir: " + dirInfo);
             }
-            scanChangedFile(dirInfo);
+            scanChangedFile(changer, dirInfo);
             dirInfo = dirInfo.getDirectory();
             if (i++ > 10000) {
                 break;

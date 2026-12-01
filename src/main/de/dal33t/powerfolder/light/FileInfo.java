@@ -538,6 +538,15 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
     }
 
     /**
+     * PFS-5902: The placeholder of a version recovered from the archive names no actual account.
+     *
+     * @return the account this file was last changed by, {@code null} if not known.
+     */
+    public AccountInfo getModifiedByKnownAccount() {
+        return UNKNOWN_FROM_ARCHIVE.equals(modifiedByAccount) ? null : modifiedByAccount;
+    }
+
+    /**
      * @return the modification date.
      */
     @Override
