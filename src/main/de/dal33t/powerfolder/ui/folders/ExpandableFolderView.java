@@ -171,7 +171,6 @@ public class ExpandableFolderView extends PFUIComponent implements
 
     private String webDAVURL;
     private String ownerDisplayname;
-    private String removeLabel;
 
     /**
      * Constructor
@@ -588,13 +587,9 @@ public class ExpandableFolderView extends PFUIComponent implements
         // given.
         removeFolderLocalAction = new FolderRemoveAction(getController());
 
-        if (admin) {
-            removeLabel = "action_remove_online_folder_admin";
-        } else {
-            removeLabel = "action_remove_online_folder";
-        };
         // Don't allow to choose action at all if online folder only.
         removeFolderOnlineAction = new FolderOnlineRemoveAction(getController());
+        // FolderRemovePermission is the operator's switch for removing folders at all, for owners and members
         removeFolderOnlineAction.allowWith(FolderRemovePermission.INSTANCE);
 
         backupOnlineStorageAction = new BackupOnlineStorageAction(
@@ -688,6 +683,7 @@ public class ExpandableFolderView extends PFUIComponent implements
         inviteAction.allowWith(folderAdmin);
 
         admin = getController().getOSClient().getAccount().hasAdminPermission(folderInfo);
+        removeFolderOnlineAction.updateLabel();
 
         if (ConfigurationEntry.SERVER_SYNC_MANDATORY.getValueBoolean(getController())) {
             stopOnlineStorageAction.setEnabled(false);
@@ -1221,6 +1217,8 @@ public class ExpandableFolderView extends PFUIComponent implements
                     contextMenu.add(webViewAction).setIcon(null);
                 }
             }
+            // PFC-3667: the permissions may have arrived after the view was built
+            removeFolderOnlineAction.updateLabel();
             contextMenu.add(removeFolderOnlineAction).setIcon(null);
         } else {
             // Local folder popup
@@ -1941,11 +1939,22 @@ public class ExpandableFolderView extends PFUIComponent implements
         }
     }
 
+    /** PFC-3667: the owner deletes the folder, everybody else leaves it. */
+    private String removeLabelId() {
+        return getController().getOSClient().getAccount().hasOwnerPermission(folderInfo)
+            ? "action_remove_online_folder_admin"
+            : "action_remove_online_folder";
+    }
+
     @SuppressWarnings("serial")
     private class FolderOnlineRemoveAction extends BaseAction {
 
         private FolderOnlineRemoveAction(Controller controller) {
-            super(removeLabel, controller);
+            super(removeLabelId(), controller);
+        }
+
+        private void updateLabel() {
+            configureFromActionId(removeLabelId());
         }
 
         public void actionPerformed(ActionEvent e) {

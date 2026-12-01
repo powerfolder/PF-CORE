@@ -256,11 +256,9 @@ public class FoldersList extends PFUIComponent {
                 folderListPanel.remove(oldView.getUIComponent());
             }
 
-            // Redraw UI with everything gone.
-            folderListPanel.invalidate();
-            if (uiComponent != null) {
-                uiComponent.invalidate();
-            }
+            // Redraw UI with everything gone. PFC-3667: invalidate alone left the removed row as an empty gap.
+            folderListPanel.revalidate();
+            folderListPanel.repaint();
             if (scrollPane != null) {
                 scrollPane.repaint();
             }

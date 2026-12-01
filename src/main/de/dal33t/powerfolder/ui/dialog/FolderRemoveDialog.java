@@ -55,7 +55,7 @@ public class FolderRemoveDialog extends BaseDialog {
     private Folder folder;
     private boolean localFolder;
     private boolean onlineFolder;
-    private boolean admin;
+    private boolean owner;
     private JButton removeButton;
     private JButton cancelButton;
 
@@ -78,10 +78,11 @@ public class FolderRemoveDialog extends BaseDialog {
         folder = foInfo.getFolder(getController());
         onlineFolder = getController().getOSClient().getAccount()
             .hasReadPermissions(foInfo);
-        admin = getController().getOSClient().getAccount()
-            .hasAdminPermission(foInfo);
+        // PFC-3667: only the owner deletes the folder for everybody, everybody else leaves it
+        owner = getController().getOSClient().getAccount()
+            .hasOwnerPermission(foInfo);
         localFolder = folder != null;
-        logFine(foInfo + ": Leave dialog. local=" + localFolder + ", online=" + onlineFolder + ", admin=" + admin);
+        logFine(foInfo + ": Leave dialog. local=" + localFolder + ", online=" + onlineFolder + ", owner=" + owner);
     }
 
     // UI Building ************************************************************
@@ -99,17 +100,18 @@ public class FolderRemoveDialog extends BaseDialog {
         boolean syncFlag = folder != null && folder.isTransferring();
         String folderLeaveText;
         String removeKey;
-        String folderLeaveMessage, folderLeaveMessageAdmin;
+        // The *.admin keys hold the texts for the owner, who deletes the folder
+        String folderLeaveMessage, folderDeleteMessage;
         if(ConfigurationEntry.SECURITY_PERMISSIONS_STRICT.getValueBoolean(getController())){
             folderLeaveMessage = "folder_remove.dialog.strict.online_text";
-            folderLeaveMessageAdmin = "folder_remove.dialog.strict.online_text.admin";
+            folderDeleteMessage = "folder_remove.dialog.strict.online_text.admin";
         }else{
             folderLeaveMessage = "folder_remove.dialog.online_text";
-            folderLeaveMessageAdmin = "folder_remove.dialog.online_text.admin";
+            folderDeleteMessage = "folder_remove.dialog.online_text.admin";
         }
-        if(admin) {
+        if(owner) {
             removeKey = onlineFolder && !localFolder
-                ? folderLeaveMessageAdmin
+                ? folderDeleteMessage
                 : "folder_remove.dialog.text";
         }else {
             removeKey = onlineFolder && !localFolder
@@ -181,7 +183,7 @@ public class FolderRemoveDialog extends BaseDialog {
     }
 
     private void createRemoveButton(ActionListener listener) {
-        String removeButtonText = !admin
+        String removeButtonText = !owner
             ? "folder_remove_online.dialog.button.name"
             : "folder_remove_online.dialog.button.name.admin";
         if (!localFolder) {
@@ -205,7 +207,7 @@ public class FolderRemoveDialog extends BaseDialog {
     // Methods for BaseDialog *************************************************
 
     public String getTitle() {
-        String removeOnline = !admin
+        String removeOnline = !owner
             ? "folder_remove_online.dialog.title"
             : "folder_remove_online.dialog.title.admin";
         if (!localFolder) {
@@ -268,7 +270,7 @@ public class FolderRemoveDialog extends BaseDialog {
 
         if(ConfigurationEntry.SECURITY_PERMISSIONS_STRICT.getValueBoolean(getController()) && !localFolder){
             String noteLabel;
-            if(admin){
+            if(owner){
                 noteLabel = Translation.get("folder_remove_online.strict.note.admin");
             }else {
                 noteLabel = Translation.get("folder_remove_online.strict.note");
@@ -340,7 +342,7 @@ public class FolderRemoveDialog extends BaseDialog {
         }
 
         if (removeFromOS) {
-            // An admin (with delete permission) removes the whole folder online;
+            // The owner removes the whole folder online;
             // a normal member only leaves it (leaveFolder needs read, not delete
             // permission). Previously both paths called removeFolder, which a
             // member is not allowed to do -> "Permission denied".
@@ -349,7 +351,7 @@ public class FolderRemoveDialog extends BaseDialog {
                 protected Void doInBackground() {
                     try {
                         ServerClient client = getController().getOSClient();
-                        if (admin) {
+                        if (owner) {
                             client.getFolderService(foInfo).removeFolder(foInfo, true, true);
                             logInfo(foInfo + ": Removed online");
                         } else {
@@ -357,7 +359,7 @@ public class FolderRemoveDialog extends BaseDialog {
                             logInfo(foInfo + ": Left online");
                         }
                     } catch (Exception ex) {
-                        logSevere(foInfo + ": Online " + (admin ? "removal" : "leave") + " failed: " + ex, ex);
+                        logSevere(foInfo + ": Online " + (owner ? "removal" : "leave") + " failed: " + ex, ex);
                     }
                     return null;
                 }
