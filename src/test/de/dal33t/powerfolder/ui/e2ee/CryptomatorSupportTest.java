@@ -2,6 +2,7 @@ package de.dal33t.powerfolder.ui.e2ee;
 
 import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.disk.FolderStatistic;
+import de.dal33t.powerfolder.util.PathUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -16,9 +17,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * PF-1968: an end-to-end encrypted folder is a Cryptomator vault named {@code <name>.e2ee}; the client shows it
- * without the suffix, never accepts the {@code .crypto} marker of the storage encryption and lets the user unlock it
- * only when the local copy is complete.
+ * PF-1968: an end-to-end encrypted folder is a Cryptomator vault named {@code <name>.e2ee} in the directory
+ * {@code <name>}; the client shows it without the suffix, never accepts the {@code .crypto} marker of the storage
+ * encryption and lets the user unlock it only when the local copy is complete.
  */
 public class CryptomatorSupportTest {
 
@@ -51,11 +52,74 @@ public class CryptomatorSupportTest {
 
     @Test
     public void vaultNameHasOnlyWhatCryptomatorAccepts() {
-        assertEquals("Test_e2ee", CryptomatorSupport.vaultName("!Test e2ee"));
-        assertEquals("1e2ee_e2ee", CryptomatorSupport.vaultName("1e2ee.e2ee"));
-        assertEquals("Über_Ordner", CryptomatorSupport.vaultName(" Über  Ordner "));
+        assertEquals("My Vault", CryptomatorSupport.vaultName("My Vault"));
+        assertEquals("Test e2ee", CryptomatorSupport.vaultName("!Test e2ee"));
+        assertEquals("1e2ee e2ee", CryptomatorSupport.vaultName("1e2ee.e2ee"));
+        assertEquals("Über Ordner", CryptomatorSupport.vaultName(" Über  Ordner "));
+        assertEquals("Über", CryptomatorSupport.vaultName("U\u0308ber"), "combined as one letter");
         assertEquals("a-b_c", CryptomatorSupport.vaultName("a-b_c"));
+        assertEquals("Tax old", CryptomatorSupport.vaultName("Tax (old)"));
+        assertEquals("Tax 2026", CryptomatorSupport.vaultName("Tax.2026"));
+        assertEquals("a b", CryptomatorSupport.vaultName("a ... b"), "one space for a run");
         assertEquals("Vault", CryptomatorSupport.vaultName("..."));
+        assertEquals("_", CryptomatorSupport.vaultName(" _ "));
+    }
+
+    @Test
+    public void vaultNameOfAVaultNameIsTheSame() {
+        for (String name : new String[]{"Tax (old)", "Tax.2026", " a -- b ", "x_(y)_z", "...", "Über  Ordner"}) {
+            String vaultName = CryptomatorSupport.vaultName(name);
+            assertEquals(vaultName, CryptomatorSupport.vaultName(vaultName), name);
+        }
+    }
+
+    @Test
+    public void creatorAndJoinerUseTheSameDirectory(@TempDir Path baseDir) {
+        // The joining device only gets the folder name freed of characters invalid in file names
+        for (String name : new String[]{"Tax (old)", "Tax.2026", "a:b", "a::b", "x/y\\z", "Docs.", "Re: *urgent*?",
+            "Über  Ordner", "<>"}) {
+            String folderName = CryptomatorSupport.withSuffix(name);
+            String cleaned = PathUtils.removeInvalidFilenameChars(folderName);
+            assertEquals(CryptomatorSupport.localDirName(folderName), CryptomatorSupport.localDirName(cleaned), name);
+            Path joinDir = CryptomatorSupport.localDir(baseDir, cleaned, 1);
+            assertEquals(CryptomatorSupport.newFolderDir(baseDir, name), joinDir, name);
+        }
+    }
+
+    @Test
+    public void localDirDropsTheSuffix() {
+        assertEquals("My Vault", CryptomatorSupport.localDirName("My Vault.e2ee"));
+        assertEquals("Docs", CryptomatorSupport.localDirName("Docs.E2EE"));
+        assertEquals("Docs (owner)", CryptomatorSupport.localDirName("Docs.e2ee (owner)"));
+        assertEquals("Tax 2026", CryptomatorSupport.localDirName("Tax.2026.e2ee"), "named as the vault");
+        assertEquals("a_b", CryptomatorSupport.localDirName("a:b.e2ee"), "free of characters invalid in file names");
+        assertEquals("Vault", CryptomatorSupport.localDirName(".e2ee"));
+        assertEquals("Docs", CryptomatorSupport.localDirName("Docs"), "other folders unchanged");
+        assertEquals("Docs.e2ee.old", CryptomatorSupport.localDirName("Docs.e2ee.old"));
+    }
+
+    @Test
+    public void localDirNameMatchesTheFolder() {
+        assertTrue(CryptomatorSupport.isLocalDirName("Docs", "Docs.e2ee"));
+        assertTrue(CryptomatorSupport.isLocalDirName("Docs.e2ee", "Docs.e2ee"), "set up before");
+        assertTrue(CryptomatorSupport.isLocalDirName("Docs (owner)", "Docs.e2ee (owner)"));
+        assertTrue(CryptomatorSupport.isLocalDirName("Tax 2026", "Tax.2026.e2ee"));
+        assertTrue(CryptomatorSupport.isLocalDirName("Tax (old)", "Tax (old).e2ee"));
+        assertTrue(CryptomatorSupport.isLocalDirName("Docs", "Docs"));
+        assertFalse(CryptomatorSupport.isLocalDirName("Docs", "Other.e2ee"));
+        assertFalse(CryptomatorSupport.isLocalDirName("Docs", "Docs.old"));
+        assertFalse(CryptomatorSupport.isLocalDirName("Docs", ".e2ee"));
+        assertFalse(CryptomatorSupport.isLocalDirName("", "Docs.e2ee"));
+    }
+
+    @Test
+    public void exactLocalDirNameTakesNoBrackets() {
+        assertTrue(CryptomatorSupport.isExactLocalDirName("Docs", "Docs.e2ee"));
+        assertTrue(CryptomatorSupport.isExactLocalDirName("Docs.e2ee", "Docs.e2ee"));
+        assertTrue(CryptomatorSupport.isExactLocalDirName("Docs", "Docs"));
+        assertFalse(CryptomatorSupport.isExactLocalDirName("Docs (2)", "Docs"));
+        assertFalse(CryptomatorSupport.isExactLocalDirName("Docs (2)", "Docs.e2ee"));
+        assertFalse(CryptomatorSupport.isExactLocalDirName(null, "Docs"));
     }
 
     @Test
@@ -80,28 +144,67 @@ public class CryptomatorSupportTest {
     }
 
     @Test
-    public void newVaultLiesBelowTheE2EEDirectory(@TempDir Path baseDir) {
+    public void newFolderDirIsTheVault(@TempDir Path baseDir) {
         Path folderDir = CryptomatorSupport.newFolderDir(baseDir, "Tax 2026");
-        assertEquals(baseDir.resolve("Tax 2026.e2ee"), folderDir);
+        assertEquals(baseDir.resolve("Tax 2026"), folderDir, "no suffix, no sub-directory");
         assertEquals(folderDir, CryptomatorSupport.newFolderDir(baseDir, "Tax 2026.e2ee"), "suffix only once");
-        assertEquals(folderDir.resolve("Tax_2026"), CryptomatorSupport.newVaultDir(folderDir, "Tax 2026.e2ee"),
-            "vault named as Cryptomator accepts it, without the suffix");
+        assertEquals(baseDir.resolve("Tax 2026"), CryptomatorSupport.newFolderDir(baseDir, "Tax.2026"),
+            "named as Cryptomator accepts it");
     }
 
     @Test
-    public void emptyE2EEDirectoryIsReused(@TempDir Path baseDir) throws Exception {
-        Files.createDirectory(baseDir.resolve("Docs.e2ee"));
-        assertEquals(baseDir.resolve("Docs.e2ee"), CryptomatorSupport.newFolderDir(baseDir, "Docs"));
+    public void existingDirectoryIsSkipped(@TempDir Path baseDir) throws Exception {
+        // Cryptomator creates a vault only in a new directory
+        Files.createDirectory(baseDir.resolve("Docs"));
+        Files.createDirectory(baseDir.resolve("Docs 2"));
+        Files.writeString(baseDir.resolve("Docs 2").resolve("vault.cryptomator"), "jwt");
+        assertEquals(baseDir.resolve("Docs 3"), CryptomatorSupport.newFolderDir(baseDir, "Docs"));
     }
 
     @Test
-    public void usedE2EEDirectoryIsSkipped(@TempDir Path baseDir) throws Exception {
-        // Plain files would be synced unencrypted, an old vault would be found instead of the new one
-        Files.createDirectory(baseDir.resolve("Docs.e2ee"));
-        Files.writeString(baseDir.resolve("Docs.e2ee").resolve("plain.txt"), "secret");
-        Files.createDirectory(baseDir.resolve("Docs_2.e2ee"));
-        Files.writeString(baseDir.resolve("Docs_2.e2ee").resolve("vault.cryptomator"), "jwt");
-        assertEquals(baseDir.resolve("Docs_3.e2ee"), CryptomatorSupport.newFolderDir(baseDir, "Docs"));
+    public void localDirCountsWithoutBrackets(@TempDir Path baseDir) {
+        assertEquals(baseDir.resolve("Docs"), CryptomatorSupport.localDir(baseDir, "Docs.e2ee", 1));
+        assertEquals(baseDir.resolve("Docs 2"), CryptomatorSupport.localDir(baseDir, "Docs.e2ee", 2));
+        assertEquals(baseDir.resolve("Docs 2"), CryptomatorSupport.localDir(baseDir, "Docs", 2), "suffix added");
+        assertEquals(baseDir.resolve("Docs (owner) 3"), CryptomatorSupport.localDir(baseDir, "Docs.e2ee (owner)", 3));
+    }
+
+    @Test
+    public void vaultDirHoldsVaultsOnly(@TempDir Path dir) throws Exception {
+        assertFalse(CryptomatorSupport.isVaultDir(dir), "empty");
+        Files.createDirectory(dir.resolve(".PowerFolder"));
+        assertFalse(CryptomatorSupport.isVaultDir(dir), "no vault");
+        Files.createDirectory(dir.resolve("Docs"));
+        Files.writeString(dir.resolve("Docs").resolve("vault.cryptomator"), "jwt");
+        assertTrue(CryptomatorSupport.isVaultDir(dir), "set up before: vault in a sub-directory");
+        // Plain files next to the vault would be synced unencrypted
+        Files.writeString(dir.resolve("plain.txt"), "secret");
+        assertFalse(CryptomatorSupport.isVaultDir(dir));
+        assertFalse(CryptomatorSupport.isUsableFolderDir(dir));
+        Files.writeString(dir.resolve("vault.cryptomator"), "jwt");
+        assertTrue(CryptomatorSupport.isVaultDir(dir), "the directory is the vault");
+        assertFalse(CryptomatorSupport.isVaultDir(null));
+    }
+
+    @Test
+    public void usableFolderDir(@TempDir Path baseDir) throws Exception {
+        assertTrue(CryptomatorSupport.isUsableFolderDir(baseDir.resolve("missing")));
+        assertTrue(CryptomatorSupport.isUsableFolderDir(Files.createDirectory(baseDir.resolve("Empty"))));
+        Path plainDir = Files.createDirectory(baseDir.resolve("Plain"));
+        Files.createDirectory(plainDir.resolve("sub"));
+        assertFalse(CryptomatorSupport.isUsableFolderDir(plainDir));
+    }
+
+    @Test
+    public void encryptedFolderDirIsNamedAfterItAndHoldsItsVault(@TempDir Path baseDir) throws Exception {
+        Path dir = Files.createDirectory(baseDir.resolve("Docs"));
+        Files.createDirectory(dir.resolve("Docs"));
+        Files.writeString(dir.resolve("Docs").resolve("vault.cryptomator"), "jwt");
+        assertTrue(CryptomatorSupport.isE2EEFolderDir(dir, "Docs.e2ee"));
+        assertFalse(CryptomatorSupport.isE2EEFolderDir(dir, "Other.e2ee"), "another folder");
+        assertFalse(CryptomatorSupport.isE2EEFolderDir(dir, "Docs"), "no encrypted folder");
+        Files.writeString(dir.resolve("plain.txt"), "secret");
+        assertFalse(CryptomatorSupport.isE2EEFolderDir(dir, "Docs.e2ee"), "plain files next to the vault");
     }
 
     @Test

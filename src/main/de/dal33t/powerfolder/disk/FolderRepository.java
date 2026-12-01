@@ -39,6 +39,7 @@ import de.dal33t.powerfolder.task.FolderObtainPermissionTask;
 import de.dal33t.powerfolder.transfer.FileRequestor;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.notices.Notice;
 import de.dal33t.powerfolder.ui.notices.WarningNotice;
 import de.dal33t.powerfolder.ui.util.UIUtil;
@@ -65,6 +66,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.BiPredicate;
+import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 import java.util.stream.Stream;
@@ -86,6 +88,8 @@ public class FolderRepository extends PFComponent implements Runnable {
     private static final String DIRNAME_SNAPSHOT = ".snapshot";
     // PFS-5652: log searches that exceed this duration, so slow queries can be diagnosed.
     private static final long SLOW_SEARCH_THRESHOLD_MS = 10_000L;
+    /** PF-1968: Directories tried to join a folder in, see {@link #joinFolderDir(Path, String, Predicate)}. */
+    private static final int MAX_JOIN_DIR_CANDIDATES = 1000;
 
     /**
      * PFS-5856: How many searches over all folders run at once, across the whole server. The limiter
@@ -2995,11 +2999,27 @@ public class FolderRepository extends PFComponent implements Runnable {
             if (ignoredPath.getFileName() == null) {
                 continue;
             }
-            if (ignoredPath.getFileName().equals(entry.getFileName())) {
+            if (ignoredPath.getFileName().equals(entry.getFileName())
+                    || isOtherE2EEFolderDirName(entry.getFileName().toString(), ignoredPath.getFileName().toString())) {
                 ignored = true;
             }
         }
         return ignored;
+    }
+
+    /**
+     * PF-1968: An end-to-end encrypted folder lies in {@code <name>} or, set up before, in {@code <name>.e2ee}. A left
+     * one must not be set up again in the other directory.
+     *
+     * @param dirName        the name of a directory.
+     * @param ignoredDirName the name of an ignored directory.
+     * @return true if one is {@code <name>.e2ee} and the other its local directory {@code <name>}.
+     */
+    static boolean isOtherE2EEFolderDirName(String dirName, String ignoredDirName) {
+        return (CryptomatorSupport.isE2EEFolderName(ignoredDirName)
+                && CryptomatorSupport.isExactLocalDirName(dirName, ignoredDirName))
+                || (CryptomatorSupport.isE2EEFolderName(dirName)
+                && CryptomatorSupport.isExactLocalDirName(ignoredDirName, dirName));
     }
 
     /**
@@ -3026,7 +3046,76 @@ public class FolderRepository extends PFComponent implements Runnable {
         String fileName = entry.getFileName().toString();
         String folderName = info.getFolder().getLocalizedName();
 
-        return !PathUtils.isSameName(fileName, folderName);
+        // PF-1968: <name> is no rename of the encrypted folder <name>.e2ee
+        return !CryptomatorSupport.isLocalDirName(fileName, folderName);
+    }
+
+    /**
+     * The name of a folder set up on a new directory in the base dir: the directory name.
+     */
+    private String newFolderName(Path dir) {
+        String name = dir.getFileName().toString();
+        // PF-1968: A new directory in the base dir that is a Cryptomator vault is set up as end-to-end encrypted
+        // folder <name>.e2ee - decision pending whether such a directory is set up as encrypted folder automatically.
+        if (ConfigurationEntry.E2EE_CRYPTOMATOR_ENABLED.getValueBoolean(getController())
+                && CryptomatorSupport.hasVault(dir)) {
+            return CryptomatorSupport.withSuffix(name);
+        }
+        return name;
+    }
+
+    /**
+     * PF-1968: The directory in the base dir to join a folder in, see {@link #joinFolderDir(String, Predicate)}.
+     *
+     * @param dirName the folder name free of characters invalid in file names, with the owner in brackets for a
+     *                folder of another account.
+     * @return the directory to join the folder in.
+     */
+    public Path joinFolderDir(String dirName) {
+        return joinFolderDir(dirName, dir -> false);
+    }
+
+    /**
+     * PF-1968: The directory in the base dir to join a folder in - never the directory of another folder.
+     *
+     * @param dirName   the folder name free of characters invalid in file names, with the owner in brackets for a
+     *                  folder of another account.
+     * @param alsoTaken true for a directory taken otherwise, e.g. by another folder about to be joined.
+     * @return the directory to join the folder in.
+     */
+    public Path joinFolderDir(String dirName, Predicate<Path> alsoTaken) {
+        return joinFolderDir(getFoldersBasedir(), dirName,
+                dir -> findExistingFolder(dir, false) != null || alsoTaken.test(dir));
+    }
+
+    /**
+     * PF-1968: The directory to join a folder in: {@code <name>}, if taken {@code <name> (2)}, {@code <name> (3)} ...
+     * An end-to-end encrypted folder {@code <name>.e2ee} goes to its local directory like on the device that created
+     * it (see {@link CryptomatorSupport#localDir(Path, String, int)}) if usable (see
+     * {@link CryptomatorSupport#isUsableFolderDir(Path)}); an existing usable {@code <name>.e2ee} of the old layout is
+     * kept.
+     *
+     * @param baseDir the PowerFolder base dir.
+     * @param dirName the folder name free of characters invalid in file names, with the owner in brackets for a
+     *                folder of another account.
+     * @param taken   true for the directory of another folder.
+     * @return the directory to join the folder in.
+     */
+    static Path joinFolderDir(Path baseDir, String dirName, Predicate<Path> taken) {
+        boolean e2ee = CryptomatorSupport.isE2EEFolderName(dirName);
+        Path legacyDir = baseDir.resolve(dirName);
+        if (e2ee && Files.isDirectory(legacyDir) && !taken.test(legacyDir)
+                && CryptomatorSupport.isUsableFolderDir(legacyDir)) {
+            return legacyDir;
+        }
+        for (int n = 1; n <= MAX_JOIN_DIR_CANDIDATES; n++) {
+            Path dir = e2ee ? CryptomatorSupport.localDir(baseDir, dirName, n)
+                    : baseDir.resolve(n == 1 ? dirName : dirName + " (" + n + ")");
+            if (!taken.test(dir) && (!e2ee || CryptomatorSupport.isUsableFolderDir(dir))) {
+                return dir;
+            }
+        }
+        return e2ee ? CryptomatorSupport.localDir(baseDir, dirName, 1) : baseDir.resolve(dirName);
     }
 
     // Found a new directory in the folder base. Create a new folder.
@@ -3065,7 +3154,10 @@ public class FolderRepository extends PFComponent implements Runnable {
                 // PF-898: Match foldername with existing folders
                 String folderName = file.getFileName().toString();
                 for (FolderInfo existingFolderInfo : client.getAccount().getFolders()) {
-                    if (!PathUtils.isSameName(existingFolderInfo.getLocalizedName(), folderName)) {
+                    String existingName = existingFolderInfo.getLocalizedName();
+                    // PF-1968: <name> is the encrypted folder <name>.e2ee only if it holds its vault, never plain files
+                    boolean isVaultOfE2EEFolder = CryptomatorSupport.isE2EEFolderDir(file, existingName);
+                    if (!isVaultOfE2EEFolder && !PathUtils.isSameName(existingName, folderName)) {
                         continue;
                     }
                     boolean receivedFolder = folderName.contains("(") && folderName.endsWith(")");
@@ -3094,13 +3186,13 @@ public class FolderRepository extends PFComponent implements Runnable {
         logInfo(" stillPresent: " + stillPresent);
 
         if (foInfo == null) {
-            foInfo = newTopFolder(file.getFileName().toString());
+            foInfo = newTopFolder(newFolderName(file));
             createdNew = true;
         } else {
             if (!getController().getSecurityManager().hasPermission(
                     getMySelf().getInfo(), FolderPermission.read(foInfo))) {
                 cleanupMetaInformation(file);
-                foInfo = newTopFolder(file.getFileName().toString());
+                foInfo = newTopFolder(newFolderName(file));
                 createdNew = true;
             }
         }
@@ -3244,9 +3336,12 @@ public class FolderRepository extends PFComponent implements Runnable {
         }
 
         // Only move if path is different
-        moveData &= !PathUtils.isSameName(folder.getLocalBase().getFileName().toString(), newFolderInfo.getLocalizedName());
+        // PF-1968: An encrypted folder <name>.e2ee lies in <name> - or still in <name>.e2ee, set up before
+        String localDirName = folder.getLocalBase().getFileName().toString();
+        moveData &= !CryptomatorSupport.isLocalDirName(localDirName, newFolderInfo.getLocalizedName());
         if (moveData) {
-            String dirName = PathUtils.removeInvalidFilenameChars(newFolderInfo.getLocalizedName());
+            String dirName = PathUtils.removeInvalidFilenameChars(
+                CryptomatorSupport.localDirName(newFolderInfo.getLocalizedName()));
             if (StringUtils.isNotBlank(ownerDisplayName)) {
                 dirName += " (";
                 dirName += PathUtils.removeInvalidFilenameChars(ownerDisplayName);
@@ -3289,9 +3384,10 @@ public class FolderRepository extends PFComponent implements Runnable {
         Folder folder = foInfo.getFolder(getController());
         FolderInfo knownFolderWithSameName = null;
 
+        String dirName = file.getFileName().toString();
         for (FolderInfo folderInfo : client.getAccountFolders()) {
-            if (folderInfo.getLocalizedName().equals(
-                    file.getFileName().toString())) {
+            // PF-1968: also an encrypted folder <name>.e2ee in <name>; exact - "<name> (2)" is another folder
+            if (CryptomatorSupport.isExactLocalDirName(dirName, folderInfo.getLocalizedName())) {
                 knownFolderWithSameName = folderInfo;
                 break;
             }
@@ -3302,7 +3398,10 @@ public class FolderRepository extends PFComponent implements Runnable {
         }
 
         String oldName = foInfo.getName();
-        String newName = file.getFileName().toString();
+        // PF-1968: A renamed directory never drops the marker of an encrypted folder
+        boolean sameName = CryptomatorSupport.isLocalDirName(dirName, oldName);
+        String newName = CryptomatorSupport.isE2EEFolderName(oldName)
+                ? CryptomatorSupport.withSuffix(dirName) : dirName;
 
         logInfo("tryRenaming");
         logInfo(" file: " + file);
@@ -3311,8 +3410,7 @@ public class FolderRepository extends PFComponent implements Runnable {
         logInfo(" knownFolderWithSameName: " + knownFolderWithSameName);
         logInfo(" stillPresent: " + stillPresent);
 
-        if (knownFolderWithSameName == null
-                && !PathUtils.isSameName(oldName, newName) && !stillPresent) {
+        if (knownFolderWithSameName == null && !sameName && !stillPresent) {
             /*
              * Change the name locally before the server is called. The
              * server will notify all clients to update their folder names.
@@ -4093,8 +4191,8 @@ public class FolderRepository extends PFComponent implements Runnable {
                     suggestedLocalBase = userDir.getDirectory();
                 } else {
                     // Moderate strategy. Use existing folders.
-                    suggestedLocalBase = getController().getFolderRepository()
-                            .getFoldersBasedir().resolve(folderName);
+                    // PF-1968: <name> for an encrypted folder <name>.e2ee; never the directory of another folder
+                    suggestedLocalBase = joinFolderDir(folderName);
                     if (Files.exists(suggestedLocalBase)) {
                         logInfo("Using existing directory "
                                 + suggestedLocalBase + " for " + folderInfo);

@@ -36,6 +36,7 @@ import de.dal33t.powerfolder.ui.WikiLinks;
 import de.dal33t.powerfolder.ui.action.BaseAction;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.panel.SyncProfileSelectorPanel;
 import de.dal33t.powerfolder.ui.util.Help;
 import de.dal33t.powerfolder.ui.util.Icons;
@@ -236,8 +237,6 @@ public class MultiOnlineStorageSetupPanel extends PFWizardPanel {
 
         folderProfileMap = new HashMap<FolderInfo, SyncProfile>();
         folderLocalBaseMap = new HashMap<FolderInfo, Path>();
-        String folderBasedirString = getController().getFolderRepository()
-            .getFoldersBasedirString();
 
         List<FolderInfo> folderInfoList = (List<FolderInfo>) getWizardContext()
             .getAttribute(WizardContextAttributes.FOLDER_INFOS);
@@ -263,8 +262,9 @@ public class MultiOnlineStorageSetupPanel extends PFWizardPanel {
                     dirName += ownerDisplayname;
                     dirName += ")";
                 }
-                dirSuggestion = Paths.get(folderBasedirString,
-                    PathUtils.removeInvalidFilenameChars(dirName.trim()));
+                // PF-1968: <name> for an encrypted folder <name>.e2ee; never the directory of another folder
+                dirSuggestion = getController().getFolderRepository().joinFolderDir(
+                    PathUtils.removeInvalidFilenameChars(dirName.trim()), folderLocalBaseMap::containsValue);
             } else {
                 dirSuggestion = userDirs.get(folderInfo.getLocalizedName())
                     .getDirectory();
@@ -540,10 +540,11 @@ public class MultiOnlineStorageSetupPanel extends PFWizardPanel {
                     .getAttribute(WizardContextAttributes.FOLDER_INFOS);
                 if (folderInfoList != null && folderInfoList.size() == 1) {
                     String folderName = folderInfoList.get(0).getName();
-                    if (!file.getFileName().toString().equals(folderName)) {
+                    // PF-1968: An encrypted folder <name>.e2ee lies in <name> - or in <name>.e2ee, set up before
+                    if (!CryptomatorSupport.isExactLocalDirName(file.getFileName().toString(), folderName)) {
                         // Help the user by appending the folder name to the
                         // path.
-                        file = file.resolve(folderName);
+                        file = file.resolve(CryptomatorSupport.localDirName(folderName));
                     }
                 }
                 localFolderField.setText(file.toAbsolutePath().toString());

@@ -57,7 +57,7 @@ public class CryptomatorVaultDialog extends BaseDialog {
 
     private static final int POLL_MILLIS = 1000;
 
-    private final Path baseDir;
+    private final Path location;
     private final String vaultName;
     private final Path expectedVaultDir;
     private final Timer pollTimer;
@@ -65,15 +65,17 @@ public class CryptomatorVaultDialog extends BaseDialog {
     private Path vaultDir;
 
     /**
+     * PF-1968: Cryptomator creates the vault as the folder directory itself: named like it, in its parent directory.
+     *
      * @param controller the controller.
-     * @param baseDir    the location to create the vault in (the directory of the folder).
-     * @param vaultName  the name of the vault, as Cryptomator accepts it.
+     * @param folderDir  the directory of the folder, not yet existing. Its name is valid as vault name, see
+     *                   {@link CryptomatorSupport#vaultName(String)}.
      */
-    public CryptomatorVaultDialog(Controller controller, Path baseDir, String vaultName) {
+    public CryptomatorVaultDialog(Controller controller, Path folderDir) {
         super(Senior.MAIN_FRAME, controller, true);
-        this.baseDir = baseDir;
-        this.vaultName = vaultName;
-        this.expectedVaultDir = baseDir.resolve(vaultName);
+        this.location = folderDir.toAbsolutePath().getParent();
+        this.vaultName = folderDir.getFileName().toString();
+        this.expectedVaultDir = folderDir;
         this.pollTimer = new Timer(POLL_MILLIS, e -> checkVault());
     }
 
@@ -135,8 +137,7 @@ public class CryptomatorVaultDialog extends BaseDialog {
 
         addStep(builder, cc, 5, 2, LinkedTextBuilder.textLabel(Translation.get("e2ee.create.step_add")), null);
         addStep(builder, cc, 7, 3, new JLabel(Translation.get("e2ee.create.step_name")), vaultName);
-        addStep(builder, cc, 9, 4, new JLabel(Translation.get("e2ee.create.step_location")),
-            baseDir.toAbsolutePath().toString());
+        addStep(builder, cc, 9, 4, new JLabel(Translation.get("e2ee.create.step_location")), location.toString());
         addStep(builder, cc, 11, 5, LinkedTextBuilder.textLabel(Translation.get("e2ee.create.step_password")), null);
 
         JProgressBar progress = new JProgressBar();
@@ -209,9 +210,8 @@ public class CryptomatorVaultDialog extends BaseDialog {
     private void selectManually() {
         pollTimer.stop();
         try {
-            // A vault created elsewhere: start in the base dir, not in the empty folder directory
-            Path startDir = baseDir.getParent() != null ? baseDir.getParent() : baseDir;
-            List<Path> dirs = DialogFactory.chooseDirectory(getUIController(), startDir, false);
+            // A vault created elsewhere: start in the base dir
+            List<Path> dirs = DialogFactory.chooseDirectory(getUIController(), location, false);
             if (dirs == null || dirs.isEmpty()) {
                 return;
             }

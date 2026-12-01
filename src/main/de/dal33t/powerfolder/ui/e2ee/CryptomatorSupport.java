@@ -23,9 +23,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.text.Normalizer;
+import java.util.Iterator;
 import java.util.Locale;
-import java.util.stream.Stream;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import java.util.logging.Logger;
 
 import javax.swing.SwingUtilities;
@@ -46,8 +49,9 @@ import de.dal33t.powerfolder.util.os.OSUtil;
 
 /**
  * PF-1968: End-to-end encrypted folders by a separately installed Cryptomator. Such a folder is named
- * {@code <name>.e2ee} and its root directory is a Cryptomator vault. PowerFolder only syncs the ciphertext; it
- * launches Cryptomator to create a vault and opens {@code vault.cryptomator} with the default handler to unlock it.
+ * {@code <name>.e2ee}; its local directory is {@code <name>} and is the Cryptomator vault itself (folders set up before
+ * lie in {@code <name>.e2ee} with the vault in a sub-directory). PowerFolder only syncs the ciphertext; it launches
+ * Cryptomator to create a vault and opens {@code vault.cryptomator} with the default handler to unlock it.
  * <p>
  * Not related to the server-side storage encryption ({@link Constants#FOLDER_ENCRYPTION_SUFFIX}).
  */
@@ -62,6 +66,8 @@ public final class CryptomatorSupport {
     private static final Path MAC_APP = Paths.get("/Applications/Cryptomator.app");
     private static final long REG_QUERY_TIMEOUT_SECONDS = 5;
     private static final long NOT_INSTALLED_TTL_MILLIS = 30_000L;
+    /** Cryptomator accepts {@code [\w -]+} as vault name; letters, decimal digits, {@code _}, space, {@code -} fit. */
+    private static final Pattern NOT_IN_VAULT_NAME = Pattern.compile("[^\\p{L}\\p{Nd}_ -]+");
 
     /** Found once = installed for the session. */
     private static volatile boolean installed;
@@ -106,14 +112,91 @@ public final class CryptomatorSupport {
     }
 
     /**
-     * Cryptomator accepts only letters, digits, {@code -} and {@code _} in a vault name.
+     * PF-1968: Cryptomator accepts only letters, digits, spaces, {@code -} and {@code _} in a vault name. The vault
+     * name is the name of the folder directory, so it is a valid file name too.
      *
-     * @param name the user given folder name.
-     * @return the name for the vault: every other run of characters replaced by {@code _}.
+     * @param name the user given folder name, without {@link Constants#FOLDER_E2EE_SUFFIX}.
+     * @return the name for the vault: every other run of characters replaced by one space, no space at either end;
+     * the same for a name already returned.
      */
     public static String vaultName(String name) {
-        String vaultName = name.trim().replaceAll("[^\\p{L}\\p{N}_-]+", "_").replaceAll("^_+|_+$", "");
+        String vaultName = NOT_IN_VAULT_NAME.matcher(Normalizer.normalize(name, Normalizer.Form.NFC)).replaceAll(" ")
+            .replaceAll(" {2,}", " ").trim();
         return vaultName.isEmpty() ? "Vault" : vaultName;
+    }
+
+    /**
+     * PF-1968: The name of the local directory of a folder. An end-to-end encrypted folder {@code <name>.e2ee} lies in
+     * {@code <name>}: the directory is the vault, see {@link #vaultName(String)}. An owner in brackets stays:
+     * {@code <name>.e2ee (owner)} lies in {@code <name> (owner)}. Other names are returned as they are.
+     *
+     * @param folderName the name of a folder.
+     * @return the name of its local directory; for an end-to-end encrypted folder free of characters invalid in file
+     * names, the same for the folder name already freed of them.
+     */
+    public static String localDirName(String folderName) {
+        if (!isE2EEFolderName(folderName)) {
+            return folderName;
+        }
+        // PF-1968: Cleaned first - joining devices only get the cleaned folder name, the directory name must match
+        String name = PathUtils.removeInvalidFilenameChars(folderName);
+        int i = suffixIndex(name);
+        if (i < 0) {
+            return name;
+        }
+        return vaultName(name.substring(0, i)) + name.substring(i + Constants.FOLDER_E2EE_SUFFIX.length());
+    }
+
+    /**
+     * PF-1968: The local directory of an end-to-end encrypted folder in the base dir, see
+     * {@link #localDirName(String)}.
+     *
+     * @param baseDir    the PowerFolder base dir.
+     * @param folderName the name of the end-to-end encrypted folder, with the owner in brackets for a folder of
+     *                   another account; without {@link Constants#FOLDER_E2EE_SUFFIX} it is added.
+     * @param n          1 for the directory of the folder, 2, 3 ... for the next ones if it is taken.
+     * @return the directory {@code <name>}, {@code <name> 2}, {@code <name> 3} ...
+     */
+    public static Path localDir(Path baseDir, String folderName, int n) {
+        String name = localDirName(isE2EEFolderName(folderName) ? folderName : withSuffix(folderName));
+        // PF-1968: "<name> 2", not "<name> (2)" - Cryptomator accepts no brackets in a vault name
+        return baseDir.resolve(n <= 1 ? name : name + " " + n);
+    }
+
+    /**
+     * PF-1968: Whether a directory of that name is the local directory of the folder: the same name (see
+     * {@link PathUtils#isSameName(String, String)}) or, for an end-to-end encrypted folder, the name without the
+     * suffix - also as vault name.
+     *
+     * @param dirName    the name of the directory.
+     * @param folderName the name of the folder.
+     * @return true if the directory name matches the folder name.
+     */
+    public static boolean isLocalDirName(String dirName, String folderName) {
+        if (isBlank(dirName) || isBlank(folderName)) {
+            return false;
+        }
+        if (PathUtils.isSameName(dirName, folderName)) {
+            return true;
+        }
+        if (!isE2EEFolderName(folderName)) {
+            return false;
+        }
+        String name = displayName(folderName);
+        return (!isBlank(name) && PathUtils.isSameName(dirName, name))
+            || PathUtils.isSameName(dirName, localDirName(folderName));
+    }
+
+    /**
+     * PF-1968: Like {@link #isLocalDirName(String, String)}, but literally: {@code <name> (...)} is no match.
+     *
+     * @param dirName    the name of the directory.
+     * @param folderName the name of the folder.
+     * @return true if the directory name is the folder name or the name of its local directory.
+     */
+    public static boolean isExactLocalDirName(String dirName, String folderName) {
+        return dirName != null && folderName != null
+            && (dirName.equals(folderName) || dirName.equals(localDirName(folderName)));
     }
 
     /**
@@ -151,33 +234,78 @@ public final class CryptomatorSupport {
     }
 
     /**
-     * PF-1968: The directory for a new end-to-end encrypted folder: {@code <name>.e2ee} in the base dir. An existing
-     * directory of that name is used only if it is empty - other files in it would be synced unencrypted, an old vault
-     * in it would be found instead of the new one. Otherwise {@code <name>_2.e2ee}, {@code <name>_3.e2ee} ...
+     * PF-1968: The directory for a new end-to-end encrypted folder: {@code <name>} in the base dir, the vault itself,
+     * see {@link #localDir(Path, String, int)}. Cryptomator creates a vault only in a new directory, so an existing one
+     * is skipped: {@code <name> 2}, {@code <name> 3} ...
      *
      * @param baseDir    the PowerFolder base dir.
      * @param folderName the name of the folder, with or without {@link Constants#FOLDER_E2EE_SUFFIX}.
-     * @return the directory for the folder, not existing or empty.
+     * @return the directory for the folder and its vault, not existing.
      */
     public static Path newFolderDir(Path baseDir, String folderName) {
-        String name = PathUtils.removeInvalidFilenameChars(displayName(withSuffix(folderName)));
-        Path folderDir = baseDir.resolve(name + Constants.FOLDER_E2EE_SUFFIX);
-        for (int i = 2; Files.exists(folderDir) && !isEmptyDirectory(folderDir); i++) {
-            folderDir = baseDir.resolve(name + "_" + i + Constants.FOLDER_E2EE_SUFFIX);
+        Path folderDir = localDir(baseDir, folderName, 1);
+        for (int n = 2; Files.exists(folderDir); n++) {
+            folderDir = localDir(baseDir, folderName, n);
         }
         return folderDir;
     }
 
     /**
-     * PF-1968: Cryptomator creates the vault in a new directory and allows no dot in its name, so the vault lies right
-     * below the folder directory: {@code <name>.e2ee/<name>}.
+     * PF-1968: Whether an end-to-end encrypted folder may be joined in the directory: it does not exist, is empty or
+     * holds a vault (the folder joined before), see {@link #isVaultDir(Path)}. Plain files in it would be synced
+     * unencrypted.
      *
-     * @param folderDir  the directory of the folder, see {@link #newFolderDir(Path, String)}.
-     * @param folderName the name of the folder, with or without {@link Constants#FOLDER_E2EE_SUFFIX}.
-     * @return the directory for the vault.
+     * @param dir the directory to join the folder in.
+     * @return true if the folder may be joined in the directory.
      */
-    public static Path newVaultDir(Path folderDir, String folderName) {
-        return folderDir.resolve(vaultName(displayName(withSuffix(folderName))));
+    public static boolean isUsableFolderDir(Path dir) {
+        return !Files.exists(dir) || isEmptyDirectory(dir) || isVaultDir(dir);
+    }
+
+    /**
+     * PF-1968: Whether the directory is the local directory of the end-to-end encrypted folder: named after it (see
+     * {@link #isLocalDirName(String, String)}) and holding its vault only, see {@link #isVaultDir(Path)}.
+     *
+     * @param dir        the directory.
+     * @param folderName the name of the folder.
+     * @return true if the directory holds the end-to-end encrypted folder.
+     */
+    public static boolean isE2EEFolderDir(Path dir, String folderName) {
+        return isE2EEFolderName(folderName) && dir != null && dir.getFileName() != null
+            && isLocalDirName(dir.getFileName().toString(), folderName) && isVaultDir(dir);
+    }
+
+    /**
+     * PF-1968: Whether the directory holds a vault and nothing that would be synced unencrypted: it is the vault or,
+     * set up before, holds nothing but vault directories and the PowerFolder system directory.
+     *
+     * @param dir the directory.
+     * @return true if the directory is or only holds vaults.
+     */
+    public static boolean isVaultDir(Path dir) {
+        if (dir == null) {
+            return false;
+        }
+        if (hasVault(dir)) {
+            return true;
+        }
+        boolean vaultFound = false;
+        try (Stream<Path> entries = Files.list(dir)) {
+            for (Iterator<Path> it = entries.iterator(); it.hasNext(); ) {
+                Path entry = it.next();
+                if (entry.getFileName().toString().equals(Constants.POWERFOLDER_SYSTEM_SUBDIR)) {
+                    continue;
+                }
+                if (!hasVault(entry)) {
+                    return false;
+                }
+                vaultFound = true;
+            }
+        } catch (IOException | RuntimeException e) {
+            LOG.fine(dir + ": Unable to look for a vault. " + e);
+            return false;
+        }
+        return vaultFound;
     }
 
     private static boolean isEmptyDirectory(Path dir) {
@@ -189,8 +317,8 @@ public final class CryptomatorSupport {
     }
 
     /**
-     * PF-1968: The vault lies right below the folder directory ({@code <name>.e2ee/<name>}), see
-     * {@link #newVaultDir(Path, String)}. Vaults set up before lie in the folder directory itself.
+     * PF-1968: The folder directory is the vault ({@code <name>}). Folders set up before have it right below their
+     * directory ({@code <name>.e2ee/<name>}) - looked for only if there is none in the folder directory itself.
      *
      * @param folderDir the directory of the end-to-end encrypted folder.
      * @return the root directory of the vault or null if there is none (yet).

@@ -278,9 +278,9 @@ public class Invitation extends FolderRelatedMessage implements Auditable
     public Path getSuggestedLocalBase(Controller controller) {
 
         if (suggestedLocalBasePath == null) {
-            return controller.getFolderRepository()
-                .getFoldersBasedir().resolve(
-                PathUtils.removeInvalidFilenameChars(folder.getName()));
+            // PF-1968: <name> for an encrypted folder <name>.e2ee
+            String dirName = PathUtils.removeInvalidFilenameChars(folder.getName());
+            return controller.getFolderRepository().joinFolderDir(dirName);
         }
 
         if (OSUtil.isLinux() || OSUtil.isMacOS()) {
