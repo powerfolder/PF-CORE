@@ -33,10 +33,13 @@ import de.dal33t.powerfolder.light.DirectoryInfo;
 import de.dal33t.powerfolder.light.FileInfoFactory;
 import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.light.FolderInfo;
+import de.dal33t.powerfolder.light.FolderInfoFactory;
+import de.dal33t.powerfolder.util.os.OSUtil;
 import de.dal33t.powerfolder.util.test.ControllerTestCase;
 import de.dal33t.powerfolder.util.test.TestHelper;
 
 import java.io.IOException;
+import java.io.RandomAccessFile;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -609,7 +612,297 @@ public class SubFolderMoveTest extends ControllerTestCase {
         assertNotNull(subFolder.move("moved"), "A move inside the top folder still works");
     }
 
+    /**
+     * PFC-3637: a move done on the server reaches this node as the moved identity. The data follows it, and the
+     * received version is kept - one raised here once more is answered with a higher one, back and forth.
+     */
+    @Test
+    public void testAReceivedMoveCarriesTheDataOfAnInterruptedShare() throws IOException {
+        Folder subFolder = shareSubDirectory(SHARED_DIR);
+        TestHelper.createRandomFile(subFolder.getLocalBase(), "secret.txt");
+        scanFolder(getFolder());
+        subFolder.setInheritsPermissions(false);
+        subFolder = getController().getFolderRepository().getFolder(subFolder.getInfo());
+        Path oldDir = subFolder.getLocalBase();
+        FolderInfo received = Folder.atLocation(getFolder(), subFolder.getInfo(), "moved");
+
+        Folder moved = subFolder.moveTo(received);
+
+        assertNotNull(moved, "The move must not be refused");
+        assertEquals(received.getVersion(), moved.getInfo().getVersion(), "The version of the sender is kept");
+        assertEquals("moved", moved.getInfo().locationPath());
+        assertTrue(Files.exists(getFolder().getLocalBase().resolve("moved/secret.txt")), "The data followed");
+        assertFalse(Files.exists(oldDir), "...nothing is left at the old place");
+        assertEquals("moved", InterruptedSubFolderIndex.barriersOf(getFolder().getInfo())[0].locationPath(),
+            "The barrier guards the new place");
+    }
+
+    /** PFC-3637: an inheriting share - its fileInfos keep their identity like on the sending side. */
+    @Test
+    public void testAReceivedMoveCarriesTheDataOfAnInheritingShare() throws IOException {
+        Folder subFolder = shareSubDirectory(SHARED_DIR);
+        TestHelper.createRandomFile(subFolder.getLocalBase(), "content.txt");
+        scanFolder(getFolder());
+        String oid = getFolder().getFileInfo(SHARED_DIR + "/content.txt").getOID();
+        FolderInfo received = Folder.atLocation(getFolder(), subFolder.getInfo(), PARENT_DIR + "/renamed");
+
+        Folder moved = subFolder.moveTo(received);
+
+        assertNotNull(moved, "The move must not be refused");
+        assertEquals(received.getVersion(), moved.getInfo().getVersion());
+        assertTrue(Files.exists(getFolder().getLocalBase().resolve(PARENT_DIR + "/renamed/content.txt")));
+        assertEquals(oid, getFolder().getFileInfo(PARENT_DIR + "/renamed/content.txt").getOID(), "Same fileInfo");
+    }
+
+    /**
+     * PFC-3637: the data got to the new place on its own - the identity follows it, and the share and the one nested
+     * in it are mounted there.
+     */
+    @Test
+    public void testAReceivedMoveOntoItsDataTakesTheLocation() throws IOException {
+        Folder subFolder = shareSubDirectory(SHARED_DIR);
+        Folder inner = shareSubDirectory(SHARED_DIR + "/inner");
+        TestHelper.createRandomFile(subFolder.getLocalBase(), "content.txt");
+        scanFolder(getFolder());
+        Path newBase = Files.createDirectories(getFolder().getLocalBase().resolve("moved/inner")).getParent();
+        FolderInfo received = Folder.atLocation(getFolder(), subFolder.getInfo(), "moved");
+
+        Folder moved = subFolder.moveTo(received);
+
+        assertNotNull(moved, "An inheriting share takes the location");
+        assertEquals(received.getVersion(), moved.getInfo().getVersion());
+        assertEquals("moved", moved.getInfo().locationPath());
+        assertEquals(newBase.toAbsolutePath(), moved.getLocalBase().toAbsolutePath(), "Mounted at its new place");
+        Folder movedInner = getController().getFolderRepository().getFolder(inner.getInfo());
+        assertEquals("moved/inner", movedInner.getInfo().locationPath(), "The nested share follows");
+        assertEquals(newBase.resolve("inner").toAbsolutePath(), movedInner.getLocalBase().toAbsolutePath());
+    }
+
+    /**
+     * PFC-3637: a received move whose directory cannot move is put back completely - the identity as it was, and the
+     * fileInfos at their old place with their identity.
+     */
+    @Test
+    public void testAReceivedMoveThatIsRefusedOnDiskChangesNothing() throws IOException {
+        Folder subFolder = shareSubDirectory(SHARED_DIR);
+        TestHelper.createRandomFile(subFolder.getLocalBase(), "content.txt");
+        scanFolder(getFolder());
+        String oid = getFolder().getFileInfo(SHARED_DIR + "/content.txt").getOID();
+        FolderInfo before = subFolder.getInfo();
+        Path oldBase = subFolder.getLocalBase();
+        FolderRepository repository = getController().getFolderRepository();
+        repository.setBasePathGuard((folderInfo, base) -> !base.endsWith("moved"));
+        try {
+            assertNull(subFolder.moveTo(Folder.atLocation(getFolder(), before, "moved")), "The move fails");
+        } finally {
+            repository.setBasePathGuard(null);
+        }
+
+        Folder mounted = repository.getFolder(before);
+        assertEquals(before.getVersion(), mounted.getInfo().getVersion(), "The identity as it was");
+        assertEquals(SHARED_DIR, mounted.getInfo().locationPath());
+        assertEquals(oldBase.toAbsolutePath(), mounted.getLocalBase().toAbsolutePath());
+        assertEquals(oid, getFolder().getFileInfo(SHARED_DIR + "/content.txt").getOID(), "The fileInfo is back");
+        FileInfo atNewPlace = getFolder().getDAO().find(FileInfoFactory.lookupInstance(getFolder().getInfo(),
+            "moved/content.txt"), null);
+        assertNull(atNewPlace, "...and not at the new place");
+    }
+
+    /**
+     * PFC-3637: the directory move itself fails - Windows refuses to rename a directory with a file open inside. The
+     * folder was mounted again under the new identity at the new place; it is put back at its old place.
+     */
+    @Test
+    public void testAReceivedMoveThatFailsOnDiskIsPutBack() throws IOException {
+        Assumptions.assumeTrue(OSUtil.isWindowsSystem(), "Needs a directory Windows refuses to rename");
+        Folder subFolder = shareSubDirectory(SHARED_DIR);
+        Path file = TestHelper.createRandomFile(subFolder.getLocalBase(), "content.txt");
+        scanFolder(getFolder());
+        FolderInfo before = subFolder.getInfo();
+        Path oldBase = subFolder.getLocalBase();
+        Path newBase = getFolder().getLocalBase().resolve("moved");
+
+        try (RandomAccessFile open = new RandomAccessFile(file.toFile(), "rw")) {
+            assertNull(subFolder.moveTo(Folder.atLocation(getFolder(), before, "moved")), "The move fails");
+        }
+
+        Folder mounted = getController().getFolderRepository().getFolder(before);
+        assertEquals(before.getVersion(), mounted.getInfo().getVersion(), "The identity as it was");
+        assertEquals(SHARED_DIR, mounted.getInfo().locationPath());
+        assertEquals(oldBase.toAbsolutePath(), mounted.getLocalBase().toAbsolutePath(), "Mounted at its old place");
+        assertTrue(Files.exists(oldBase.resolve("content.txt")));
+        assertFalse(Files.exists(newBase), "Nothing left at the new place");
+        assertNotNull(getFolder().getFileInfo(SHARED_DIR + "/content.txt"), "The fileInfo is back");
+    }
+
+    /** PFC-3637: a refused received move is not tried again with every folder list - only with a higher version. */
+    @Test
+    public void testARefusedReceivedMoveWaitsForAHigherVersion() throws IOException {
+        Folder subFolder = shareSubDirectory(SHARED_DIR);
+        TestHelper.createRandomFile(subFolder.getLocalBase(), "secret.txt");
+        scanFolder(getFolder());
+        subFolder.setInheritsPermissions(false);
+        FolderRepository repository = getController().getFolderRepository();
+        FolderInfo before = repository.getFolder(subFolder.getInfo()).getInfo();
+        Path occupied = Files.createDirectories(getFolder().getLocalBase().resolve("occupied"));
+        FolderInfo received = Folder.atLocation(getFolder(), before, "occupied");
+
+        repository.moveReceivedSubFolders(List.of(received));
+        Files.delete(occupied);
+        repository.moveReceivedSubFolders(List.of(received));
+
+        assertEquals(SHARED_DIR, repository.getFolder(before).getInfo().locationPath(), "Not tried again");
+
+        FolderInfo higher = FolderInfoFactory.resolveConflict(received);
+        repository.moveReceivedSubFolders(List.of(higher));
+
+        assertEquals("occupied", repository.getFolder(before).getInfo().locationPath(), "A higher version moves it");
+    }
+
+    /** PFC-3637: an interrupted share whose old place still holds its data does not move onto another directory. */
+    @Test
+    public void testAReceivedMoveOfAnInterruptedShareOntoAnExistingDirectoryIsRefused() throws IOException {
+        Folder subFolder = shareSubDirectory(SHARED_DIR);
+        TestHelper.createRandomFile(subFolder.getLocalBase(), "secret.txt");
+        scanFolder(getFolder());
+        subFolder.setInheritsPermissions(false);
+        subFolder = getController().getFolderRepository().getFolder(subFolder.getInfo());
+        Files.createDirectories(getFolder().getLocalBase().resolve("occupied"));
+        FolderInfo before = subFolder.getInfo();
+
+        assertNull(subFolder.moveTo(Folder.atLocation(getFolder(), before, "occupied")), "Refused");
+
+        assertEquals(before.getVersion(), subFolder.getInfo().getVersion(), "Nothing changed");
+        assertEquals(SHARED_DIR, subFolder.getInfo().locationPath());
+        assertTrue(Files.exists(subFolder.getLocalBase().resolve("secret.txt")));
+    }
+
+    /** PFC-3637: a move into another top folder stays refused. */
+    @Test
+    public void testAReceivedMoveIntoAnotherTopFolderIsRefused() throws IOException {
+        Folder subFolder = shareSubDirectory(SHARED_DIR);
+        FolderInfo otherTop = FolderInfoFactory.newTopFolderForTest("otherTop");
+        FolderInfo received = FolderInfoFactory.move(subFolder.getInfo(),
+            FileInfoFactory.lookupDirectory(otherTop, PARENT_DIR), "shared");
+
+        assertNull(subFolder.moveTo(received));
+
+        assertEquals(getFolder().getInfo(), subFolder.getInfo().getTopFolder(), "Stays in its top folder");
+        assertEquals(SHARED_DIR, subFolder.getInfo().locationPath());
+    }
+
+    /**
+     * PFC-3637: a folder list carries the moved share and the share nested in it, in any order. The outer one moves
+     * first and takes the nested one along - moved first, the nested one would block the place of the outer one.
+     */
+    @Test
+    public void testReceivedMovesApplyOutermostFirst() throws IOException {
+        Folder outer = shareSubDirectory(SHARED_DIR);
+        Folder inner = shareSubDirectory(SHARED_DIR + "/inner");
+        TestHelper.createRandomFile(inner.getLocalBase(), "deep.txt");
+        scanFolder(getFolder());
+        FolderInfo receivedOuter = Folder.atLocation(getFolder(), outer.getInfo(), "moved");
+        FolderInfo receivedInner = Folder.atLocation(getFolder(), inner.getInfo(), "moved/inner");
+
+        getController().getFolderRepository().moveReceivedSubFolders(List.of(receivedInner, receivedOuter));
+
+        FolderRepository repository = getController().getFolderRepository();
+        assertEquals("moved", repository.getFolder(receivedOuter).getInfo().locationPath());
+        Folder movedInner = repository.getFolder(receivedInner);
+        assertEquals("moved/inner", movedInner.getInfo().locationPath());
+        assertEquals(receivedInner.getVersion(), movedInner.getInfo().getVersion(), "The same version as the sender");
+        assertTrue(Files.exists(getFolder().getLocalBase().resolve("moved/inner/deep.txt")));
+    }
+
+    /** PFC-3637: a received identity naming the place the folder already has is taken over without a move. */
+    @Test
+    public void testAReceivedIdentityAtTheSamePlaceIsTakenOver() throws IOException {
+        Folder subFolder = shareSubDirectory(SHARED_DIR);
+        FolderInfo received = FolderInfoFactory.resolveConflict(subFolder.getInfo());
+
+        getController().getFolderRepository().moveReceivedSubFolders(List.of(received));
+
+        Folder folder = getController().getFolderRepository().getFolder(received);
+        assertSame(subFolder, folder, "Not remounted");
+        assertEquals(received.getVersion(), folder.getInfo().getVersion());
+    }
+
+    /**
+     * PFC-3637: an interrupted share already mounted at the place a received move names - its data is there, only the
+     * identity follows.
+     */
+    @Test
+    public void testAReceivedMoveOfAnInterruptedShareMountedThereTakesTheLocation() throws IOException {
+        Folder mounted = mountAwayFromItsLocation(true);
+        Path base = mounted.getLocalBase();
+        FolderInfo received = Folder.atLocation(topFolder(), mounted.getInfo(), "moved");
+
+        Folder moved = mounted.moveTo(received);
+
+        assertNotNull(moved, "Not refused - the data is where the identity points now");
+        assertEquals("moved", moved.getInfo().locationPath());
+        assertEquals(received.getVersion(), moved.getInfo().getVersion());
+        assertEquals(base.toAbsolutePath(), moved.getLocalBase().toAbsolutePath());
+        assertTrue(Files.exists(base.resolve("secret.txt")));
+    }
+
+    /**
+     * PFC-3637: a share not mounted where its location points has no data at that place to carry along - a received
+     * move changes its identity only.
+     */
+    @Test
+    public void testAReceivedMoveOfAShareAwayFromItsLocationChangesTheIdentityOnly() throws IOException {
+        Folder mounted = mountAwayFromItsLocation(false);
+        Path base = mounted.getLocalBase();
+        FolderInfo received = Folder.atLocation(topFolder(), mounted.getInfo(), "elsewhere");
+
+        getController().getFolderRepository().moveReceivedSubFolders(List.of(received));
+
+        Folder after = getController().getFolderRepository().getFolder(received);
+        assertEquals("elsewhere", after.getInfo().locationPath(), "The identity is taken over");
+        assertEquals(received.getVersion(), after.getInfo().getVersion());
+        assertEquals(base.toAbsolutePath(), after.getLocalBase().toAbsolutePath(), "...the data is not moved");
+        assertTrue(Files.exists(base.resolve("secret.txt")));
+        assertFalse(Files.exists(topFolder().getLocalBase().resolve("elsewhere")));
+    }
+
     // Helpers ****************************************************************
+
+    /** The top folder as mounted now - a test may have mounted it again. */
+    private Folder topFolder() {
+        return getController().getFolderRepository().getFolder(getFolder().getInfo());
+    }
+
+    /**
+     * A share at {@code SHARED_DIR} whose data moved to {@code moved} and which is mounted there - it was mounted
+     * while its top folder was not, so its base was not derived from its location.
+     */
+    private Folder mountAwayFromItsLocation(boolean interrupted) throws IOException {
+        Folder subFolder = shareSubDirectory(SHARED_DIR);
+        TestHelper.createRandomFile(subFolder.getLocalBase(), "secret.txt");
+        scanFolder(getFolder());
+        FolderRepository repository = getController().getFolderRepository();
+        if (interrupted) {
+            subFolder.setInheritsPermissions(false);
+            subFolder = repository.getFolder(subFolder.getInfo());
+        }
+        Folder top = getFolder();
+        FolderSettings topSettings = FolderSettings.load(getController(), top.getConfigEntryId());
+        FolderSettings subSettings = FolderSettings.load(getController(), subFolder.getConfigEntryId());
+        FolderInfo subInfo = subFolder.getInfo();
+        Path away = top.getLocalBase().resolve("moved");
+        repository.removeFolder(subFolder, false);
+        Files.move(subFolder.getLocalBase(), away);
+        repository.removeFolder(top, false);
+
+        Folder mounted = repository.createFolder(subInfo, subSettings.changeBaseDir(away));
+        repository.createFolder(top.getInfo(), topSettings);
+
+        assertEquals(SHARED_DIR, mounted.getInfo().locationPath(), "Precondition: its location names the old place");
+        assertEquals(away.toAbsolutePath(), mounted.getLocalBase().toAbsolutePath(), "...it is mounted elsewhere");
+        assertFalse(mounted.isMountedAtItsLocation());
+        return mounted;
+    }
 
     /** Creates the directory, scans it in and turns it into a shared subfolder. */
     private Folder shareSubDirectory(String relativeName) throws IOException {

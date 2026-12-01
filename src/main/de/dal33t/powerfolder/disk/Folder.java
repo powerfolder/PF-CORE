@@ -3078,6 +3078,74 @@ public class Folder extends PFComponent {
      *         or {@code null} when the move was refused; nothing has changed then
      */
     public Folder move(String newLocation) {
+        return move(newLocation, null);
+    }
+
+    /**
+     * PFC-3637: the receiving counterpart of {@link #move(String)}. A move done on a server reaches this node as the
+     * moved identity, which is applied verbatim, and the data follows it. The received version is kept - one raised
+     * here once more answered the sender with a higher one, and the folder was pushed back and forth.
+     * <p>
+     * When the new place exists already, the data got there on its own - an inheriting subfolder's fileInfos travel
+     * with the top folder, a shared storage moved it along, the folder is mounted there already - and the folder takes
+     * over the location there ({@link #takeOverLocation}). An interrupted subfolder whose data is still at its old
+     * place, another one than the new, is refused then.
+     *
+     * @param receivedInfo the moved identity, a subfolder of the same top folder at another location
+     * @return the remounted folder, or {@code null} when the move was refused; nothing has changed then
+     */
+    public Folder moveTo(FolderInfo receivedInfo) {
+        Reject.ifNull(receivedInfo, "Received FolderInfo");
+        Reject.ifFalse(receivedInfo.equals(currentInfo), this + ": Folder ID mismatch " + receivedInfo);
+        if (!isSubFolder() || !receivedInfo.isSubFolder()
+            || !currentInfo.getTopFolder().equals(receivedInfo.getTopFolder()))
+        {
+            logWarning(this + ": Refusing to move to " + receivedInfo.getDisplayPath()
+                + " - not inside its top folder");
+            return null;
+        }
+        Folder topFolder = getTopFolder();
+        String newLocation = receivedInfo.locationPath();
+        Path newBase = topFolder != null && !newLocation.startsWith(currentInfo.locationPath() + '/')
+            ? topFolder.resolveLocation(newLocation) : null;
+        if (newBase != null && Files.exists(newBase)) {
+            boolean mountedThere = newBase.toAbsolutePath().normalize()
+                .equals(getLocalBase().toAbsolutePath().normalize());
+            if (mountedThere || currentInfo.inheritsPermissions() || Files.notExists(getLocalBase())) {
+                return takeOverLocation(topFolder, receivedInfo, newBase);
+            }
+            logWarning(this + ": Refusing to move onto an existing directory " + newBase + ", its data is still at "
+                + getLocalBase());
+            return null;
+        }
+        return move(newLocation, receivedInfo);
+    }
+
+    /**
+     * PFC-3637: the data of a received move is at the new place already. The identity follows it verbatim, and the
+     * folder - and every subfolder below it - is mounted where its location now points.
+     */
+    private Folder takeOverLocation(Folder topFolder, FolderInfo receivedInfo, Path newBase) {
+        String oldLocation = currentInfo.locationPath();
+        String newLocation = receivedInfo.locationPath();
+        logInfo(this + ": " + newBase + " exists already, taking over the location " + newLocation);
+        FolderRepository repository = getController().getFolderRepository();
+        synchronized (topFolder.scanLock) {
+        synchronized (scanLock) {
+            Map<Folder, FolderInfo> nested = movedNested(topFolder, oldLocation, newLocation);
+            updateInfo(receivedInfo);
+            for (Map.Entry<Folder, FolderInfo> entry : nested.entrySet()) {
+                entry.getKey().updateInfo(entry.getValue());
+            }
+            Folder rebased = repository.rebaseLocalFolder(this, newBase);
+            rebaseNested(topFolder, nested.keySet());
+            return rebased;
+        }
+        }
+    }
+
+    /** @param receivedInfo the identity to apply verbatim, {@code null} to derive a new version from the location */
+    private Folder move(String newLocation, FolderInfo receivedInfo) {
         Reject.ifFalse(isSubFolder(), this + ": Only a subfolder can be moved");
         Reject.ifBlank(newLocation, "Location");
 
@@ -3113,7 +3181,9 @@ public class Folder extends PFComponent {
          * permissions with it. */
         synchronized (topFolder.scanLock) {
         synchronized (scanLock) {
-            FolderInfo newInfo = atLocation(topFolder, currentInfo, newLocation);
+            FolderInfo before = currentInfo;
+            Path oldBase = getLocalBase();
+            FolderInfo newInfo = receivedInfo != null ? receivedInfo : atLocation(topFolder, currentInfo, newLocation);
 
             // The subfolders below travel with this one: their location is stored in TOP-folder
             // coordinates, so re-pointing only this folder leaves every nested one naming a path that
@@ -3151,33 +3221,15 @@ public class Folder extends PFComponent {
                 }
                 Folder moved = repository.moveLocalFolder(this, newBase, true);
                 if (moved == null) {
-                    // Nothing moved: put the identity back, one version further so peers accept it.
                     logSevere(this + ": Move to " + newBase + " failed, restoring " + oldLocation);
-                    restoreLocation(topFolder, oldLocation, nestedBefore);
+                    rollBackMove(topFolder, before, oldBase, newLocation, nestedBefore, receivedInfo != null);
                     for (Folder child : nested.keySet()) {
                         child.initSearchIndex();
                     }
                     return null;
                 }
                 // PFS-5926: the nested ones moved with the directory, their base still names the old place
-                int failed = 0;
-                for (Folder child : rebaseOrder(nested.keySet())) {
-                    Path childBase = topFolder.getLocalBase().resolve(child.getInfo().locationPath());
-                    try {
-                        repository.rebaseLocalFolder(child, childBase);
-                    } catch (RuntimeException e) {
-                        // PFS-5976: one that fails must not leave the others behind. Unmounted, it mounts again from
-                        // its new location, which the caller stores - its barrier guards the new place meanwhile.
-                        failed++;
-                        logWarning(child + ": Unable to rebase to " + childBase + ", unmounting it. " + e, e);
-                        if (repository.getFolder(child.getInfo()) != null) {
-                            repository.removeFolder(child, false);
-                        }
-                        if (!child.getInfo().inheritsPermissions()) {
-                            repository.seedInterruptedSubFolders(Collections.singletonMap(child.getInfo(), childBase));
-                        }
-                    }
-                }
+                int failed = rebaseNested(topFolder, nested.keySet());
                 String summary = moved + ": Moved from " + oldLocation + " to " + newLocation + " - "
                     + movedRows.size() + " fileInfos re-addressed, " + (nested.size() - failed) + " of "
                     + nested.size() + " nested subfolder(s) rebased";
@@ -3221,6 +3273,34 @@ public class Folder extends PFComponent {
     }
 
     /**
+     * Mounts the nested subfolders of a moved one at the place their location names now.
+     *
+     * @return how many could not be rebased - those are unmounted
+     */
+    private int rebaseNested(Folder topFolder, Collection<Folder> nested) {
+        FolderRepository repository = getController().getFolderRepository();
+        int failed = 0;
+        for (Folder child : rebaseOrder(nested)) {
+            Path childBase = topFolder.getLocalBase().resolve(child.getInfo().locationPath());
+            try {
+                repository.rebaseLocalFolder(child, childBase);
+            } catch (RuntimeException e) {
+                // PFS-5976: one that fails must not leave the others behind. Unmounted, it mounts again from
+                // its new location, which the caller stores - its barrier guards the new place meanwhile.
+                failed++;
+                logWarning(child + ": Unable to rebase to " + childBase + ", unmounting it. " + e, e);
+                if (repository.getFolder(child.getInfo()) != null) {
+                    repository.removeFolder(child, false);
+                }
+                if (!child.getInfo().inheritsPermissions()) {
+                    repository.seedInterruptedSubFolders(Collections.singletonMap(child.getInfo(), childBase));
+                }
+            }
+        }
+        return failed;
+    }
+
+    /**
      * PFS-5976: the folders with a database of their own first, then the inheriting ones - each in order of depth.
      * An inheriting one reads the fileInfos of the interrupted one above it while it is built, and those must
      * already be at the new place; the same holds for an interrupted one inside another.
@@ -3228,8 +3308,42 @@ public class Folder extends PFComponent {
     private static List<Folder> rebaseOrder(Collection<Folder> folders) {
         List<Folder> ordered = new ArrayList<>(folders);
         ordered.sort(Comparator.comparing((Folder f) -> f.getInfo().inheritsPermissions())
-            .thenComparingLong(f -> f.getInfo().locationPath().chars().filter(c -> c == '/').count()));
+            .thenComparingInt(f -> f.getInfo().locationDepth()));
         return ordered;
+    }
+
+    /**
+     * PFC-3637: puts a move back whose directory did not move. A refused move leaves this folder mounted where it was;
+     * one that failed on disk has mounted it again already - under the new identity, at the place that names - and
+     * that instance is the one put back, at its old base. The fileInfos re-addressed before go back first, while this
+     * instance still names the new place.
+     */
+    private void rollBackMove(Folder topFolder, FolderInfo before, Path oldBase, String newLocation,
+        Map<Folder, FolderInfo> nestedBefore, boolean received)
+    {
+        String oldLocation = before.locationPath();
+        moveRowsOf(topFolder, newLocation, oldLocation);
+        FolderRepository repository = getController().getFolderRepository();
+        Folder mounted = repository.getFolder(before);
+        Folder restored = mounted != null ? mounted : this;
+        if (received) {
+            restored.restoreReceived(before, nestedBefore);
+        } else {
+            restored.restoreLocation(topFolder, oldLocation, nestedBefore);
+        }
+        if (mounted == null || mounted.getLocalBase().equals(oldBase) || !Files.isDirectory(oldBase)) {
+            return;
+        }
+        Path stray = mounted.getLocalBase();
+        repository.rebaseLocalFolder(mounted, oldBase);
+        // The remount created the new place - nothing but its system directory is in it
+        try (Stream<Path> entries = Files.list(stray)) {
+            if (entries.allMatch(entry -> entry.getFileName().toString().equals(Constants.POWERFOLDER_SYSTEM_SUBDIR))) {
+                PathUtils.recursiveDelete(stray);
+            }
+        } catch (IOException e) {
+            logWarning(stray + ": Unable to remove after the failed move. " + e);
+        }
     }
 
     /**
@@ -3298,14 +3412,29 @@ public class Folder extends PFComponent {
     }
 
     /**
-     * Puts the identity back after a refused move. The old location is applied as a NEW version -
-     * never the old instance: a lower version is dropped by the DAOs and ignored by peers.
+     * Puts the identity back after a refused move of this node's own. The old location is applied as a NEW version -
+     * never the old instance: a lower version is dropped by the DAOs and ignored by peers. A received move is put back
+     * by {@link #restoreReceived} instead.
      */
     private void restoreLocation(Folder topFolder, String oldLocation, Map<Folder, FolderInfo> nestedBefore) {
         updateInfo(atLocation(topFolder, currentInfo, oldLocation));
         for (Map.Entry<Folder, FolderInfo> entry : nestedBefore.entrySet()) {
             Folder child = entry.getKey();
             child.updateInfo(atLocation(topFolder, child.getInfo(), entry.getValue().locationPath()));
+        }
+    }
+
+    /**
+     * PFC-3637: puts a received move back that failed - the identities as they were, verbatim. The lower version is
+     * intended: one raised here answered the server with a higher one and pushed the folder back, while the version
+     * as it was takes the next move the server sends.
+     */
+    private void restoreReceived(FolderInfo before, Map<Folder, FolderInfo> nestedBefore) {
+        logInfo(this + ": Received move failed, back to " + before + " with " + nestedBefore.size()
+            + " nested subfolder(s)");
+        applyInfo(before);
+        for (Map.Entry<Folder, FolderInfo> entry : nestedBefore.entrySet()) {
+            entry.getKey().applyInfo(entry.getValue());
         }
     }
 
@@ -5018,6 +5147,19 @@ public class Folder extends PFComponent {
 
     public boolean isSubFolder() {
         return currentInfo.isSubFolder();
+    }
+
+    /**
+     * PFC-3637: whether this subfolder is mounted where its location points inside its top folder mounted here - only
+     * then a received move has data to carry along.
+     */
+    public boolean isMountedAtItsLocation() {
+        Folder topFolder = isSubFolder() ? getTopFolder() : null;
+        if (topFolder == null) {
+            return false;
+        }
+        Path expected = topFolder.getLocalBase().resolve(currentInfo.locationPath());
+        return expected.toAbsolutePath().normalize().equals(getLocalBase().toAbsolutePath().normalize());
     }
 
     public Folder getTopFolder() {
@@ -7087,12 +7229,18 @@ public class Folder extends PFComponent {
 
     void updateInfo(FolderInfo folderInfo) {
         Reject.ifNull(folderInfo, "folderInfo");
+        if (currentInfo != null && folderInfo.getVersion() < currentInfo.getVersion()) {
+            logWarning("New FolderInfo has lower version. current: " + currentInfo + ". new: " + folderInfo, new StackDump());
+        }
+        applyInfo(folderInfo);
+    }
+
+    /** Sets and persists the identity - {@link #updateInfo} with the version check. */
+    private void applyInfo(FolderInfo folderInfo) {
+        Reject.ifNull(folderInfo, "folderInfo");
         Reject.ifFalse(folderInfo.equals(currentInfo), "mismatch");
         if (currentInfo != null) {
             Reject.ifFalse(currentInfo.getId().equals(folderInfo.getId()), "Unable to update meta data. Folder ID mismatch");
-            if (folderInfo.getVersion() < currentInfo.getVersion()) {
-                logWarning("New FolderInfo has lower version. current: " + currentInfo + ". new: " + folderInfo, new StackDump());
-            }
         }
         if (!folderInfo.isMetaFolder()) {
             if (currentInfo.getVersion() != folderInfo.getVersion()) {
