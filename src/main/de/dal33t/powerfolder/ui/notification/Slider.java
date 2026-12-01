@@ -43,7 +43,7 @@ import de.dal33t.powerfolder.ui.util.UIUtil;
  * If the Java version is high enough, it fades the window instead of sliding
  * it.
  *
- * @author <a href="mailto:magapov@gmail.com">Maxim Agapov</a>
+ * @author Maxim Agapov
  * @version $Revision: 1.2 $
  */
 public class Slider {

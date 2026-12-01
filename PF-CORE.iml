@@ -2,15 +2,13 @@
 <module type="JAVA_MODULE" version="4">
   <component name="EclipseModuleManager">
     <libelement value="jar://$MODULE_DIR$/lib/commons-io-2.22.0.jar!/" />
-    <libelement value="jar://$MODULE_DIR$/lib/commons-cli-1.0.jar!/" />
+    <libelement value="jar://$MODULE_DIR$/lib/commons-cli-1.9.0.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/looks-2.1.4.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/flatlaf-3.5.4.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/jcalendar.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/forms-1.2.0.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/validation-2.0.1.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/binding-2.0.6.jar!/" />
-    <libelement value="jar://$MODULE_DIR$/lib/synthetica.jar!/" />
-    <libelement value="jar://$MODULE_DIR$/lib/syntheticaAddons.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/hibernate-core-5.6.15.Final.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/jakarta.persistence-api-2.2.3.jar!/" />
     <libelement value="jar://$MODULE_DIR$/lib/jboss-logging-3.4.3.Final.jar!/" />
@@ -73,9 +71,9 @@
     </content>
     <orderEntry type="sourceFolder" forTests="false" />
     <orderEntry type="module-library" exported="">
-      <library name="commons-cli-1.0.jar">
+      <library name="commons-cli-1.9.0.jar">
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/commons-cli-1.0.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/commons-cli-1.9.0.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -497,24 +495,6 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/synthetica.jar!/" />
-        </CLASSES>
-        <JAVADOC />
-        <SOURCES />
-      </library>
-    </orderEntry>
-    <orderEntry type="module-library" exported="">
-      <library>
-        <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/syntheticaAddons.jar!/" />
-        </CLASSES>
-        <JAVADOC />
-        <SOURCES />
-      </library>
-    </orderEntry>
-    <orderEntry type="module-library" exported="">
-      <library>
-        <CLASSES>
           <root url="jar://$MODULE_DIR$/lib/dd-plist-1.28.jar!/" />
         </CLASSES>
         <JAVADOC />
@@ -587,7 +567,7 @@
     <orderEntry type="module-library" exported="">
       <library>
         <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/commons-cli-1.0.jar!/" />
+          <root url="jar://$MODULE_DIR$/lib/commons-cli-1.9.0.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />
@@ -597,15 +577,6 @@
       <library>
         <CLASSES>
           <root url="jar://$MODULE_DIR$/lib/search/jai-imageio-core-1.4.0.jar!/" />
-        </CLASSES>
-        <JAVADOC />
-        <SOURCES />
-      </library>
-    </orderEntry>
-    <orderEntry type="module-library" exported="">
-      <library>
-        <CLASSES>
-          <root url="jar://$MODULE_DIR$/lib/search/jai-imageio-jpeg2000-1.4.0.jar!/" />
         </CLASSES>
         <JAVADOC />
         <SOURCES />

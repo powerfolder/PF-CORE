@@ -84,11 +84,11 @@ public class CloudProvidersIntegrationTest {
     @Test
     public void accountPropertiesExposeAllFieldsWithCorrectTypes() {
         Map<String, Variant<?>> a = CloudProvidersIntegration.accountProperties(
-            "LRZ Sync+Share", "/home/user/PowerFolders", "powerfolder",
+            "Example Sync+Share", "/home/user/PowerFolders", "powerfolder",
             CloudProvidersIntegration.STATUS_SYNCING, "Uploading 3 files");
 
         assertEquals(5, a.size());
-        assertEquals("LRZ Sync+Share", a.get("Name").getValue());
+        assertEquals("Example Sync+Share", a.get("Name").getValue());
         assertEquals("/home/user/PowerFolders", a.get("Path").getValue());
         assertEquals("powerfolder", a.get("Icon").getValue());
         assertEquals("Uploading 3 files", a.get("StatusDetails").getValue());
@@ -195,7 +195,7 @@ public class CloudProvidersIntegrationTest {
         assertEquals("PowerFolder", CloudProvidersIntegration.instanceId("PowerFolder", "PowerFolder"));
         assertEquals("PowerFolder", CloudProvidersIntegration.instanceId("PowerFolder", null));
         assertEquals("PowerFolder", CloudProvidersIntegration.instanceId(null, ""));
-        assertEquals("HESSENBOX", CloudProvidersIntegration.instanceId("HESSENBOX", "hessenbox"));
+        assertEquals("ExampleBox", CloudProvidersIntegration.instanceId("ExampleBox", "examplebox"));
         assertEquals("PowerFolder_second", CloudProvidersIntegration.instanceId("PowerFolder", "second"));
     }
 

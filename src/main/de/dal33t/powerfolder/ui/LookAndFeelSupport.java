@@ -19,12 +19,11 @@
  */
 package de.dal33t.powerfolder.ui;
 
-import de.dal33t.powerfolder.skin.AbstractSyntheticaSkin;
+import de.dal33t.powerfolder.skin.AbstractSkin;
 import de.dal33t.powerfolder.skin.Skin;
 import de.dal33t.powerfolder.util.Translation;
 import de.dal33t.powerfolder.util.UIThemeState;
 import de.dal33t.powerfolder.util.os.OSUtil;
-import de.javasoft.plaf.synthetica.SyntheticaLookAndFeel;
 
 import javax.swing.*;
 import java.awt.Color;
@@ -50,40 +49,38 @@ public class LookAndFeelSupport {
 
     /**
      * The skin whose branding (primary/accent colour) drives the FlatLaf accent
-     * colour. Set via {@link #setLookAndFeel(LookAndFeel, Skin)}; may be null
+     * colour. Set via {@link #setLookAndFeel(Skin)}; may be null
      * (then a default accent is used).
      */
     private static Skin activeSkin;
 
     /**
-     * Like {@link #setLookAndFeel(LookAndFeel)} but also records the active skin
+     * Like {@link #setLookAndFeel()} but also records the active skin
      * so the per-brand accent colour is applied to FlatLaf. Call this from the
      * central skin-application path so every branded client gets its accent.
      */
-    public static void setLookAndFeel(LookAndFeel laf, Skin skin)
+    public static void setLookAndFeel(Skin skin)
         throws UnsupportedLookAndFeelException
     {
         activeSkin = skin;
-        setLookAndFeel(laf);
+        setLookAndFeel();
     }
 
     /**
-     * Sets the look and feel, and sets font so that Asian fonts display okay.
-     * See http://www.javasoft.de/jsf/public/products/synthetica/faq#q12
+     * Sets the FlatLaf look and feel (light or dark, following the OS) and a base font that covers the UI language.
      *
-     * @param laf
      * @throws UnsupportedLookAndFeelException
      */
-    public static void setLookAndFeel(LookAndFeel laf)
+    public static void setLookAndFeel()
         throws UnsupportedLookAndFeelException
     {
         if (SwingUtilities.isEventDispatchThread()) {
-            setLookAndFeelImpl(laf);
+            setLookAndFeelImpl();
         } else {
             try {
                 SwingUtilities.invokeAndWait(() -> {
                     try {
-                        setLookAndFeelImpl(laf);
+                        setLookAndFeelImpl();
                     } catch (UnsupportedLookAndFeelException e) {
                         throw new RuntimeException(e);
                     }
@@ -102,13 +99,11 @@ public class LookAndFeelSupport {
         }
     }
 
-    private static void setLookAndFeelImpl(LookAndFeel laf)
+    private static void setLookAndFeelImpl()
         throws UnsupportedLookAndFeelException
     {
-        // PFI-93 UI modernization: use FlatLaf (flat, modern, with built-in light
-        // and dark themes) instead of Synthetica. Follow the OS appearance — dark
-        // on macOS when the system is in Dark Mode. The passed 'laf' (the legacy
-        // Synthetica skin) is intentionally ignored and kept only as a fallback.
+        // PFI-93 UI modernization: FlatLaf (flat, modern, with built-in light and dark themes), following the OS
+        // appearance. The skin contributes its brand accent colour.
         boolean dark = isSystemDarkMode();
         // Per-brand accent colour + a white window/panel background (light mode)
         // applied to FlatLaf before setup so all branded clients keep their
@@ -119,11 +114,7 @@ public class LookAndFeelSupport {
             ? com.formdev.flatlaf.FlatDarkLaf.setup()
             : com.formdev.flatlaf.FlatLightLaf.setup();
         if (!ok) {
-            log.warning("FlatLaf setup failed; falling back to legacy look and feel");
-            setSyntheticaLicense();
-            UIManager.setLookAndFeel(laf);
-            SyntheticaLookAndFeel.setFont(getBaseFontName(), 11);
-            setSyntheticaLicense();
+            log.warning("FlatLaf setup failed; keeping the Swing default look and feel");
             return;
         }
         // Base font (covers non-Latin scripts; see getBaseFontName()).
@@ -474,12 +465,11 @@ public class LookAndFeelSupport {
     }
 
     private static String accentColorHex(Skin skin) {
-        if (!(skin instanceof AbstractSyntheticaSkin)) {
+        if (!(skin instanceof AbstractSkin)) {
             return DEFAULT_ACCENT;
         }
         try {
-            String resource = ((AbstractSyntheticaSkin) skin)
-                .getDefaultSynthXMLPath().toString().replace('\\', '/');
+            String resource = ((AbstractSkin) skin).getDefaultSynthXMLPath().toString().replace('\\', '/');
             try (java.io.InputStream in =
                      LookAndFeelSupport.class.getResourceAsStream(resource)) {
                 if (in == null) {
@@ -521,7 +511,7 @@ public class LookAndFeelSupport {
      * language or when no suitable font is installed. The base font is applied
      * once at startup; changing the language requires a restart anyway.
      *
-     * @return the base font family name to hand to Synthetica.
+     * @return the base font family name to hand to FlatLaf.
      */
     private static String getBaseFontName() {
         Locale locale = Translation.getActiveLocale();
@@ -609,17 +599,5 @@ public class LookAndFeelSupport {
             + Translation.getActiveLocale()
             + "'; falling back to Dialog. Text may not render correctly.");
         return "Dialog";
-    }
-
-    public static final void setSyntheticaLicense() {
-        String[] li = {"Licensee=PowerFolder", "LicenseRegistrationNumber=235363175", "Product=Synthetica",
-                "LicenseType=Small Business License", "ExpireDate=--.--.----", "MaxVersion=2.32.999"};
-        UIManager.put("Synthetica.license.info", li);
-        UIManager.put("Synthetica.license.key", "2DFF8275-2F698B64-21153E8E-B71AD474");
-
-        String[] li2 = {"Licensee=PowerFolder", "LicenseRegistrationNumber=235363175", "Product=SyntheticaAddons",
-                "LicenseType=Small Business License", "ExpireDate=--.--.----", "MaxVersion=1.13.999"};
-        UIManager.put("SyntheticaAddons.license.info", li2);
-        UIManager.put("SyntheticaAddons.license.key", "832A83CE-BBFAC5B8-69F31D8E-9463FC1D");
     }
 }

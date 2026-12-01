@@ -377,8 +377,8 @@ public class ComputersList extends PFUIComponent {
 
     /**
      * Enable the view processing methods so that views get processed. This is
-     * done so views do not get added before Synthetica has set all the colors,
-     * else views look different before and after.
+     * done so views do not get added before the look and feel has set all the
+     * colors, else views look different before and after.
      */
     public void populate() {
         populated = true;

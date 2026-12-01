@@ -246,7 +246,7 @@ public class FolderInfoTest {
         }
 
         /* An ordinary id is untouched, separators are upper case and ids are not */
-        assertEquals("M_bvl", FolderInfoFactory.newTopFolderForTest("BVL", "M_bvl").getId());
+        assertEquals("M_hq", FolderInfoFactory.newTopFolderForTest("HQ", "M_hq").getId());
         assertEquals("m_fp_x", FolderInfoFactory.newTopFolderForTest("Lower", "m_fp_x").getId());
     }
 

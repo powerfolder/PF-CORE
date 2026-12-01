@@ -65,7 +65,6 @@ import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.text.ParseException;
 import java.util.List;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -1090,11 +1089,11 @@ public class UIController extends PFComponent {
             Icons.setIconProperties(props);
         }
         try {
-            LookAndFeelSupport.setLookAndFeel(activeSkin.getLookAndFeel(), activeSkin);
+            LookAndFeelSupport.setLookAndFeel(activeSkin);
             // Give the appearance watcher a controller so it can offer a restart
             // when the OS light/dark setting changes.
             LookAndFeelSupport.setThemeController(getController());
-        } catch (UnsupportedLookAndFeelException | ParseException e) {
+        } catch (UnsupportedLookAndFeelException e) {
             logWarning("Failed to set look and feel for skin " + activeSkin.getName(), e);
         }
     }

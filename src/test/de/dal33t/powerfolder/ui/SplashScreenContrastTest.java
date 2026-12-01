@@ -40,13 +40,13 @@ public class SplashScreenContrastTest {
 
     @Test
     public void testDarkBrandAccentsVanishOnTheDarkTrack() {
-        assertTrue(SplashScreen.contrast(new Color(0x003269), DARK_TRACK) < 3, "FAUbox navy");
+        assertTrue(SplashScreen.contrast(new Color(0x003269), DARK_TRACK) < 3, "navy accent");
         assertTrue(SplashScreen.contrast(new Color(0x34495c), DARK_TRACK) < 3, "default accent");
     }
 
     @Test
     public void testTheDarkModeNeutralStandsOutOnTheDarkTrack() {
         assertTrue(SplashScreen.contrast(new Color(0xA9B8C8), DARK_TRACK) >= 3);
-        assertTrue(SplashScreen.contrast(new Color(0xF59425), DARK_TRACK) >= 3, "Moser orange keeps its colour");
+        assertTrue(SplashScreen.contrast(new Color(0xF59425), DARK_TRACK) >= 3, "orange accent keeps its colour");
     }
 }

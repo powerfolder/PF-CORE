@@ -89,8 +89,8 @@ public class ColorUtil {
     }
 
     /**
-     * Method to get the Synthetica text foreground color. This is not the same
-     * color as normal getForeground().
+     * Method to get the look and feel's label text foreground color. This is not
+     * the same color as normal getForeground().
      *
      * @return
      */

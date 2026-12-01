@@ -57,11 +57,9 @@ import de.dal33t.powerfolder.ui.wizard.PFWizard;
 import de.dal33t.powerfolder.util.*;
 import de.dal33t.powerfolder.util.os.LinuxUtil;
 import de.dal33t.powerfolder.util.os.OSUtil;
-import de.javasoft.plaf.synthetica.SyntheticaRootPaneUI;
 
 import javax.swing.*;
 import javax.swing.event.ChangeListener;
-import javax.swing.plaf.RootPaneUI;
 import java.awt.*;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
@@ -338,18 +336,6 @@ public class MainFrame extends PFUIComponent {
     }
 
     private void configureUi() {
-
-        // On macOS the window uses the native title bar (see LookAndFeelSupport:
-        // Synthetica.window.decoration=false), which provides the close/minimize/
-        // zoom controls, so leave that native title pane in place. On Windows/Linux
-        // hide Synthetica's title pane; MainFrame draws its own window buttons.
-        if (!OSUtil.isMacOS()) {
-            // Display the title pane.
-            uiComponent.getRootPane().putClientProperty(
-                "Synthetica.titlePane.enabled", Boolean.FALSE);
-            uiComponent.getRootPane().updateUI();
-        }
-
         FormLayout layout = new FormLayout("fill:pref:grow, pref, 3dlu, pref",
             "pref, pref, fill:0:grow, pref");
         DefaultFormBuilder builder = new DefaultFormBuilder(layout);
@@ -1174,13 +1160,6 @@ public class MainFrame extends PFUIComponent {
     }
 
     public void showInlineInfoPanel(JPanel panel, String title) {
-        // Fix Synthetica maximization, otherwise it covers the task bar.
-        // See http://www.javasoft.de/jsf/public/products/synthetica/faq#q13
-        RootPaneUI ui = uiComponent.getRootPane().getUI();
-        if (ui instanceof SyntheticaRootPaneUI) {
-            ((SyntheticaRootPaneUI) ui).setMaximizedBounds(uiComponent);
-        }
-
         inlineInfoPanel = panel;
         inlineInfoLabel.setText(title);
 
@@ -1479,12 +1458,6 @@ public class MainFrame extends PFUIComponent {
         centralPanel.setVisible(true);
         switch (frameMode) {
             case MAXIMIZED :
-                // http://www.javasoft.de/synthetica/faq/#general-7
-                if (uiComponent.getRootPane().getUI() instanceof SyntheticaRootPaneUI)
-                {
-                    ((SyntheticaRootPaneUI) uiComponent.getRootPane().getUI())
-                        .setMaximizedBounds(uiComponent);
-                }
                 uiComponent.setExtendedState(Frame.MAXIMIZED_BOTH);
                 checkSplitMinWidth();
                 break;

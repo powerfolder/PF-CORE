@@ -355,8 +355,16 @@ public class TesseractOCR extends Loggable {
                 List<IIOImage> images = new ArrayList<>(PAGES_PER_RUN);
                 try {
                     for (int page = first; page < Math.min(pages, first + PAGES_PER_RUN); page++) {
-                        images.add(new IIOImage(renderer.renderImageWithDPI(page, RENDER_DPI, ImageType.GRAY),
-                                null, null));
+                        try {
+                            images.add(new IIOImage(renderer.renderImageWithDPI(page, RENDER_DPI, ImageType.GRAY),
+                                    null, null));
+                        } catch (IOException e) {
+                            // PF-1973: e.g. a JPEG 2000 image (no decoder shipped): skip the page, keep the rest
+                            logFine(file.getFileName() + ": page " + (page + 1) + " not rendered for OCR: " + e);
+                        }
+                    }
+                    if (images.isEmpty()) {
+                        continue;
                     }
                     if (engine == null) {
                         engine = newInstance();

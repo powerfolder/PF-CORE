@@ -70,8 +70,7 @@ public class PowerFolderGeneric extends AbstractDistribution {
             && controller.isUIEnabled())
         {
             try {
-                LookAndFeelSupport
-                    .setLookAndFeel(new Origin().getLookAndFeel());
+                LookAndFeelSupport.setLookAndFeel(new Origin());
             } catch (Exception e) {
                 logSevere("Failed to set look and feel", e);
             }

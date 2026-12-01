@@ -740,4 +740,16 @@ public class TestHelper {
         return b.toString();
     }
 
+    /**
+     * INT-2010: setting of an external lab system (directory, RADIUS, database) for integration tests: the system
+     * property, else the environment variable of the same name in upper case with underscores (test.ldap.bindUser
+     * becomes TEST_LDAP_BIND_USER). Null when not set; such tests skip themselves.
+     */
+    public static String labProperty(String key) {
+        String value = System.getProperty(key);
+        if (value == null || value.isBlank()) {
+            value = System.getenv(key.replaceAll("([a-z])([A-Z])", "$1_$2").replace('.', '_').toUpperCase());
+        }
+        return value;
+    }
 }
