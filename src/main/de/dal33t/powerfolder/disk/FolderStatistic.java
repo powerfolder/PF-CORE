@@ -295,9 +295,9 @@ public class FolderStatistic extends PFComponent {
         if (!newestFileInfo.isDeleted()
             && insync && newestFileInfo.getSize() != fileInfo.getSize()
             && !fileInfo.getFolderInfo().isMetaFolder()
-            && LOG.isLoggable(Level.WARNING))
+            && LOG.isLoggable(Level.FINE))
         {
-            LOG.warning("File in sync, but size differs. " + "Newest: "
+            LOG.fine("File in sync, but size differs. " + "Newest: "
                 + newestFileInfo.toDetailString() + "\n@" + member.getNick()
                 + ":" + fileInfo.toDetailString());
         }

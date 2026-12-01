@@ -249,8 +249,9 @@ public class FolderScanner extends PFComponent {
                         String locationInFolder = fInfo2
                             .getLowerCaseFilenameOnly();
                         if (dirPath.endsWith(locationInFolder)) {
-                            logWarning("Found file in unreadable folder. Unable to scan: "
-                                + fInfo2);
+                            if (isFine()) {
+                                logFine("Found file in unreadable folder. Unable to scan: " + fInfo2);
+                            }
                             it.remove();
                             unableToScanFiles.add(fInfo2
                                 .getDiskFile(getController()
@@ -466,8 +467,13 @@ public class FolderScanner extends PFComponent {
                 } else {
                     boolean deviceDisconnected = currentScanningFolder
                         .checkIfDeviceDisconnected();
-                    logWarning(currentScanResult + ": Unable to scan file: " + path.toAbsolutePath()
-                        + ". Folder device disconnected? " + deviceDisconnected);
+                    // A disconnected device aborts the scan: warning. A single unreadable file is counted below.
+                    if (deviceDisconnected) {
+                        logWarning(currentScanResult + ": Unable to scan file: " + path.toAbsolutePath()
+                            + ". Folder device disconnected");
+                    } else if (isFine()) {
+                        logFine(currentScanResult + ": Unable to scan file: " + path.toAbsolutePath());
+                    }
                     if (deviceDisconnected) {
                         // Hardware not longer available? BREAK scan!
                         failure = true;
@@ -655,7 +661,10 @@ public class FolderScanner extends PFComponent {
             }
 
         } catch (Exception e) {
-            logWarning(currentScanningFolder + ": Unable to scan: " + fileToScan + ". " + e, e);
+            if (isFine()) {
+                logFine(currentScanningFolder + ": Unable to scan: " + fileToScan + ". " + e);
+            }
+            logFiner(e);
             unableToScanFiles.add(fileToScan);
         }
         return true;
@@ -803,9 +812,12 @@ public class FolderScanner extends PFComponent {
                     } else {
                         boolean deviceDisconnected = currentScanningFolder
                             .checkIfDeviceDisconnected();
-                        logWarning(currentScanningFolder + ": Unable to scan file: "
-                            + path.toAbsolutePath()
-                            + ". Folder device disconnected? " + deviceDisconnected);
+                        if (deviceDisconnected) {
+                            logWarning(currentScanningFolder + ": Unable to scan file: " + path.toAbsolutePath()
+                                + ". Folder device disconnected");
+                        } else if (isFine()) {
+                            logFine(currentScanningFolder + ": Unable to scan file: " + path.toAbsolutePath());
+                        }
                         if (deviceDisconnected) {
                             // hardware failure
                             failure = true;
@@ -820,8 +832,13 @@ public class FolderScanner extends PFComponent {
             catch (IOException ioe) {
                 boolean deviceDisconnected = currentScanningFolder
                     .checkIfDeviceDisconnected();
-                logWarning("Unable to scan dir: " + dirToScan.toAbsolutePath()
-                    + ". Folder device disconnected? " + deviceDisconnected);
+                if (deviceDisconnected) {
+                    logWarning(currentScanningFolder + ": Unable to scan dir: " + dirToScan.toAbsolutePath()
+                        + ". Folder device disconnected");
+                } else if (isFine()) {
+                    logFine(currentScanningFolder + ": Unable to scan dir: " + dirToScan.toAbsolutePath() + ". "
+                        + ioe);
+                }
                 if (deviceDisconnected) {
                     // hardware failure
                     failure = true;
