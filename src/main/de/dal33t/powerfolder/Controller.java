@@ -951,12 +951,10 @@ public class Controller extends PFComponent {
         if (verbose) {
             Level consoleLevel = LoggingManager.levelForName(ConfigurationEntry.LOG_LEVEL_CONSOLE.getValue(this));
             LoggingManager.setConsoleLogging(consoleLevel != null ? consoleLevel : Level.WARNING);
-
-            if (ConfigurationEntry.LOG_SYSLOG_HOST.hasNonBlankValue(this)) {
-                Level syslogLevel = LoggingManager.levelForName(ConfigurationEntry.LOG_LEVEL_SYSLOG.getValue(this));
-                LoggingManager.setSyslogLogging(syslogLevel != null ? syslogLevel : Level.WARNING, this);
-            }
         }
+
+        // PFS-4549: a server sends syslog without verbose too, a UI client only with verbose
+        LoggingManager.configureSyslogLogging(this, verbose);
 
         if (commandLine != null && commandLine.hasOption('l')) {
             String str = commandLine.getOptionValue('l');

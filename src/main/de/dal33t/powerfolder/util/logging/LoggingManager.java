@@ -42,6 +42,7 @@ import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.PreferencesEntry;
 import de.dal33t.powerfolder.util.PathUtils;
 import de.dal33t.powerfolder.util.Reject;
+import de.dal33t.powerfolder.util.StringUtils;
 import de.dal33t.powerfolder.util.Util;
 import de.dal33t.powerfolder.util.logging.handlers.*;
 
@@ -76,8 +77,11 @@ public class LoggingManager {
     /** The file handler */
     private static FileHandler fileHandler;
 
-    /** The syslog handler */
+    /** The syslog handler, null while syslog is off */
     private static AbstractSyslogHandler syslogHandler;
+
+    /** Connection, local name and receiver of the syslog handler, to reuse it while unchanged */
+    private static String syslogTarget;
 
     /** Lock object when creating file handler */
     private static final Object fileHandlerLock = new Object();
@@ -210,14 +214,12 @@ public class LoggingManager {
         documentHandler = new DocumentHandler();
         bufferedHandler = new BufferedHandler(200);
         countingHandler = new CountingHandler();
-        syslogHandler = new UDPSyslogHandler();
 
         rootLogger.setFilter(DEFAULT_FILTER);
         consoleHandler.setFilter(DEFAULT_FILTER);
         documentHandler.setFilter(DEFAULT_FILTER);
         bufferedHandler.setFilter(DEFAULT_FILTER);
         countingHandler.setFilter(DEFAULT_FILTER);
-        syslogHandler.setFilter(DEFAULT_FILTER);
 
         for (Logger thirdPartyLogger : THIRD_PARTY_LOGGERS) {
             thirdPartyLogger.setLevel(Level.WARNING);
@@ -299,11 +301,31 @@ public class LoggingManager {
         setMinimumBaseLoggingLevel();
     }
 
-    public static void setSyslogLogging(Level level, Controller controller) {
-        if (syslogHandler != null) {
-            getRootLogger().removeHandler(syslogHandler);
+    /**
+     * PFS-4549: a server sends syslog whenever log.syslog.host is set, a UI client only with verbose. Level "disabled"
+     * (or blank/OFF) means no syslog handler at all; an unknown level forwards WARNING and above.
+     */
+    public static synchronized void configureSyslogLogging(Controller controller, boolean verbose) {
+        if (!verbose && controller.isUIEnabled()) {
+            removeSyslogLogging();
+            return;
         }
+        String levelName = ConfigurationEntry.LOG_LEVEL_SYSLOG.getValue(controller);
+        Level level = levelForName(levelName);
+        boolean disabled = StringUtils.isBlank(levelName) || "disabled".equalsIgnoreCase(levelName.trim())
+            || Level.OFF.equals(level);
+        if (disabled || !ConfigurationEntry.LOG_SYSLOG_HOST.hasNonBlankValue(controller)) {
+            removeSyslogLogging();
+            return;
+        }
+        setSyslogLogging(level != null ? level : Level.WARNING, controller);
+    }
 
+    /**
+     * Sets the syslog level. Keeps the running handler (thread, socket) while connection and receiver are unchanged,
+     * otherwise closes it and opens a new one.
+     */
+    private static synchronized void setSyslogLogging(Level level, Controller controller) {
         String name;
         try {
             name = InetAddress.getLocalHost().getHostName();
@@ -314,22 +336,52 @@ public class LoggingManager {
         int logPort = ConfigurationEntry.LOG_SYSLOG_PORT.getValueInt(controller);
         String connection = ConfigurationEntry.LOG_SYSLOG_CONNECTION.getValue(controller);
         boolean useTLS = connection.toUpperCase().contains("TLS");
+        boolean useTCP = "TCP".equalsIgnoreCase(connection) || useTLS;
+        String target = (useTLS ? "TLS" : useTCP ? "TCP" : "UDP") + " " + name + " " + logHost + ":" + logPort;
 
-        if ("TCP".equalsIgnoreCase(connection) || useTLS) {
-            TCPTLSSyslogHandler handler = new TCPTLSSyslogHandler();
-            handler.init(name, logHost, logPort, useTLS);
-            syslogHandler = handler;
-        } else {
-            UDPSyslogHandler handler = new UDPSyslogHandler();
-            handler.init(name, logHost, logPort);
-            syslogHandler = handler;
+        if (syslogHandler == null || !target.equals(syslogTarget)) {
+            removeSyslogLogging();
+            if (useTCP) {
+                TCPTLSSyslogHandler handler = new TCPTLSSyslogHandler();
+                handler.init(name, logHost, logPort, useTLS);
+                syslogHandler = handler;
+            } else {
+                UDPSyslogHandler handler = new UDPSyslogHandler();
+                handler.init(name, logHost, logPort);
+                syslogHandler = handler;
+            }
+            syslogTarget = target;
+            syslogHandler.setFilter(DEFAULT_FILTER);
+            getRootLogger().addHandler(syslogHandler);
         }
 
         syslogLoggingLevel = level;
         syslogHandler.setLevel(level);
-        getRootLogger().addHandler(syslogHandler);
 
         setMinimumBaseLoggingLevel();
+    }
+
+    /**
+     * Removes and closes the syslog handler, if any.
+     */
+    public static synchronized void removeSyslogLogging() {
+        AbstractSyslogHandler handler = syslogHandler;
+        if (handler == null) {
+            return;
+        }
+        syslogHandler = null;
+        syslogTarget = null;
+        syslogLoggingLevel = null;
+        getRootLogger().removeHandler(handler);
+        handler.close();
+        setMinimumBaseLoggingLevel();
+    }
+
+    /**
+     * @return the active syslog handler, null if syslog is off
+     */
+    static AbstractSyslogHandler getSyslogHandler() {
+        return syslogHandler;
     }
 
     public static void clearBuffer() {

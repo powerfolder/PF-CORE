@@ -18,6 +18,7 @@
  */
 package de.dal33t.powerfolder.util.logging.handlers;
 
+import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.SSLSession;
@@ -32,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.ErrorManager;
 import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 
 /**
  * TCP und TLS-fähiger SyslogHandler für java.util.logging.
@@ -49,6 +51,7 @@ import java.util.logging.LogRecord;
 public class TCPTLSSyslogHandler extends AbstractSyslogHandler {
 
     private static final int DEFAULT_BUFFER_CAPACITY = 10_000;
+    private static final Logger LOG = Logger.getLogger(TCPTLSSyslogHandler.class.getName());
 
     private String host;
     private int port;
@@ -62,6 +65,7 @@ public class TCPTLSSyslogHandler extends AbstractSyslogHandler {
     private Thread drainThread;
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicLong droppedMessages = new AtomicLong(0);
+    private final AtomicBoolean handshakeFailureLogged = new AtomicBoolean(false);
 
     // ── Init ───────────────────────────────────────────────────────
 
@@ -87,7 +91,8 @@ public class TCPTLSSyslogHandler extends AbstractSyslogHandler {
      */
     @Override
     public void publish(LogRecord record) {
-        if (!isLoggable(record)) {
+        // Never its own connection diagnostics: they would trigger the next connection attempt
+        if (!isLoggable(record) || LOG.getName().equals(record.getLoggerName())) {
             return;
         }
         try {
@@ -139,18 +144,26 @@ public class TCPTLSSyslogHandler extends AbstractSyslogHandler {
                 plainSocket.connect(new InetSocketAddress(host, port), 5000);
                 plainSocket.setSoTimeout(5000);
 
-                SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
-                socket = factory.createSocket(plainSocket, host, port, true);
-                SSLSocket sslSocket = (SSLSocket) socket;
+                SSLSocket sslSocket = (SSLSocket) getSSLSocketFactory().createSocket(plainSocket, host, port, true);
+                socket = sslSocket;
                 sslSocket.setSoTimeout(5000);
+                // PFS-4549 / RFC 5425: the certificate must match the host name, the JDK sends it as SNI
+                SSLParameters parameters = sslSocket.getSSLParameters();
+                parameters.setEndpointIdentificationAlgorithm("HTTPS");
+                sslSocket.setSSLParameters(parameters);
 
                 try {
                     sslSocket.startHandshake();
                 } catch (IOException e) {
                     reportTLSFailure(sslSocket, e);
+                    if (handshakeFailureLogged.compareAndSet(false, true)) {
+                        LOG.warning("Syslog receiver " + host + ":" + port + ": TLS handshake failed, no logs sent. "
+                            + "Its certificate must be trusted and match " + host + ". " + e.getMessage());
+                    }
                     closeSocket();
                     throw e;
                 }
+                handshakeFailureLogged.set(false);
                 logTLSSuccess(sslSocket);
             } else {
                 socket = new Socket();
@@ -162,6 +175,13 @@ public class TCPTLSSyslogHandler extends AbstractSyslogHandler {
             throw new IOException("Syslog connect failed to " + target
                     + ": " + e.getMessage(), e);
         }
+    }
+
+    /**
+     * @return the factory for the TLS connection, the JVM truststore decides which receivers are trusted
+     */
+    protected SSLSocketFactory getSSLSocketFactory() {
+        return (SSLSocketFactory) SSLSocketFactory.getDefault();
     }
 
     // ── Send ───────────────────────────────────────────────────────
