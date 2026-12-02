@@ -2222,8 +2222,9 @@ public class FolderRepository extends PFComponent implements Runnable {
                 // Detach any problem listeners.
                 folder.clearAllProblemListeners();
 
-                // Remove desktop ini if it exists
-                if (OSUtil.isWindowsSystem()) {
+                // Remove desktop ini if it exists. PFS-6085: not on a server keeping the data - the folder stays
+                // managed there (unmount, other cluster node), and a mount would write it again as a new version.
+                if (OSUtil.isWindowsSystem() && (deleteSystemSubDir || !getMySelf().isServer())) {
                     PathUtils.deleteDesktopIni(folder.getLocalBase());
                 }
 
