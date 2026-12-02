@@ -33,6 +33,7 @@ import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.logging.Level;
 
 /**
  * Abstract version of a connection handler acting upon
@@ -816,13 +817,14 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
         String msg = "Connection closed to "
                 + ((logMember == null) ? this.toString() : logMember.toString());
 
-        boolean logWarning = logMember != null
+        boolean serverProblem = logMember != null
                 && logMember.isServer()
                 && !logMember.isMySelf()
                 && !logMember.isConnected()
                 && !getController().isShuttingDown()
                 && getController().isStarted()
                 && !(e instanceof EOFException);
+        Level level = serverProblem ? logMember.nextConnectionProblemLevel(Member.CONNECTION_CLOSED) : Level.FINE;
 
         msg += ". Caused by ";
         if (logMember != null && logMember.getLastProblem() != null) {
@@ -834,10 +836,8 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
         } else if (e != null) {
             msg += e.toString();
         }
-        if (isWarning() && logWarning) {
-            logWarning(msg);
-        } else if (isFine()) {
-            logFine(msg);
+        if (isLog(level)) {
+            logIt(level, msg, null);
         }
         if (isFiner() && e != null) {
             logFiner("Exception", e);

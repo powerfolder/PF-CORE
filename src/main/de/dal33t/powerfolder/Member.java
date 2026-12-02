@@ -51,6 +51,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.logging.Level;
 
 /**
  * A full quailfied member, can have a connection to interact with remote
@@ -75,6 +76,27 @@ public class Member extends PFComponent implements Comparable<Member> {
 
     /** The number of connection retries to the most recent known remote address */
     private volatile int connectionRetries;
+
+    // INT-2000: Conditions of connection problems, see nextConnectionProblemLevel
+    public static final String CONNECTION_CLOSED = "Connection closed";
+    public static final String PUBLIC_KEY_MISMATCH = "Public key mismatch";
+    private static final String LOOPBACK = "Loopback connection";
+    private static final String NETWORK_ID_MISMATCH = "Network ID mismatch";
+    private static final String DISCONNECTED_INITIALIZING = "Disconnected while initializing";
+    private static final String INVALID_NODE_ID = "Invalid node id";
+    private static final String VERSION_TOO_OLD = "Version too old";
+    private static final String IDENTITY_NOT_ACCEPTED = "Identity not accepted";
+    private static final String WRONG_IDENTITY = "Wrong identity";
+    static final String UNABLE_TO_CONNECT = "Unable to connect";
+    private static final String DISCONNECTED_IN_HANDSHAKE = "Disconnected in handshake";
+    private static final String NO_FOLDER_LIST = "No folder list";
+    private static final String NOT_INTERESTING = "Not interesting";
+    private static final String NOT_HANDSHAKED = "Not handshaked";
+    private static final String NO_FULL_FILELISTS = "No full filelists";
+    private static final String NO_HANDSHAKE_ACKNOWLEDGE = "No handshake acknowledge";
+
+    /** INT-2000: Connection problems warned about since the last completed handshake, null if none */
+    private volatile ConnectionProblemWarnings connectionProblems;
 
     /** The total number of reconnection tries at this moment */
     private final AtomicInteger currentConnectTries = new AtomicInteger(0);
@@ -527,7 +549,7 @@ public class Member extends PFComponent implements Comparable<Member> {
             .getMemberInfo() : null;
 
         if (remoteMemberInfo != null && remoteMemberInfo.matches(getMySelf())) {
-            logConnectionProblem("Loopback connection detected to " + newPeer + ", disconnecting");
+            logConnectionProblem(LOOPBACK, "Loopback connection detected to " + newPeer + ", disconnecting");
             newPeer.shutdown();
             throw new InvalidIdentityException("Loopback connection detected to "
                     + newPeer + ", disconnecting", newPeer);
@@ -537,7 +559,8 @@ public class Member extends PFComponent implements Comparable<Member> {
         if (remoteMemberInfo != null
             && !remoteMemberInfo.isOnSameNetwork(getController()))
         {
-            logConnectionProblem("Closing connection to node with different network ID. Our netID: "
+            logConnectionProblem(NETWORK_ID_MISMATCH,
+                "Closing connection to node with different network ID. Our netID: "
                 + getController().getNodeManager().getNetworkId()
                 + ", remote netID: "
                 + remoteMemberInfo.networkId
@@ -555,7 +578,8 @@ public class Member extends PFComponent implements Comparable<Member> {
         }
 
         if (!newPeer.isConnected()) {
-            logConnectionProblem("Remote node disconnected while initializing connection: " + newPeer);
+            logConnectionProblem(DISCONNECTED_INITIALIZING,
+                "Remote node disconnected while initializing connection: " + newPeer);
             return ConnectResult.failure("Remote node disconnected while initializing connection");
         }
 
@@ -575,9 +599,7 @@ public class Member extends PFComponent implements Comparable<Member> {
             try {
                 newPeer.sendMessage(IdentityReply.reject("Invalid node id: "
                     + identityId + ", expected " + info.id));
-                if (isServer()) {
-                    logWarning(this + ": Invalid server.nodeid=" + identityId + ", expected=" + info.id);
-                }
+                logConnectionProblem(INVALID_NODE_ID, "Invalid server.nodeid=" + identityId + ", expected=" + info.id);
             } catch (ConnectionException e) {
                 logFiner("Unable to send identity reject", e);
             } finally {
@@ -594,7 +616,7 @@ public class Member extends PFComponent implements Comparable<Member> {
             if (StringUtils.isNotBlank(remoteVersion) && Util.compareVersions(minimumVersion, remoteVersion)) {
                 lastProblem = new Problem("Version too old. Required minimum version: " + minimumVersion,
                         true, Problem.VERSION_TOO_OLD);
-                logConnectionProblem(remoteMemberInfo + ": Closing connection. Version too old. Required version: "
+                logConnectionProblem(VERSION_TOO_OLD, "Closing connection. Version too old. Required version: "
                         + minimumVersion + ", remote version: " + remoteVersion);
                 try {
                     newPeer.sendMessage(lastProblem);
@@ -618,13 +640,14 @@ public class Member extends PFComponent implements Comparable<Member> {
         if (!accepted) {
             // Shutdown this member
             newPeer.shutdown();
-            logConnectionProblem("Remote side did not accept our identity: " + newPeer);
+            logConnectionProblem(IDENTITY_NOT_ACCEPTED, "Remote side did not accept our identity: " + newPeer);
             return ConnectResult
                 .failure("Remote side did not accept our identity");
         }
 
         if (!identity.getMemberInfo().id.equals(info.id)) {
-            logWarning("Got wrong identity from peer. Expected: " + info + ". got: " + identity.getMemberInfo());
+            logConnectionProblem(WRONG_IDENTITY,
+                "Got wrong identity from peer. Expected: " + info + ". got: " + identity.getMemberInfo());
             newPeer.shutdown();
             return ConnectResult.failure("Got wrong identity from peer. Expected: " + info
                     + ". got: " + identity.getMemberInfo());
@@ -771,7 +794,7 @@ public class Member extends PFComponent implements Comparable<Member> {
             }
             throw e;
         } catch (ConnectionException e) {
-            logConnectionProblem(e.getMessage());
+            logConnectionProblem(UNABLE_TO_CONNECT, e.getMessage());
             logFiner(e);
             // Shut down reconnect handler
             if (handler != null) {
@@ -800,22 +823,61 @@ public class Member extends PFComponent implements Comparable<Member> {
     }
 
     /**
-     * Logs the reason why a connection / handshake to this node failed. For
-     * server nodes (inbound or outbound server-to-server connections, e.g.
-     * across service / federation boundaries) the reason is logged at WARNING
-     * level so failing connections become visible in the standard production
-     * logs. For regular client nodes the message stays at FINE to avoid log
-     * spam.
+     * Logs why a connection / handshake to this node failed. For server nodes (inbound or outbound server-to-server
+     * connections, e.g. across service / federation boundaries) at WARNING once per condition until the next
+     * completed handshake, then at FINE. For regular client nodes always at FINE to avoid log spam.
      *
-     * @param reason
+     * @param condition
+     *            the kind of problem, without changing parts like addresses or durations
+     * @param message
      *            the human readable reason why the connection failed
      */
-    private void logConnectionProblem(String reason) {
-        if (isServer()) {
-            logWarning(reason);
-        } else {
-            logFine(reason);
+    void logConnectionProblem(String condition, String message) {
+        log(isServer() ? nextConnectionProblemLevel(condition) : Level.FINE, message);
+    }
+
+    /**
+     * INT-2000: Records the condition as warned for this node: WARNING the first time, FINE until the next completed
+     * handshake. At most {@link ConnectionProblemWarnings#MAX_CONDITIONS} conditions, then one warning that further
+     * ones are at FINE.
+     *
+     * @param condition
+     *            the kind of problem, without changing parts like ports or durations
+     * @return the level to log the problem at.
+     */
+    public Level nextConnectionProblemLevel(String condition) {
+        return connectionProblems().next(condition, true);
+    }
+
+    /**
+     * INT-2000: {@link #nextConnectionProblemLevel(String)} for a security problem caused by a source address, like a
+     * refused key: warned once per source host (another port of the same host not), never capped.
+     *
+     * @param source
+     *            where the connection came from, null if not known
+     */
+    public Level nextConnectionProblemLevel(String condition, InetSocketAddress source) {
+        String host = source != null ? source.getHostString() : "unknown";
+        return connectionProblems().next(condition + " from " + host, false);
+    }
+
+    private ConnectionProblemWarnings connectionProblems() {
+        ConnectionProblemWarnings warnings = connectionProblems;
+        if (warnings == null) {
+            // A race may lose a record: one more warning at most
+            warnings = new ConnectionProblemWarnings(() -> logWarning("More than "
+                + ConnectionProblemWarnings.MAX_CONDITIONS + " connection problems, further ones at FINE until the next"
+                + " completed handshake"));
+            connectionProblems = warnings;
         }
+        return warnings;
+    }
+
+    /**
+     * INT-2000: After a completed handshake every connection problem is warned again.
+     */
+    void resetConnectionProblems() {
+        connectionProblems = null;
     }
 
     /**
@@ -849,7 +911,7 @@ public class Member extends PFComponent implements Comparable<Member> {
 
         synchronized (peerInitializeLock) {
             if (!isConnected() || identity == null) {
-                logConnectionProblem("Remote node disconnected while completing handshake");
+                logConnectionProblem(DISCONNECTED_IN_HANDSHAKE, "Remote node disconnected while completing handshake");
                 return ConnectResult.failure("Disconnected while completing handshake");
             }
             // Send node informations now
@@ -875,19 +937,20 @@ public class Member extends PFComponent implements Comparable<Member> {
         receivedFolderList = waitForFoldersJoin();
         synchronized (peerInitializeLock) {
             if (!isConnected()) {
-                logConnectionProblem("Remote node disconnected while completing handshake");
+                logConnectionProblem(DISCONNECTED_IN_HANDSHAKE, "Remote node disconnected while completing handshake");
                 return ConnectResult.failure("Disconnected while completing handshake");
             }
             if (!receivedFolderList) {
                 if (isConnected()) {
-                    logConnectionProblem("Did not receive a folder list after 60s, disconnecting");
+                    logConnectionProblem(NO_FOLDER_LIST, "Did not receive a folder list after 60s, disconnecting");
                     return ConnectResult.failure("Did not receive a folder list after 60s, disconnecting (1)");
                 }
                 shutdown();
                 return ConnectResult.failure("Did not receive a folder list after 60s, disconnecting (2)");
             }
             if (!isConnected()) {
-                logConnectionProblem("Remote node disconnected while waiting for folder list");
+                logConnectionProblem(DISCONNECTED_IN_HANDSHAKE,
+                    "Remote node disconnected while waiting for folder list");
                 return ConnectResult.failure("Disconnected while waiting for folder list");
             }
         }
@@ -899,7 +962,7 @@ public class Member extends PFComponent implements Comparable<Member> {
         boolean thisHandshakeCompleted = true;
         synchronized (peerInitializeLock) {
             if (!isConnected()) {
-                logConnectionProblem("Remote node disconnected while completing handshake");
+                logConnectionProblem(DISCONNECTED_IN_HANDSHAKE, "Remote node disconnected while completing handshake");
                 return ConnectResult.failure("Disconnected while completing handshake");
             }
 
@@ -911,7 +974,7 @@ public class Member extends PFComponent implements Comparable<Member> {
                 peer.sendMessagesAsynchron(getController().getTransferManager()
                         .getStatus());
             } else {
-                logConnectionProblem("Rejected, Node not interesting");
+                logConnectionProblem(NOT_INTERESTING, "Rejected, Node not interesting");
                 // Tell remote side
                 try {
                     peer.sendMessage(new Problem("You are boring", true,
@@ -933,7 +996,7 @@ public class Member extends PFComponent implements Comparable<Member> {
             String message = "not handshaked: connected? " + isConnected()
                 + ", acceptByCH? " + acceptByConnectionHandler
                 + ", interesting? " + isInteresting() + ", peer " + peer;
-            logConnectionProblem(message);
+            logConnectionProblem(NOT_HANDSHAKED, message);
             shutdown();
             return ConnectResult.failure(message);
         }
@@ -947,7 +1010,7 @@ public class Member extends PFComponent implements Comparable<Member> {
         if (!ok) {
             String reason = "Disconnecting. Did not receive the full filelists for "
                 + foldersJoined.size() + " folders: " + foldersJoined;
-            logConnectionProblem(reason);
+            logConnectionProblem(NO_FULL_FILELISTS, reason);
             if (isFine()) {
                 for (Folder folder : foldersJoined) {
                     logFine("Got filelist for " + folder.getName() + " ? " + hasCompleteFileListFor(folder.getInfo()));
@@ -979,7 +1042,7 @@ public class Member extends PFComponent implements Comparable<Member> {
             }
             shutdown();
             if (message != null) {
-                logConnectionProblem(message);
+                logConnectionProblem(NO_HANDSHAKE_ACKNOWLEDGE, message);
             }
             return ConnectResult.failure(message);
         } else if (isFiner()) {
@@ -988,6 +1051,7 @@ public class Member extends PFComponent implements Comparable<Member> {
 
         // Reset things
         connectionRetries = 0;
+        resetConnectionProblems();
 
         if (wasHandshaked != handshaked) {
             // Inform nodemanger about it
@@ -2839,20 +2903,24 @@ public class Member extends PFComponent implements Comparable<Member> {
 
     // Logger methods *********************************************************
 
+    private void log(Level level, String message) {
+        logIt(level, getNick() + ": " + message, null);
+    }
+
     protected void logWarning(String message) {
-        super.logWarning(getNick() + ": " + message);
+        log(Level.WARNING, message);
     }
 
     protected void logInfo(String message) {
-        super.logInfo(getNick() + ": " + message);
+        log(Level.INFO, message);
     }
 
     protected void logFine(String message) {
-        super.logFine(getNick() + ": " + message);
+        log(Level.FINE, message);
     }
 
     protected void logFiner(String message) {
-        super.logFiner(getNick() + ": " + message);
+        log(Level.FINER, message);
     }
 
     /*
