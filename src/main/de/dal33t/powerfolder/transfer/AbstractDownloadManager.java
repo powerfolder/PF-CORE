@@ -550,12 +550,9 @@ public abstract class AbstractDownloadManager extends PFComponent implements
                 return;
             }
 
-            if (isInfo()) {
-                if (fileInfo.getFolderInfo().isMetaFolder()) {
-                    logFine("Download completed: " + fileInfo.toDetailString());
-                } else {
-                    logInfo("Download completed: " + fileInfo.toDetailString());
-                }
+            // "Download completed" is logged by the TransferManager once the file is scanned in
+            if (isFine()) {
+                logFine("Download received: " + fileInfo.toDetailString());
             }
 
             setTransferState(TransferState.DONE, 1);

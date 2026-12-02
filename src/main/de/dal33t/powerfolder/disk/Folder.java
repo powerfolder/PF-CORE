@@ -1193,7 +1193,8 @@ public class Folder extends PFComponent {
             logWarning(fInfo.toDetailString() + ": Directory not replaced by the newer file, content left: " + e);
             return false;
         }
-        logFileOperation("DELETED", dirInfo, fInfo);
+        // Only the directory was deleted; the file taking its place is logged by the scan that follows
+        logFileOperation("DELETED", dirInfo, null);
         return true;
     }
 
@@ -1336,14 +1337,12 @@ public class Folder extends PFComponent {
             } catch (IOException ioe) {
                 // PFS-1794: Happens (3173x): Tempfile/Download already
                 // handled and moved by a different server.
+                String message = tempFile + ": Unable to set modified date of tempfile to " + fInfo.getModifiedDate()
+                    + ": " + ioe;
                 if (isWarning() && !fInfo.inSyncWithDisk(targetFile)) {
-                    logWarning(
-                        "Failed to set modified date on tempfile " + tempFile
-                            + " to " + fInfo.getModifiedDate() + ": " + ioe);
+                    logWarning(message);
                 } else if (isFine()) {
-                    logFine(
-                        "Failed to set modified date on tempfile " + tempFile
-                            + " to " + fInfo.getModifiedDate() + ": " + ioe);
+                    logFine(message);
                 }
                 return false;
             }

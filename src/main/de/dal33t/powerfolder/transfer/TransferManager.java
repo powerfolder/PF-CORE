@@ -765,6 +765,11 @@ public class TransferManager extends PFComponent {
                 return;
             }
         }
+        if (fInfo.getFolderInfo().isMetaFolder()) {
+            logFine("Download completed: " + fInfo.toDetailString());
+        } else {
+            logInfo("Download completed: " + fInfo.toDetailString());
+        }
         completedDownloads.put(new FileInfoKey(fInfo, Type.VERSION_DATE_SIZE), dlManager);
         for (Download d : dlManager.getSources()) {
             d.setCompleted();
