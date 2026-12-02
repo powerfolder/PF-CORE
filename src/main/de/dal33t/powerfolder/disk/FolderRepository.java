@@ -4054,7 +4054,7 @@ public class FolderRepository extends PFComponent implements Runnable {
         }
     }
 
-    private synchronized Collection<FolderInfo> createLocalFolders(AccountDetails ad) {
+    synchronized Collection<FolderInfo> createLocalFolders(AccountDetails ad) {
         Account a = ad.getAccount();
         if (!a.isValid()) {
             return Collections.emptyList();
@@ -4147,7 +4147,8 @@ public class FolderRepository extends PFComponent implements Runnable {
         }
         if (ConfigurationEntry.AUTO_SETUP_ACCOUNT_FOLDERS
                 .getValueBoolean(getController())) {
-            for (FolderInfo folderInfo : a.getFolders()) {
+            // PFC-3669: top folders first - a subfolder is set up inside its top folder only once that is there
+            for (FolderInfo folderInfo : autoSetupOrder(a.getFolders())) {
                 if (hasJoinedFolder(folderInfo)) {
                     continue;
                 }
@@ -4158,76 +4159,87 @@ public class FolderRepository extends PFComponent implements Runnable {
                 String folderName = PathUtils.removeInvalidFilenameChars(folderInfo.getLocalizedName());
 
                 SyncProfile profile = SyncProfile.getDefault(getController());
-                Path suggestedLocalBase;
-                UserDirectory userDir = null;
-
-                // PFS-2412:
-                if (!a.hasOwnerPermission(folderInfo)) {
-                    try {
-                        String ownerDisplayname = getController().getOSClient()
-                                .getFolderService(folderInfo).getOwnerDisplayname(folderInfo);
-                        if (StringUtils.isNotBlank(ownerDisplayname)) {
-                            folderName += " (";
-                            folderName += PathUtils.removeInvalidFilenameChars(ownerDisplayname);
-                            folderName += ")";
-                        }
-                    } catch (RemoteCallException e) {
-                        log.warning("Unable to retrieve owner name of " + folderInfo.getName() + ". " + e);
-                        continue;
-                    }
-                } else {
-                    // Allow to sync user directories only for folders user is owner of.
-                    userDir = UserDirectories.getUserDirectories(getController()).get(folderName);
+                // PFC-3669: a subfolder of a top folder mounted here goes to its place in it - the top folder passed
+                // the checks below already
+                Path suggestedLocalBase = autoSetupBase(folderInfo);
+                if (suggestedLocalBase == null && folderInfo.isSubFolder()
+                    && getFolder(folderInfo.getTopFolder()) != null)
+                {
+                    logWarning(folderInfo + ": Not set up, " + folderInfo.locationPath() + " is no place inside "
+                        + folderInfo.getTopFolder());
+                    continue;
                 }
+                if (suggestedLocalBase == null) {
+                    UserDirectory userDir = null;
 
-                if (userDir != null) {
-                    if (isIgnoredFolderDirectory(userDir.getDirectory())) {
-                        continue;
-                    }
-                    suggestedLocalBase = userDir.getDirectory();
-                } else {
-                    // Moderate strategy. Use existing folders.
-                    // PF-1968: <name> for an encrypted folder <name>.e2ee; never the directory of another folder
-                    suggestedLocalBase = joinFolderDir(folderName);
-                    if (Files.exists(suggestedLocalBase)) {
-                        logInfo("Using existing directory "
-                                + suggestedLocalBase + " for " + folderInfo);
-                    }
-                }
-
-                // PF-898
-                if (!ConfigurationEntry.FOLDER_CREATE_ALLOW_NETWORK.getValueBoolean(getController()) &&
-                        Files.exists(suggestedLocalBase)) {
-
-                    try {
-                        if (Files.isSymbolicLink(suggestedLocalBase)) {
-                            suggestedLocalBase = suggestedLocalBase.toRealPath();
-                        }
-                    } catch (IOException e) {
-                        logWarning("Failed to resolve symlink at "
-                                + suggestedLocalBase + " for folder "
-                                + folderInfo.getName());
-                        throw new IllegalStateException("Failed to resolve symlink at "
-                                + suggestedLocalBase + " for folder "
-                                + folderInfo.getName());
-                    }
-
-                    try {
-                        if (PathUtils.isNetworkPath(suggestedLocalBase)) {
-                            logWarning("No auto setup up on network drive for folder " + folderInfo.getName() + "/"
-                                    + folderInfo.getId() + " @ " + suggestedLocalBase);
+                    // PFS-2412:
+                    if (!a.hasOwnerPermission(folderInfo)) {
+                        try {
+                            String ownerDisplayname = getController().getOSClient()
+                                    .getFolderService(folderInfo).getOwnerDisplayname(folderInfo);
+                            if (StringUtils.isNotBlank(ownerDisplayname)) {
+                                folderName += " (";
+                                folderName += PathUtils.removeInvalidFilenameChars(ownerDisplayname);
+                                folderName += ")";
+                            }
+                        } catch (RemoteCallException e) {
+                            log.warning("Unable to retrieve owner name of " + folderInfo.getName() + ". " + e);
                             continue;
                         }
-                    } catch (IOException e) {
-                        logWarning("Failed to resolve symlink at " + suggestedLocalBase);
-                        throw new IllegalStateException("Failed to resolve symlink at "
-                                + suggestedLocalBase + " for folder "
-                                + folderInfo.getName());
+                    } else {
+                        // Allow to sync user directories only for folders user is owner of.
+                        userDir = UserDirectories.getUserDirectories(getController()).get(folderName);
                     }
-                }
 
-                if (isIgnoredFolderDirectory(suggestedLocalBase)) {
-                    continue;
+                    if (userDir != null) {
+                        if (isIgnoredFolderDirectory(userDir.getDirectory())) {
+                            continue;
+                        }
+                        suggestedLocalBase = userDir.getDirectory();
+                    } else {
+                        // Moderate strategy. Use existing folders.
+                        // PF-1968: <name> for an encrypted folder <name>.e2ee; never the directory of another folder
+                        suggestedLocalBase = joinFolderDir(folderName);
+                        if (Files.exists(suggestedLocalBase)) {
+                            logInfo("Using existing directory "
+                                    + suggestedLocalBase + " for " + folderInfo);
+                        }
+                    }
+
+                    // PF-898
+                    if (!ConfigurationEntry.FOLDER_CREATE_ALLOW_NETWORK.getValueBoolean(getController()) &&
+                            Files.exists(suggestedLocalBase)) {
+
+                        try {
+                            if (Files.isSymbolicLink(suggestedLocalBase)) {
+                                suggestedLocalBase = suggestedLocalBase.toRealPath();
+                            }
+                        } catch (IOException e) {
+                            logWarning("Failed to resolve symlink at "
+                                    + suggestedLocalBase + " for folder "
+                                    + folderInfo.getName());
+                            throw new IllegalStateException("Failed to resolve symlink at "
+                                    + suggestedLocalBase + " for folder "
+                                    + folderInfo.getName());
+                        }
+
+                        try {
+                            if (PathUtils.isNetworkPath(suggestedLocalBase)) {
+                                logWarning("No auto setup up on network drive for folder " + folderInfo.getName() + "/"
+                                        + folderInfo.getId() + " @ " + suggestedLocalBase);
+                                continue;
+                            }
+                        } catch (IOException e) {
+                            logWarning("Failed to resolve symlink at " + suggestedLocalBase);
+                            throw new IllegalStateException("Failed to resolve symlink at "
+                                    + suggestedLocalBase + " for folder "
+                                    + folderInfo.getName());
+                        }
+                    }
+
+                    if (isIgnoredFolderDirectory(suggestedLocalBase)) {
+                        continue;
+                    }
                 }
 
                 logInfo("Auto setting up folder " + folderInfo.getName() + "/"
@@ -4262,6 +4274,30 @@ public class FolderRepository extends PFComponent implements Runnable {
         }
 
         return folderInfos.keySet();
+    }
+
+    /**
+     * PFC-3669: a subfolder of a top folder mounted here is set up at its location in it - the mount puts it there
+     * anyway. The directory made at a place in the base directory was left behind empty, and once the subfolder was
+     * renamed it was set up as a new top folder of the old name.
+     *
+     * <p>
+     * The location comes from the server: it is resolved like every other one (INT-1978), a place that is not inside
+     * the top folder keeps the suggestion.
+     *
+     * @return the place inside the top folder, {@code null} for a top folder, a subfolder whose top folder is not
+     *         mounted here, or a location that is no place inside it
+     */
+    Path autoSetupBase(FolderInfo folderInfo) {
+        Folder topFolder = folderInfo.isSubFolder() ? getFolder(folderInfo.getTopFolder()) : null;
+        return topFolder != null ? topFolder.resolveLocation(folderInfo.locationPath()) : null;
+    }
+
+    /** PFC-3669: top folders first, then the subfolders, outermost first. */
+    static List<FolderInfo> autoSetupOrder(Collection<FolderInfo> folderInfos) {
+        List<FolderInfo> ordered = new ArrayList<>(folderInfos);
+        ordered.sort(Comparator.comparingInt(FolderInfo::locationDepth));
+        return ordered;
     }
 
     // Event support **********************************************************

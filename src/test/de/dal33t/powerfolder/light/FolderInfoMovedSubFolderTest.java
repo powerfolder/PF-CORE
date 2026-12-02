@@ -40,4 +40,32 @@ public class FolderInfoMovedSubFolderTest {
         assertSame(held, FolderInfo.findEnclosingSubFolder(Collections.singletonList(held), top, "area/S/file.txt"));
         assertSame(held, held.latest(), "Not put into the pool by the lookup");
     }
+
+    /** PFC-3640: the same folder at the same place - same top folder, same location; a moved one is not there. */
+    @Test
+    public void testIsAtLocationOf() {
+        FolderInfo top = FolderInfoFactory.newTopFolderForTest("Top");
+        FolderInfo otherTop = FolderInfoFactory.newTopFolderForTest("Other");
+        String id = "pfc3640-place-" + System.nanoTime();
+        FolderInfo here = new FolderInfo("S", id, 1, FileInfoFactory.lookupDirectory(top, "area"));
+
+        assertTrue(here.isAtLocationOf(new FolderInfo("S", id, 2, FileInfoFactory.lookupDirectory(top, "area"))));
+        assertFalse(here.isAtLocationOf(new FolderInfo("S", id, 2, FileInfoFactory.lookupDirectory(top, "other"))));
+        assertFalse(here.isAtLocationOf(new FolderInfo("T", id, 2, FileInfoFactory.lookupDirectory(top, "area"))));
+        assertFalse(here.isAtLocationOf(new FolderInfo("S", id, 2, FileInfoFactory.lookupDirectory(otherTop, "area"))));
+        assertTrue(top.isAtLocationOf(new FolderInfo("Renamed", top.getId(), 1, null)), "A renamed top folder stays");
+        assertFalse(top.isAtLocationOf(otherTop), "Two top folders are not one");
+    }
+
+    /** PFC-3669: the depth of a folder inside its top folder. */
+    @Test
+    public void testLocationDepth() {
+        FolderInfo top = FolderInfoFactory.newTopFolderForTest("Top");
+
+        assertEquals(-1, top.locationDepth());
+        assertEquals(0, new FolderInfo("S", "pfc3669-a-" + System.nanoTime(), 1,
+            FileInfoFactory.lookupDirectory(top, "")).locationDepth());
+        assertEquals(1, new FolderInfo("S", "pfc3669-b-" + System.nanoTime(), 1,
+            FileInfoFactory.lookupDirectory(top, "area")).locationDepth());
+    }
 }

@@ -3239,7 +3239,7 @@ public class Folder extends PFComponent {
     private static List<Folder> rebaseOrder(Collection<Folder> folders) {
         List<Folder> ordered = new ArrayList<>(folders);
         ordered.sort(Comparator.comparing((Folder f) -> f.getInfo().inheritsPermissions())
-            .thenComparingLong(f -> f.getInfo().locationPath().chars().filter(c -> c == '/').count()));
+            .thenComparingInt(f -> f.getInfo().locationDepth()));
         return ordered;
     }
 
