@@ -821,6 +821,24 @@ public class ScanFolderTest extends ControllerTestCase {
         });
     }
 
+    /** A file created and deleted again before the watcher scans it was never known: nothing is recorded. */
+    @Test
+    public void testShortLivedFileLeavesNoTraceWithWatcher() throws IOException {
+        getController().setPaused(false);
+        if (!FolderWatcher.isLibLoaded()) {
+            System.err.println("NOT testing with file watcher. Lib not loaded");
+            return;
+        }
+        getFolder().setSyncProfile(SyncProfile.AUTOMATIC_SYNCHRONIZATION);
+        Files.delete(TestHelper.createRandomFile(getFolder().getLocalBase(), "temp_doc.tmp"));
+        Path kept = TestHelper.createRandomFile(getFolder().getLocalBase(), "kept.txt");
+
+        TestHelper.waitForCondition(10, () -> getFolder().getKnownFiles().size() == 1);
+        TestHelper.waitMilliSeconds(2500);
+        assertEquals(1, getFolder().getKnownItemCount(), getFolder().getKnownFiles().toString());
+        assertEquals(kept.getFileName().toString(), getFolder().getKnownFiles().iterator().next().getFilenameOnly());
+    }
+
     /**
      * PFC-3663: A short download does not replace the local file.
      */

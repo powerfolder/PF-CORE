@@ -32,6 +32,8 @@ import net.contentobjects.jnotify.JNotify;
 import net.contentobjects.jnotify.JNotifyException;
 import net.contentobjects.jnotify.JNotifyListener;
 
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -261,6 +263,9 @@ public class FolderWatcher extends PFComponent {
                     }
                     dirtyFiles.clear();
                 }
+                // Created and deleted again within the delay, e.g. a temp file: never known, nothing to record.
+                fileInfos.removeIf(fileInfo -> !folder.isKnown(fileInfo)
+                    && Files.notExists(folder.getDiskFile(fileInfo), LinkOption.NOFOLLOW_LINKS));
                 if (!fileInfos.isEmpty()) {
                     folder.scanChangedFiles(fileInfos);
                     for (FileInfo fileInfo : fileInfos) {
