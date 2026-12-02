@@ -1894,6 +1894,52 @@ public class Folder extends PFComponent {
         }
     }
 
+    /** PFS-5902: files of a moved directory scanned per batch - one list of this size in memory */
+    private static final int MOVED_SCAN_BATCH = 1000;
+
+    /**
+     * PFS-5902: Scans the files of a directory moved from {@code oldDir} to {@code newDir} and credits every change to
+     * {@code changer}. Only what moved is scanned: each file found below {@code newDir}, and its old name when the
+     * database still holds it as existing.
+     *
+     * @param changer the account the changes are credited to, {@code null} for none
+     * @param oldDir  the directory before the move
+     * @param newDir  where the directory lies now
+     */
+    public void scanMovedDirectory(AccountInfo changer, DirectoryInfo oldDir, Path newDir) {
+        String oldLocation = oldDir.getRelativeName();
+        List<FileInfo> batch = new ArrayList<>(MOVED_SCAN_BATCH);
+        try (Stream<Path> moved = Files.walk(newDir)) {
+            Iterator<Path> paths = moved.iterator();
+            while (paths.hasNext()) {
+                Path path = paths.next();
+                if (path.equals(newDir)) {
+                    continue;
+                }
+                String below = newDir.relativize(path).toString().replace('\\', '/');
+                FileInfo old = getFile(FileInfoFactory.lookupInstance(currentInfo, oldLocation + '/' + below,
+                    Files.isDirectory(path)));
+                if (old != null && !old.isDeleted()) {
+                    batch.add(credited(changer, old));
+                }
+                batch.add(credited(changer, FileInfoFactory.lookupInstance(this, path)));
+                if (batch.size() >= MOVED_SCAN_BATCH) {
+                    scanChangedFiles(batch);
+                    batch = new ArrayList<>(MOVED_SCAN_BATCH);
+                }
+            }
+        } catch (IOException | UncheckedIOException e) {
+            logWarning(newDir + ": Unable to list the moved directory, its files are left to the next scan. " + e);
+        }
+        if (!batch.isEmpty()) {
+            scanChangedFiles(batch);
+        }
+    }
+
+    private static FileInfo credited(AccountInfo changer, FileInfo fileInfo) {
+        return changer != null ? FileInfoFactory.changeModifiedAccount(fileInfo, changer) : fileInfo;
+    }
+
     /**
      * Scans multiple new, deleted or restored File callback for
      * {@link #getFolderWatcher()} only.

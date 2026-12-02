@@ -68,13 +68,6 @@ public class NewsItem implements Comparable<NewsItem>, Serializable {
         return account;
     }
 
-    /**
-     * PFS-5902: An item that started without a known account takes the one of a file that joins it later.
-     */
-    void setAccount(AccountInfo account) {
-        this.account = account;
-    }
-
     public Date getDate() {
         return date;
     }
