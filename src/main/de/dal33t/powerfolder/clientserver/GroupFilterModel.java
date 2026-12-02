@@ -68,6 +68,7 @@ public class GroupFilterModel implements Serializable {
         return queryname;
     }
 
+    /** PFS-6060: the search as typed - "*" the only wildcard, "%" and "_" match themselves (escaped by the server) */
     public void setQueryname(String queryname) {
         /* A search keyword with a space at either end found nothing: it goes into a LIKE as
            "%00_testsite2 %". Same normalisation as setUsername above. */

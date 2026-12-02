@@ -59,6 +59,7 @@ public class OrganizationFilterModel implements Serializable {
         return name;
     }
 
+    /** PFS-6060: the search as typed - "*" the only wildcard, "%" and "_" match themselves (escaped by the server) */
     public void setName(String name) {
         Object oldValue = getName();
         this.name = name;

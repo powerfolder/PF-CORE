@@ -106,6 +106,7 @@ public class AccountFilterModel implements Serializable {
         return username;
     }
 
+    /** PFS-6060: a prefix as typed - "*" the only wildcard, "%" and "_" match themselves (escaped by the server) */
     public void setUsername(String username) {
         Object oldValue = getUsername();
         this.username = username != null ? username.toLowerCase().trim() : null;
@@ -115,6 +116,7 @@ public class AccountFilterModel implements Serializable {
         return queryname;
     }
 
+    /** PFS-6060: the search as typed - "*" the only wildcard, "%" and "_" match themselves (escaped by the server) */
     public void setQueryname(String queryname) {
         /* A space at either end of the keyword would end up inside the LIKE pattern and match
            nothing. Same normalisation as setUsername above. */
