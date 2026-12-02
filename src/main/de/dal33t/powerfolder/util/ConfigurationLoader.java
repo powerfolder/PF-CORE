@@ -60,7 +60,7 @@ public class ConfigurationLoader {
     public static final String SHIBBOLETH_CONFIG_NAME = "Shibboleth";
     public static final String DEFAULT_PROPERTIES_URI = "/client_deployment/"
         + DEFAULT_CONFIG_FILENAME;
-    private static final String PREFERENCES_PREFIX = "pref.";
+    public static final String PREFERENCES_PREFIX = "pref.";
     private static final int URL_CONNECT_TIMEOUT_SECONDS = 10;
     public static final String SUFFIX_OVERWRITE = ".overwrite";
 
