@@ -404,6 +404,16 @@ public class Account implements Serializable, D2DObject, Auditable {
     }
 
     public boolean hasPermission(Permission permission) {
+        return hasPermission(permission, null);
+    }
+
+    /**
+     * PFS-5966: {@link #hasPermission(Permission)} with the interrupted subfolders of the folder's tree given - for a
+     * tree not mounted here, whose ones the index does not know.
+     *
+     * @param barriers the interrupted subfolders of the tree, {@code null} for the ones the index knows
+     */
+    public boolean hasPermission(Permission permission, FolderInfo[] barriers) {
         Reject.ifNull(permission, "Permission is null");
         if (permissions == null) {
             LOG.severe("Illegal account " + username + ", permissions is null");
@@ -417,12 +427,12 @@ public class Account implements Serializable, D2DObject, Auditable {
             if (p.equals(permission)) {
                 return true;
             }
-            if (p.implies(permission)) {
+            if (FolderPermission.grants(p, permission, barriers)) {
                 return true;
             }
         }
         for (Group g : groups) {
-            if (g.hasPermission(permission)) {
+            if (g.hasPermission(permission, barriers)) {
                 return true;
             }
         }
@@ -553,13 +563,22 @@ public class Account implements Serializable, D2DObject, Auditable {
      * access.
      */
     public AccessMode getAllowedAccess(FolderInfo folder) {
-        if (hasPermission(FolderPermission.owner(folder))) {
+        return getAllowedAccess(folder, (FolderInfo[]) null);
+    }
+
+    /**
+     * PFS-5966: {@link #getAllowedAccess(FolderInfo)} with the interrupted subfolders of the folder's tree given.
+     *
+     * @param barriers the interrupted subfolders of the tree, {@code null} for the ones the index knows
+     */
+    public AccessMode getAllowedAccess(FolderInfo folder, FolderInfo[] barriers) {
+        if (hasPermission(FolderPermission.owner(folder), barriers)) {
             return FolderPermission.owner(folder).getMode();
-        } else if (hasPermission(FolderPermission.admin(folder))) {
+        } else if (hasPermission(FolderPermission.admin(folder), barriers)) {
             return FolderPermission.admin(folder).getMode();
-        } else if (hasPermission(FolderPermission.readWrite(folder))) {
+        } else if (hasPermission(FolderPermission.readWrite(folder), barriers)) {
             return FolderPermission.readWrite(folder).getMode();
-        } else if (hasPermission(FolderPermission.read(folder))) {
+        } else if (hasPermission(FolderPermission.read(folder), barriers)) {
             return FolderPermission.read(folder).getMode();
         }
         return AccessMode.NO_ACCESS;
@@ -1919,6 +1938,16 @@ public class Account implements Serializable, D2DObject, Auditable {
     public boolean hasReadPermissions(FolderInfo foInfo) {
         Reject.ifNull(foInfo, "Folder info is null");
         return hasPermission(FolderPermission.read(foInfo));
+    }
+
+    /**
+     * PFS-5966: {@link #hasReadPermissions(FolderInfo)} with the interrupted subfolders of the folder's tree given.
+     *
+     * @param barriers the interrupted subfolders of the tree, {@code null} for the ones the index knows
+     */
+    public boolean hasReadPermissions(FolderInfo foInfo, FolderInfo[] barriers) {
+        Reject.ifNull(foInfo, "Folder info is null");
+        return hasPermission(FolderPermission.read(foInfo), barriers);
     }
 
     /**

@@ -247,11 +247,20 @@ public class Group implements Serializable, D2DObject, Auditable {
     }
 
     public boolean hasPermission(Permission permission) {
-        Reject.ifNull(permission, "Permission is null");
-        return hasPermission(permission, new HashSet<>());
+        return hasPermission(permission, null);
     }
 
-    private boolean hasPermission(Permission permission, Set<String> visited) {
+    /**
+     * PFS-5966: {@link #hasPermission(Permission)} with the interrupted subfolders of the folder's tree given.
+     *
+     * @param barriers the interrupted subfolders of the tree, {@code null} for the ones the index knows
+     */
+    public boolean hasPermission(Permission permission, FolderInfo[] barriers) {
+        Reject.ifNull(permission, "Permission is null");
+        return hasPermission(permission, barriers, new HashSet<>());
+    }
+
+    private boolean hasPermission(Permission permission, FolderInfo[] barriers, Set<String> visited) {
         if (oid != null && !visited.add(oid)) {
             return false;
         }
@@ -267,13 +276,13 @@ public class Group implements Serializable, D2DObject, Auditable {
             if (p.equals(permission)) {
                 return true;
             }
-            if (p.implies(permission)) {
+            if (FolderPermission.grants(p, permission, barriers)) {
                 return true;
             }
         }
         if (parents != null) {
             for (Group parent : parents) {
-                if (parent != null && parent.hasPermission(permission, visited)) {
+                if (parent != null && parent.hasPermission(permission, barriers, visited)) {
                     return true;
                 }
             }

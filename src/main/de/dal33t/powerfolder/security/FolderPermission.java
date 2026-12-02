@@ -221,6 +221,16 @@ public abstract class FolderPermission
      */
     @Override
     public boolean implies(Permission impliedPermission) {
+        return implies(impliedPermission, null);
+    }
+
+    /**
+     * PFS-5966: {@link #implies(Permission)} with the interrupted subfolders of the target's tree given. The index
+     * knows those of the trees mounted here only - a tree that is not is judged by its stored ones.
+     *
+     * @param barriers the interrupted subfolders of the target's tree, {@code null} for the ones the index knows
+     */
+    public boolean implies(Permission impliedPermission, FolderInfo[] barriers) {
 
         // Only folder permissions can be implied
         if (!(impliedPermission instanceof FolderPermission)) {
@@ -254,8 +264,21 @@ public abstract class FolderPermission
         // PFS-5904: the interruption may also sit BETWEEN the two - an inheriting subfolder below an interrupted one
         // inherits from that one, not from the top folder. The innermost barrier enclosing the target decides: a
         // permission granted on it or below it reaches down, one granted above it does not.
-        FolderInfo barrier = FolderInfo.findEnclosingInterruptedSubFolder(otherFolder, null);
+        FolderInfo barrier = barriers != null
+            ? FolderInfo.findEnclosingInterruptedSubFolder(otherFolder, null, barriers)
+            : FolderInfo.findEnclosingInterruptedSubFolder(otherFolder, null);
         return barrier == null || isSameOrBelow(barrier, thisFolder);
+    }
+
+    /**
+     * PFS-5966: whether a granted permission implies another, a folder permission judged against the given
+     * interrupted subfolders - see {@link #implies(Permission, FolderInfo[])}.
+     *
+     * @param barriers the interrupted subfolders of the target's tree, {@code null} for the ones the index knows
+     */
+    static boolean grants(Permission granted, Permission implied, FolderInfo[] barriers) {
+        return granted instanceof FolderPermission ? ((FolderPermission) granted).implies(implied, barriers)
+            : granted.implies(implied);
     }
 
     /**

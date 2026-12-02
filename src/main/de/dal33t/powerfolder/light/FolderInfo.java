@@ -469,7 +469,20 @@ public class FolderInfo implements Serializable, Cloneable, D2DObject {
      */
     public static FolderInfo findEnclosingInterruptedSubFolder(FolderInfo folder, String relativeName) {
         FolderInfo[] barriers = InterruptedSubFolderIndex.barriersOf(topOf(folder));
-        return barriers.length == 0 ? null : findEnclosingSubFolder(null, barriers, folder, relativeName);
+        return findEnclosingInterruptedSubFolder(folder, relativeName, barriers);
+    }
+
+    /**
+     * PFS-5966: {@link #findEnclosingInterruptedSubFolder(FolderInfo, String)} among the given interrupted subfolders
+     * of the tree - the index knows those of the trees mounted here only.
+     *
+     * @param barriers the interrupted subfolders of the tree, may be {@code null} or empty. NOT modified
+     */
+    public static FolderInfo findEnclosingInterruptedSubFolder(FolderInfo folder, String relativeName,
+        FolderInfo[] barriers)
+    {
+        return barriers == null || barriers.length == 0 ? null
+            : findEnclosingSubFolder(null, barriers, folder, relativeName);
     }
 
     /**
