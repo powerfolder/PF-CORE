@@ -318,14 +318,6 @@ public class FolderInfo implements Serializable, Cloneable, D2DObject {
     }
 
     /**
-     * PFC-3637: how deep the folder lies inside its top folder - 0 directly in it, -1 for a top folder.
-     */
-    public int locationDepth() {
-        String location = locationPath();
-        return location == null ? -1 : (int) location.chars().filter(c -> c == '/').count();
-    }
-
-    /**
      * PFC-3640: whether the other identity is this folder at the same place - the same top folder and the same location
      * in it. A renamed top folder stays at its place, a renamed subfolder does not.
      */

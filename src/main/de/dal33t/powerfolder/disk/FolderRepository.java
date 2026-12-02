@@ -132,10 +132,6 @@ public class FolderRepository extends PFComponent implements Runnable {
      * place: the object changes, the identity does not.
      */
     private final Set<String> movingFolderIds = ConcurrentHashMap.newKeySet();
-    /** PFC-3637: one batch of received moves at a time - the folder lists of two servers may carry the same one. */
-    private final Object receivedMovesLock = new Object();
-    /** PFC-3637: the received moves refused here, version by folder id - not tried again before a higher version */
-    private final Map<String, Integer> refusedReceivedMoves = new ConcurrentHashMap<>();
 
     // PFC-3543: index of the currently interrupted subfolders. This repository is
     // the authority for structural changes and refreshes it on folder add/remove/
@@ -3361,67 +3357,6 @@ public class FolderRepository extends PFComponent implements Runnable {
 
         logFine(newFolderInfo + ": Rename done");
         return true;
-    }
-
-    /**
-     * PFC-3637: applies the moves of subfolders a server sent - the identity verbatim, the data with it
-     * ({@link Folder#moveTo}). Outermost first: a nested subfolder moves along with the one around it and is at its
-     * new place by the time its own identity is looked at.
-     *
-     * @param received the moved identities, as received from a server
-     */
-    public void moveReceivedSubFolders(Collection<FolderInfo> received) {
-        synchronized (receivedMovesLock) {
-            List<FolderInfo> ordered = new ArrayList<>(received);
-            ordered.sort(Comparator.comparingInt(this::depthHere));
-            for (FolderInfo info : ordered) {
-                try {
-                    moveReceivedSubFolder(info);
-                } catch (RuntimeException e) {
-                    refusedReceivedMoves.put(info.getId(), info.getVersion());
-                    logWarning(info + ": Unable to move to " + info.locationPath() + ". " + e, e);
-                }
-            }
-        }
-    }
-
-    private void moveReceivedSubFolder(FolderInfo info) {
-        Folder folder = getFolder(info);
-        if (folder == null || folder.getInfo().getVersion() >= info.getVersion()) {
-            return;
-        }
-        Integer refused = refusedReceivedMoves.get(info.getId());
-        if (refused != null && refused >= info.getVersion()) {
-            if (isFine()) {
-                logFine(folder + ": Move to " + info.locationPath() + " was refused before, not trying again");
-            }
-            return;
-        }
-        // The same place, or not mounted where its location points: no data to carry along, the identity alone changes
-        if (folder.getInfo().isAtLocationOf(info) || !folder.isMountedAtItsLocation()) {
-            renameFolder(info, false, null);
-            refusedReceivedMoves.remove(info.getId());
-            return;
-        }
-        // The safeguard of FolderRenameTask: a storage that is gone is not moved - the next folder list tries again
-        if (!getMySelf().isServer() && folder.checkIfDeviceDisconnected()) {
-            logWarning(folder + ": Storage disconnected @ " + folder.getLocalBase() + ", not moving to "
-                + info.locationPath() + " now");
-            return;
-        }
-        if (folder.moveTo(info) != null) {
-            refusedReceivedMoves.remove(info.getId());
-            return;
-        }
-        refusedReceivedMoves.put(info.getId(), info.getVersion());
-        logWarning(folder + ": Not moved to " + info.locationPath() + ", stays at " + folder.getInfo().locationPath());
-    }
-
-    /** The depth of the location the folder has here, top folders and unknown ones last. */
-    private int depthHere(FolderInfo info) {
-        Folder folder = getFolder(info);
-        int depth = folder != null ? folder.getInfo().locationDepth() : -1;
-        return depth < 0 ? Integer.MAX_VALUE : depth;
     }
 
     /**

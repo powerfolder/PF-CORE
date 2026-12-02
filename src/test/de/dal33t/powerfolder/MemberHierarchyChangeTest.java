@@ -104,22 +104,4 @@ public class MemberHierarchyChangeTest {
         assertTrue(Member.refusesHierarchyChange(sub, intoOtherTop, false, true), "On a client from its server");
         assertTrue(Member.refusesHierarchyChange(sub, intoOtherTop, true, true), "On a server from a server");
     }
-
-    /** PFC-3637: a subfolder at another place inside the top folder mounted here - the data follows. */
-    @Test
-    public void testAMovedSubFolderIsAReceivedMove() {
-        FolderInfo moved = FolderInfoFactory.move(sub, FileInfoFactory.lookupDirectory(top, "b"), "shared");
-        FolderInfo renamed = FolderInfoFactory.rename(sub, "renamed");
-
-        assertTrue(Member.isReceivedMove(sub, moved));
-        assertTrue(Member.isReceivedMove(sub, renamed), "A renamed subfolder moves its directory");
-    }
-
-    /** PFC-3637: the same place, or no subfolder on both sides, is no move. */
-    @Test
-    public void testNoReceivedMoveWithoutAChangeOfPlace() {
-        assertFalse(Member.isReceivedMove(sub, FolderInfoFactory.resolveConflict(sub)));
-        assertFalse(Member.isReceivedMove(top, FolderInfoFactory.rename(top, "renamed")));
-        assertFalse(Member.isReceivedMove(sub, FolderInfoFactory.changeParent(sub, null)), "A promotion");
-    }
 }

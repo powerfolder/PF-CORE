@@ -101,17 +101,10 @@ public class FolderListHierarchyTest extends TwoControllerTestCase {
         Folder moved = repository(true).getFolder(shared).move("moved");
         assertNotNull(moved, "The move at Bart must not be refused");
 
-        // The move remounts the folder - wait until it is mounted at the new place, the data with it (PFC-3637)
-        Path movedAtLisa = getFolderAtLisa().getLocalBase().resolve("moved");
-        TestHelper.waitForCondition(30, () -> {
-            Folder mounted = repository(false).getFolder(shared);
-            return mounted != null && movedAtLisa.toAbsolutePath().equals(mounted.getLocalBase().toAbsolutePath());
-        });
-        FolderInfo atLisa = repository(false).getFolder(shared).getInfo();
-        assertEquals("moved", atLisa.locationPath());
-        assertEquals(moved.getInfo().getVersion(), atLisa.getVersion(), "The version of the sender");
-        assertTrue(Files.exists(movedAtLisa.resolve("content.txt")), "The data is at the new place");
-        assertFalse(Files.exists(getFolderAtLisa().getLocalBase().resolve(LOCATION)), "Nothing at the old place");
+        TestHelper.waitForCondition(30, () -> "moved".equals(
+            repository(false).getFolder(shared).getInfo().locationPath()));
+        assertEquals(moved.getInfo().getVersion(), repository(false).getFolder(shared).getInfo().getVersion(),
+            "The version of the sender");
     }
 
     // Helpers ****************************************************************

@@ -1946,7 +1946,6 @@ public class Member extends PFComponent implements Comparable<Member> {
     }
 
     public void processFolderList(FolderList fList, ConnectionHandler fromPeer) {
-        List<FolderInfo> moves = Collections.emptyList();
         try {
             nextFolderList = fList;
             folderJoinLock.lock();
@@ -1960,7 +1959,7 @@ public class Member extends PFComponent implements Comparable<Member> {
             // fList.store(Member.this);
             folderListReceived = true;
             // Send filelist only during handshake
-            moves = joinToLocalFolders(fList, fromPeer);
+            joinToLocalFolders(fList, fromPeer);
 
             // #2569: Send only "filtered" client specific
             // folder list. Send renewed list.
@@ -1995,18 +1994,6 @@ public class Member extends PFComponent implements Comparable<Member> {
         // Notify waiting ppl
         synchronized (folderListWaiter) {
             folderListWaiter.notifyAll();
-        }
-        moveReceivedSubFolders(moves);
-    }
-
-    /**
-     * PFC-3637: outside the folder join lock and off the thread that handles the folder list - a move moves a directory
-     * and remounts the folder, and that tells the other members.
-     */
-    private void moveReceivedSubFolders(List<FolderInfo> moves) {
-        if (!moves.isEmpty()) {
-            FolderRepository repo = getController().getFolderRepository();
-            getController().getIOProvider().startIO(() -> repo.moveReceivedSubFolders(moves));
         }
     }
 
@@ -2115,13 +2102,12 @@ public class Member extends PFComponent implements Comparable<Member> {
         } catch (InterruptedException e) {
             return;
         }
-        List<FolderInfo> moves = Collections.emptyList();
         try {
             FolderList folderList = getLastFolderList();
             if (folderList != null) {
                 if (!sendFolderListOnly) {
                     // Rejoin to local folders
-                    moves = joinToLocalFolders(folderList, thisPeer);
+                    joinToLocalFolders(folderList, thisPeer);
                 }
             } else {
                 // Hopefully we receive this later.
@@ -2150,7 +2136,6 @@ public class Member extends PFComponent implements Comparable<Member> {
         } finally {
             folderJoinLock.unlock();
         }
-        moveReceivedSubFolders(moves);
     }
 
     /**
@@ -2222,18 +2207,6 @@ public class Member extends PFComponent implements Comparable<Member> {
         return moved && (!fromServer || topChanged && mySelfServer || intoAnotherTop);
     }
 
-    /**
-     * PFC-3637: whether a received identity, not refused by {@link #refusesHierarchyChange}, puts a subfolder at
-     * another place inside its top folder. It is applied by {@link FolderRepository#moveReceivedSubFolders}: the data
-     * follows when the folder is mounted where its old location points, otherwise only the identity changes.
-     *
-     * @param local    the identity of the folder here
-     * @param received the identity received with a higher version
-     */
-    static boolean isReceivedMove(FolderInfo local, FolderInfo received) {
-        return local.isSubFolder() && received.isSubFolder() && !local.isAtLocationOf(received);
-    }
-
     /** PFC-3640: logged once per folder and member, then at FINE. */
     private void refuseHierarchyChange(FolderInfo local, FolderInfo received, Member member) {
         String message = local + ": Hierarchy change to " + received.getDisplayPath() + " from " + member
@@ -2249,19 +2222,17 @@ public class Member extends PFComponent implements Comparable<Member> {
      * Joins member to all local folders which are also available on remote
      * peer, removes member from all local folders, if not longer member of
      *
-     * @return PFC-3637: the moved subfolders to apply once the folder join lock is released
      * @throws ConnectionException
      */
-    private List<FolderInfo> joinToLocalFolders(FolderList folderList, ConnectionHandler fromPeer) {
+    private void joinToLocalFolders(FolderList folderList, ConnectionHandler fromPeer) {
         FolderRepository repo = getController().getFolderRepository();
         Set<FolderInfo> joinedFolders = new HashSet<FolderInfo>();
-        List<FolderInfo> moves = new ArrayList<>();
         Collection<Folder> localFolders = repo.getFolders();
         folderJoinLock.lock();
         try {
             if (fromPeer == null) {
                 logWarning("Unable to join to local folders. peer is null/disconnected");
-                return moves;
+                return;
             }
             // Use secret folders only in old clients with protocol version below 112
             if (folderList.folders != null && folderList.folders.length > 0 || getProtocolVersion() >= Identity.PROTOCOL_VERSION_112) {
@@ -2312,10 +2283,6 @@ public class Member extends PFComponent implements Comparable<Member> {
                                 refuseHierarchyChange(folder.getInfo(), folderInfo, member);
                                 continue;
                             }
-                            if (isReceivedMove(folder.getInfo(), folderInfo)) {
-                                moves.add(folderInfo);
-                                continue;
-                            }
                             if (nameDiffers) {
                                 logInfo("Renaming local " + folder.getInfo() + ". Remote: " + folderInfo + ". " + member);
                             }
@@ -2342,7 +2309,7 @@ public class Member extends PFComponent implements Comparable<Member> {
                 String myMagicId = fromPeer.getMyMagicId();
                 if (StringUtils.isBlank(myMagicId)) {
                     logWarning("Unable to join to local folders. Own magic id of peer is blank: " + peer);
-                    return moves;
+                    return;
                 }
                 // Process secret folders now
                 if (folderList.secretFolders != null && folderList.secretFolders.length > 0) {
@@ -2403,7 +2370,6 @@ public class Member extends PFComponent implements Comparable<Member> {
                     getController().makeFriendship(getInfo());
                 }
             }
-            return moves;
         } finally {
             folderJoinLock.unlock();
         }
@@ -2974,15 +2940,13 @@ public class Member extends PFComponent implements Comparable<Member> {
         for (FolderInfo folderInfo : folderList.folders) {
             expectedListMessages.put(folderInfo, -1);
         }
-        List<FolderInfo> moves = Collections.emptyList();
         try {
             folderJoinLock.lock();
             lastFolderList = folderList;
-            moves = joinToLocalFolders(folderList, peer);
+            joinToLocalFolders(folderList, peer);
         } finally {
             folderJoinLock.unlock();
         }
-        moveReceivedSubFolders(moves);
     }
 
     /**
