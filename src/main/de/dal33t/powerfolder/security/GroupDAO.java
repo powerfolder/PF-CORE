@@ -18,9 +18,13 @@
  */
 package de.dal33t.powerfolder.security;
 
+import java.util.ArrayDeque;
 import java.util.Collection;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import de.dal33t.powerfolder.clientserver.GroupFilterModel;
 import de.dal33t.powerfolder.light.FolderInfo;
@@ -87,6 +91,26 @@ public interface GroupDAO extends GenericDAO<Group> {
      * @return the groups holding a permission on any of them, each one once
      **/
     Collection<Group> findWithFolderPermission(Collection<FolderInfo> folderInfos);
+
+    /**
+     * PFS-5964: the given groups and every group nested below them, at any depth - a nested group reaches the
+     * folders of its parents. The default walks {@link #findChildrenOf(Group)}; a database answers in batches.
+     *
+     * @param groupOIDs the IDs of the parent groups
+     * @return their IDs and those of the groups nested below them
+     */
+    default Collection<String> withNestedGroupOIDs(Collection<String> groupOIDs) {
+        Set<String> all = new HashSet<>();
+        Deque<String> open = new ArrayDeque<>(groupOIDs);
+        while (!open.isEmpty()) {
+            String oid = open.poll();
+            Group group = all.add(oid) ? findByID(oid) : null;
+            if (group != null) {
+                findChildrenOf(group).forEach(child -> open.add(child.getOID()));
+            }
+        }
+        return all;
+    }
 
     /**
      * Nested Groups: direct subgroups of {@code parent}. Looks up rows in
