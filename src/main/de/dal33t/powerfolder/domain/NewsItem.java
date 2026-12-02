@@ -129,7 +129,40 @@ public class NewsItem implements Comparable<NewsItem>, Serializable {
                 + deletedFiles + "]";
     }
 
+    /**
+     * Newest first. PFS-6069: entries of the same time are told apart by folder, account and finally their first file -
+     * two entries never share a file, and a sorted set kept only one of them.
+     */
     public int compareTo(NewsItem o) {
-        return -this.date.compareTo(o.date);
+        int byDate = o.date.compareTo(date);
+        if (byDate != 0) {
+            return byDate;
+        }
+        int byFolder = folder.getId().compareTo(o.folder.getId());
+        if (byFolder != 0) {
+            return byFolder;
+        }
+        int byAccount = oidOf(account).compareTo(oidOf(o.account));
+        if (byAccount != 0) {
+            return byAccount;
+        }
+        return firstFileName().compareTo(o.firstFileName());
+    }
+
+    private String firstFileName() {
+        String first = "";
+        for (SortedSet<FileInfo> files : List.of(newFiles, updatedFiles, deletedFiles)) {
+            if (!files.isEmpty()) {
+                String name = files.first().getRelativeName();
+                if (first.isEmpty() || name.compareTo(first) < 0) {
+                    first = name;
+                }
+            }
+        }
+        return first;
+    }
+
+    private static String oidOf(AccountInfo account) {
+        return account != null && account.getOID() != null ? account.getOID() : "";
     }
 }
