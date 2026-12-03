@@ -372,7 +372,7 @@ For creation of the installer:
 			</manifest>
 			<fileset dir="${distribution.dir}">
 				<include name="**/*" />
-				<exclude name="installer**/*" />
+				<exclude name="installer/**" />
 			</fileset>
 			<zipgroupfileset refid="libs" />
 		</jar>
