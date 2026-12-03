@@ -64,6 +64,8 @@ public class FileArchiverImpl implements FileArchiver {
     private static final Logger log = Logger.getLogger(FileArchiverImpl.class.getName());
     private static final VersionComparator VERSION_COMPARATOR = new VersionComparator();
     private static final Pattern BASE_NAME_PATTERN = Pattern.compile("(.*)_K_\\d+(.*)");
+    // PFC-3542: the part before the last dot of a path the old getArchiveTarget put the marker into
+    private static final Pattern MISPLACED_MARKER = Pattern.compile("(.*)_K_(\\d{1,9})");
     private static final String SIZE_INFO_FILE = "Size";
     private static final String META_SUFFIX = ".meta";
     private static final String META_WRITING_SUFFIX = META_SUFFIX + ".writing";
@@ -467,7 +469,7 @@ public class FileArchiverImpl implements FileArchiver {
 
         for (Path entry : entries) {
             String name = entry.getFileName().toString();
-            if (name.equals(SIZE_INFO_FILE) || isMetaFileName(name)) {
+            if ((name.equals(SIZE_INFO_FILE) && dir.equals(archiveDirectory)) || isMetaFileName(name)) {
                 continue;
             }
             if (Files.isDirectory(entry)) {
@@ -520,8 +522,10 @@ public class FileArchiverImpl implements FileArchiver {
     }
 
     private Path getArchiveTarget(FileInfo fileInfo) {
-        String relativeName = fileInfo.getRelativeName();
+        return getArchiveTarget(fileInfo.getRelativeName(), fileInfo.getVersion());
+    }
 
+    private Path getArchiveTarget(String relativeName, int version) {
         // Split something like 'file.txt' into 'file' and '.txt', so we can
         // insert the '_K_nnn' stuff.
         /* The dot has to belong to the FILE, not to a directory on the way: a file without an
@@ -542,7 +546,7 @@ public class FileArchiverImpl implements FileArchiver {
         return archiveDirectory.resolve(FileInfoFactory
                 .encodeIllegalChars(parts[0])
                 + "_K_"
-                + fileInfo.getVersion()
+                + version
                 + FileInfoFactory.encodeIllegalChars(parts[1]));
     }
 
@@ -1097,9 +1101,9 @@ public class FileArchiverImpl implements FileArchiver {
         
         long[] calculatedSize = {0L};
         List<Path> unversioned = new ArrayList<>();
-        walkArchive(archiveDirectory, (baseName, dir, versions) -> {
-            
-            recoverLostFileInfo(versions, dao, folderInfo, myAccount, lostFileInfos);
+        Set<FileInfo> recovered = new HashSet<>();
+        ArchiveVisitor maintain = (baseName, dir, versions) -> {
+            recoverLostFileInfo(versions, dao, folderInfo, myAccount, lostFileInfos, recovered);
             enforceVersionLimits(versions);
             cleanupOldVersions(versions, cleanupDate);
 
@@ -1113,10 +1117,23 @@ public class FileArchiverImpl implements FileArchiver {
                     }
                 }
             }
-            
             return true;
-        }, true, unversioned);
-        // Versions archived without a _K_n marker (old dotted-directory bug) age out like any other version
+        };
+        walkArchive(archiveDirectory, maintain, true, unversioned);
+
+        // PFC-3542: moved versions are maintained as their own group in this run; the version limit sees the whole
+        // name from the next night on
+        Map<Path, Collection<Path>> relocated = relocateMisplacedVersions(unversioned);
+        for (Collection<Path> versions : relocated.values()) {
+            Path version = versions.iterator().next();
+            maintain.visit(getBaseName(version), version.getParent(), versions);
+        }
+        if (!relocated.isEmpty()) {
+            forget();
+            int count = relocated.values().stream().mapToInt(Collection::size).sum();
+            log.info(folderInfo.getName() + ": Relocated " + count + " misplaced archive versions");
+        }
+        // Files without _K_n not relocated above (no misplaced marker, or the target existed) age out like versions
         cleanupOldVersions(unversioned, cleanupDate);
 
         size = calculatedSize[0];
@@ -1125,13 +1142,102 @@ public class FileArchiverImpl implements FileArchiver {
         return lostFileInfos;
     }
 
+    /**
+     * PFC-3542: Before PFC-3638 a file without extension below a dotted directory got its _K_n before the last dot of
+     * the whole path, in the directory name ('2_K_0. Gruppe/Liste'). Moves every such version of the unversioned files
+     * found by {@link #walkArchive} to where {@link #getArchiveTarget} puts it now ('2. Gruppe/Liste_K_0'). An existing
+     * target is never overwritten. Moved files are removed from {@code unversioned}.
+     *
+     * @return the moved versions, grouped by their path without _K_n
+     */
+    private Map<Path, Collection<Path>> relocateMisplacedVersions(List<Path> unversioned) {
+        Map<Path, Collection<Path>> relocated = new LinkedHashMap<>();
+        for (Iterator<Path> it = unversioned.iterator(); it.hasNext(); ) {
+            Path file = it.next();
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                continue;
+            }
+            Path target = misplacedTarget(file);
+            if (target == null) {
+                continue;
+            }
+            if (Files.exists(target)) {
+                log.fine(file + ": Not relocated, " + target + " exists");
+                continue;
+            }
+            try {
+                Files.createDirectories(target.getParent());
+                Files.move(file, target);
+            } catch (IOException | InvalidPathException e) {
+                log.warning(file + ": Not relocated to " + target + ". " + e);
+                continue;
+            }
+            log.fine(file + ": Relocated to " + target);
+            it.remove();
+            relocated.computeIfAbsent(target.resolveSibling(getBaseName(target)), k -> new ArrayList<>()).add(target);
+            if (Files.exists(metaPathFor(file))) {
+                if (Files.exists(metaPathFor(target)) && readMeta(target) == null) {
+                    log.fine(file + ": Relocated, meta not moved, " + metaPathFor(target) + " is no metadata");
+                } else {
+                    try {
+                        // Describes the version just moved: replaces a leftover, so the old directory empties
+                        Files.move(metaPathFor(file), metaPathFor(target), StandardCopyOption.REPLACE_EXISTING);
+                    } catch (IOException e) {
+                        log.warning(file + ": Relocated, meta not moved. " + e);
+                    }
+                }
+            }
+            deleteEmptyDirectories(file.getParent());
+        }
+        return relocated;
+    }
+
+    /**
+     * Where {@link #getArchiveTarget} puts a version the old code misplaced, else {@code null}. Exactly the old shape:
+     * the file (unversioned, so without a marker of its own) has no dot in its name, and _K_n sits right before the
+     * last dot of the path, inside a directory name. A directory that legitimately reads 'a_K_1.x' does not match:
+     * below it a file with an extension has the last dot, and a version without extension carries its own _K_n.
+     */
+    private Path misplacedTarget(Path file) {
+        try {
+            // Not the own buildFileName: that one cuts the name at any '_K_', also one without digits
+            String path = FileInfoFactory.buildFileName(archiveDirectory, file);
+            int dot = path.lastIndexOf('.');
+            if (dot < 0 || dot > path.lastIndexOf('/')) {
+                return null;
+            }
+            Matcher m = MISPLACED_MARKER.matcher(path.substring(0, dot));
+            if (!m.matches()) {
+                return null;
+            }
+            return getArchiveTarget(m.group(1) + path.substring(dot), Integer.parseInt(m.group(2)));
+        } catch (IllegalArgumentException e) {
+            log.fine(file + ": Not checked for a misplaced version. " + e);
+            return null;
+        }
+    }
+
+    private void deleteEmptyDirectories(Path dir) {
+        for (Path d = dir; d != null && d.startsWith(archiveDirectory) && !d.equals(archiveDirectory);
+             d = d.getParent())
+        {
+            try {
+                Files.delete(d);
+            } catch (IOException e) {
+                // Not empty: still holds other versions
+                return;
+            }
+        }
+    }
+
     private void recoverLostFileInfo(Collection<Path> versions, FileInfoDAO dao,
-        FolderInfo folderInfo, AccountInfo myAccount, List<FileInfo> lostFileInfos)
+        FolderInfo folderInfo, AccountInfo myAccount, List<FileInfo> lostFileInfos, Set<FileInfo> recovered)
     {
         try {
             String relativeName = buildFileName(archiveDirectory, versions.iterator().next());
             FileInfo lookup = FileInfoFactory.lookupInstance(folderInfo, relativeName);
-            if (dao.find(lookup, null) != null) {
+            // A relocated version may join a name the walk already recovered
+            if (recovered.contains(lookup) || dao.find(lookup, null) != null) {
                 return;
             }
             Path newestPath = findNewestVersionPath(versions);
@@ -1148,6 +1254,7 @@ public class FileArchiverImpl implements FileArchiver {
                         null, null);
             }
             lostFileInfos.add(FileInfoFactory.deletedFile(entry, mySelf, myAccount, modDate));
+            recovered.add(lookup);
         } catch (IllegalArgumentException | IOException e) {
             log.warning("Skipping unrecognized archive file: " + e);
         }

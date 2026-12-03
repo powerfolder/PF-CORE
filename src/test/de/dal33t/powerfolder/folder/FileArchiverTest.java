@@ -22,6 +22,7 @@ package de.dal33t.powerfolder.folder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import java.io.IOException;
+import java.io.ObjectOutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Calendar;
@@ -449,7 +450,7 @@ public class FileArchiverTest extends TwoControllerTestCase {
     public void testCleanupFileWithoutVersionMarker() throws IOException {
         Folder fb = getFolderAtBart();
         Path archive = Files.createDirectories(fb.getSystemSubDir().resolve("archive"));
-        Path legacy = TestHelper.createRandomFile(Files.createDirectories(archive.resolve("list_K_2.user")), "Betrieb");
+        Path legacy = TestHelper.createRandomFile(Files.createDirectories(archive.resolve("list.user")), "Betrieb");
         FileArchiver archiver = new FileArchiverImpl(archive, getContollerBart().getMySelf().getInfo());
         AccountInfo me = getContollerBart().getMySelf().getAccountInfo();
 
@@ -461,6 +462,165 @@ public class FileArchiverTest extends TwoControllerTestCase {
         cal.add(Calendar.DATE, 2);
         archiver.maintainAndCleanup(cal.getTime(), fb.getDAO(), fb.getInfo(), me);
         assertFalse(Files.exists(legacy), "Past retention, must be deleted");
+    }
+
+    /** PFC-3542: versions the old code put into a dotted directory move to the file name and are restorable. */
+    @Test
+    public void testRelocateMisplacedVersions() throws IOException {
+        Folder fb = getFolderAtBart();
+        Path archive = Files.createDirectories(fb.getSystemSubDir().resolve("archive"));
+        createMisplaced(archive, "2_K_0. Gruppe", "Liste");
+        createMisplaced(archive, "2_K_1. Gruppe", "Liste");
+        createMisplaced(archive, "Top/3_K_4. Sub/Deep", "Notes");
+        createMisplaced(archive, "Top/3_K_4. Sub", "My_K_Notes");
+
+        fb.nightlyArchiveMaintenance(null);
+
+        assertTrue(Files.exists(archive.resolve("2. Gruppe/Liste_K_0")));
+        assertTrue(Files.exists(archive.resolve("2. Gruppe/Liste_K_1")));
+        assertTrue(Files.exists(archive.resolve("Top/3. Sub/Deep/Notes_K_4")));
+        assertTrue(Files.exists(archive.resolve("Top/3. Sub/My_K_Notes_K_4")));
+        assertFalse(Files.exists(archive.resolve("2_K_0. Gruppe")), "Emptied directory must be removed");
+        assertFalse(Files.exists(archive.resolve("2_K_1. Gruppe")), "Emptied directory must be removed");
+        assertFalse(Files.exists(archive.resolve("Top/3_K_4. Sub")), "Emptied directory must be removed");
+
+        FileInfo liste = fb.getFile(FileInfoFactory.lookupInstance(fb.getInfo(), "2. Gruppe/Liste"));
+        assertNotNull(liste, "FileInfo must be recovered in the same run");
+        List<FileInfo> versions = fb.getFileArchiver().getArchivedFilesInfos(liste);
+        assertEquals(2, versions.size());
+        assertTrue(fb.getFileArchiver().restore(versions.get(0), fb.getLocalBase().resolve("restored")));
+        FileInfo notes = fb.getFile(FileInfoFactory.lookupInstance(fb.getInfo(), "Top/3. Sub/Deep/Notes"));
+        assertNotNull(notes, "FileInfo must be recovered in the same run");
+        assertEquals(1, fb.getFileArchiver().getArchivedFilesInfos(notes).size());
+        FileInfo myNotes = fb.getFile(FileInfoFactory.lookupInstance(fb.getInfo(), "Top/3. Sub/My_K_Notes"));
+        assertNotNull(myNotes, "FileInfo must be recovered in the same run");
+        assertEquals(1, fb.getFileArchiver().getArchivedFilesInfos(myNotes).size());
+
+        fb.nightlyArchiveMaintenance(null);
+        assertTrue(Files.exists(archive.resolve("2. Gruppe/Liste_K_0")), "Second run must not move again");
+        assertEquals(2, fb.getFileArchiver().getArchivedFilesInfos(liste).size());
+        assertEquals(1, fb.getFileArchiver().getArchivedFilesInfos(notes).size());
+    }
+
+    /** PFC-3542: a version already in place is never overwritten by a misplaced one. */
+    @Test
+    public void testRelocateKeepsExistingVersion() throws IOException {
+        Folder fb = getFolderAtBart();
+        Path archive = Files.createDirectories(fb.getSystemSubDir().resolve("archive"));
+        Path misplaced = createMisplaced(archive, "2_K_0. Gruppe", "Liste");
+        Path existing = TestHelper.createRandomFile(Files.createDirectories(archive.resolve("2. Gruppe")), "Liste_K_0");
+        byte[] before = Files.readAllBytes(existing);
+
+        fb.getFileArchiver().maintainAndCleanup(null, fb.getDAO(), fb.getInfo(),
+            getContollerBart().getMySelf().getAccountInfo());
+
+        assertArrayEquals(before, Files.readAllBytes(existing));
+        assertTrue(Files.exists(misplaced), "Misplaced version must stay when the target exists");
+    }
+
+    /**
+     * PFC-3542: the metadata moves with its version, also over leftover metadata, so the old directory empties. A
+     * target that is no metadata (version of a user file named '.meta') is kept.
+     */
+    @Test
+    public void testRelocateMovesMeta() throws IOException {
+        Folder fb = getFolderAtBart();
+        Path archive = Files.createDirectories(fb.getSystemSubDir().resolve("archive"));
+        Path placed = Files.createDirectories(archive.resolve("2. Gruppe"));
+        byte[] meta0 = writeMeta(createMisplaced(archive, "2_K_0. Gruppe", "Liste"), fb, 0);
+        byte[] meta1 = writeMeta(createMisplaced(archive, "2_K_1. Gruppe", "Liste"), fb, 1);
+        writeMeta(placed.resolve("Liste_K_1"), fb, 9);
+        Path v2 = createMisplaced(archive, "2_K_2. Gruppe", "Liste");
+        byte[] meta2 = writeMeta(v2, fb, 2);
+        Files.write(placed.resolve("Liste_K_2.meta"), new byte[]{7});
+
+        fb.getFileArchiver().maintainAndCleanup(null, fb.getDAO(), fb.getInfo(),
+            getContollerBart().getMySelf().getAccountInfo());
+
+        assertArrayEquals(meta0, Files.readAllBytes(placed.resolve("Liste_K_0.meta")));
+        assertArrayEquals(meta1, Files.readAllBytes(placed.resolve("Liste_K_1.meta")), "Leftover metadata replaced");
+        assertFalse(Files.exists(archive.resolve("2_K_0. Gruppe")), "Emptied directory must be removed");
+        assertFalse(Files.exists(archive.resolve("2_K_1. Gruppe")), "Emptied directory must be removed");
+        assertTrue(Files.exists(placed.resolve("Liste_K_2")));
+        assertArrayEquals(new byte[]{7}, Files.readAllBytes(placed.resolve("Liste_K_2.meta")), "No metadata: kept");
+        assertArrayEquals(meta2, Files.readAllBytes(v2.resolveSibling("Liste.meta")));
+    }
+
+    /** PFC-3542: a moved version joining a name the walk already recovered gives one FileInfo, not two. */
+    @Test
+    public void testRelocateJoinsRecoveredName() throws IOException {
+        Folder fb = getFolderAtBart();
+        Path archive = Files.createDirectories(fb.getSystemSubDir().resolve("archive"));
+        TestHelper.createRandomFile(Files.createDirectories(archive.resolve("2. Gruppe")), "Liste_K_5");
+        createMisplaced(archive, "2_K_0. Gruppe", "Liste");
+
+        List<FileInfo> lost = fb.getFileArchiver().maintainAndCleanup(null, fb.getDAO(), fb.getInfo(),
+            getContollerBart().getMySelf().getAccountInfo());
+
+        assertEquals(1, lost.size(), "Recovered: " + lost);
+        assertEquals("2. Gruppe/Liste", lost.get(0).getRelativeName());
+        assertEquals(2, fb.getFileArchiver().getArchivedFilesInfos(lost.get(0)).size());
+    }
+
+    /** PFC-3542: a directory that legitimately reads like a marker is no misplaced version. */
+    @Test
+    public void testRelocateLeavesLegitDirectoryAlone() throws IOException {
+        Folder fb = getFolderAtBart();
+        Path archive = Files.createDirectories(fb.getSystemSubDir().resolve("archive"));
+        Path dir = Files.createDirectories(archive.resolve("a_K_1.x"));
+        Path withExtension = TestHelper.createRandomFile(dir, "f_K_3.txt");
+        Path withoutExtension = TestHelper.createRandomFile(dir, "g_K_2");
+        Path unversioned = TestHelper.createRandomFile(dir, "h.txt");
+
+        fb.getFileArchiver().maintainAndCleanup(null, fb.getDAO(), fb.getInfo(),
+            getContollerBart().getMySelf().getAccountInfo());
+
+        assertTrue(Files.exists(withExtension));
+        assertTrue(Files.exists(withoutExtension));
+        assertTrue(Files.exists(unversioned));
+        assertFalse(Files.exists(archive.resolve("a.x")));
+    }
+
+    /**
+     * PFC-3542 (reopen of 01.07.): a file placed into the archive by hand is recovered by the nightly maintenance
+     * when its name carries the version marker; a plain file name is no version and stays unlisted.
+     */
+    @Test
+    public void testManuallyPlacedVersionRecovered() throws IOException {
+        Folder fb = getFolderAtBart();
+        Path archive = Files.createDirectories(fb.getSystemSubDir().resolve("archive"));
+        Path lost = Files.createDirectories(archive.resolve("lost"));
+        TestHelper.createRandomFile(lost, "Report_K_3.txt");
+        TestHelper.createRandomFile(lost, "Plain.txt");
+        FileInfo report = FileInfoFactory.lookupInstance(fb.getInfo(), "lost/Report.txt");
+        assertNull(fb.getFile(report));
+        assertEquals(1, fb.getFileArchiver().getArchivedFilesInfos(report).size(), "Listed even before the run");
+
+        fb.nightlyArchiveMaintenance(null);
+
+        FileInfo recovered = fb.getFile(report);
+        assertNotNull(recovered, "FileInfo must be recovered from the archive");
+        assertTrue(recovered.isDeleted());
+        List<FileInfo> versions = fb.getFileArchiver().getArchivedFilesInfos(recovered);
+        assertEquals(1, versions.size());
+        assertEquals(3, versions.get(0).getVersion());
+        assertNull(fb.getFile(FileInfoFactory.lookupInstance(fb.getInfo(), "lost/Plain.txt")));
+    }
+
+    /** Writes the archive metadata next to the version, as the archiver does, and returns its bytes. */
+    private static byte[] writeMeta(Path version, Folder folder, int number) throws IOException {
+        FileInfo info = FileInfoFactory.archivedFile(folder.getInfo(), "2. Gruppe/Liste", null, 1L,
+            folder.getController().getMySelf().getInfo(), FileInfo.UNKNOWN_FROM_ARCHIVE, new Date(), number, null,
+            null);
+        Path meta = version.resolveSibling(version.getFileName() + ".meta");
+        try (ObjectOutputStream out = new ObjectOutputStream(Files.newOutputStream(meta))) {
+            out.writeObject(info);
+        }
+        return Files.readAllBytes(meta);
+    }
+
+    private static Path createMisplaced(Path archive, String directory, String name) throws IOException {
+        return TestHelper.createRandomFile(Files.createDirectories(archive.resolve(directory)), name);
     }
 
     @Test
