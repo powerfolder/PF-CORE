@@ -20,14 +20,17 @@
 package de.dal33t.powerfolder.util.net;
 
 import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.InterfaceAddress;
+import java.net.MalformedURLException;
 import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.SocketException;
+import java.net.URL;
 import java.net.UnknownHostException;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -39,6 +42,7 @@ import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSession;
+import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
@@ -503,6 +507,11 @@ public class NetworkUtil {
     public static final void installAllTrustingSSLManager() {
         try {
             LOG.warning("Any certificate will be trusted for SSL connections");
+            if (validatingSocketFactory == null) {
+                // INT-2031: Installer and update downloads keep validating
+                validatingSocketFactory = HttpsURLConnection.getDefaultSSLSocketFactory();
+                validatingHostnameVerifier = HttpsURLConnection.getDefaultHostnameVerifier();
+            }
             // Create a trust manager that does not validate certificate chains
             TrustManager[] trustAllCerts = new TrustManager[]{new AllTrustingSSLManager()};
             SSLContext sc = SSLContext.getInstance("SSL");
@@ -535,6 +544,90 @@ public class NetworkUtil {
             HttpsURLConnection.setDefaultHostnameVerifier(allHostsValid);
         } catch (Exception e) {
         }
+    }
+
+    // Installer and update downloads *****************************************
+
+    private static final int DOWNLOAD_MAX_REDIRECTS = 5;
+    private static final int DOWNLOAD_CONNECT_TIMEOUT_MS = 30 * 1000;
+    private static final int DOWNLOAD_READ_TIMEOUT_MS = 60 * 1000;
+    /** The validating defaults before {@link #installAllTrustingSSLManager()} replaced them, null if it never ran. */
+    private static volatile SSLSocketFactory validatingSocketFactory;
+    private static volatile HostnameVerifier validatingHostnameVerifier;
+
+    /**
+     * INT-2031: Opens an installer or update download over HTTPS only. Certificate and host name are always
+     * validated, also with {@link ConfigurationEntry#SECURITY_SSL_TRUST_ANY}; redirects are followed to https only.
+     *
+     * @param url the https URL to download from
+     * @return the connection, answered with HTTP 200 and ready to read
+     * @throws IOException if the URL or a redirect is not https, or the server does not answer with 200
+     */
+    public static HttpsURLConnection openHttpsDownload(String url) throws IOException {
+        return openHttpsDownload(url, validatingSocketFactory, validatingHostnameVerifier);
+    }
+
+    /**
+     * @param socketFactory the factory for the TLS connections, null for the default
+     * @param hostnameVerifier the verifier for the TLS connections, null for the default
+     */
+    static HttpsURLConnection openHttpsDownload(String url, SSLSocketFactory socketFactory,
+        HostnameVerifier hostnameVerifier) throws IOException
+    {
+        URL current = requireHttps(url);
+        for (int redirects = 0;; redirects++) {
+            HttpsURLConnection con = (HttpsURLConnection) current.openConnection();
+            if (socketFactory != null) {
+                con.setSSLSocketFactory(socketFactory);
+            }
+            if (hostnameVerifier != null) {
+                con.setHostnameVerifier(hostnameVerifier);
+            }
+            con.setInstanceFollowRedirects(false);
+            con.setConnectTimeout(DOWNLOAD_CONNECT_TIMEOUT_MS);
+            con.setReadTimeout(DOWNLOAD_READ_TIMEOUT_MS);
+            int code = con.getResponseCode();
+            if (code == HttpURLConnection.HTTP_OK) {
+                return con;
+            }
+            String location = con.getHeaderField("Location");
+            String status = "HTTP " + code + " " + con.getResponseMessage();
+            con.disconnect();
+            if (code < 300 || code >= 400 || StringUtils.isBlank(location)) {
+                throw new IOException(status + " from " + current);
+            }
+            if (redirects >= DOWNLOAD_MAX_REDIRECTS) {
+                throw new IOException("Too many redirects, last to " + location);
+            }
+            current = resolveHttpsRedirect(current, location);
+        }
+    }
+
+    /**
+     * @return the parsed URL
+     * @throws IOException if the URL is malformed or not https
+     */
+    public static URL requireHttps(String url) throws IOException {
+        if (StringUtils.isBlank(url)) {
+            throw new MalformedURLException("No URL");
+        }
+        URL parsed = new URL(url.trim());
+        if (!"https".equalsIgnoreCase(parsed.getProtocol())) {
+            throw new IOException("Refused, download requires https");
+        }
+        return parsed;
+    }
+
+    /**
+     * @return the redirect target, resolved against the URL that answered with it
+     * @throws IOException if the target is malformed or not https
+     */
+    static URL resolveHttpsRedirect(URL from, String location) throws IOException {
+        URL target = new URL(from, location.trim());
+        if (!"https".equalsIgnoreCase(target.getProtocol())) {
+            throw new IOException("Refused redirect to " + target + ", download requires https");
+        }
+        return target;
     }
 
     public static final class AllTrustingSSLManager implements X509TrustManager

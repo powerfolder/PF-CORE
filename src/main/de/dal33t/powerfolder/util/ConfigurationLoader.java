@@ -94,7 +94,40 @@ public class ConfigurationLoader {
     private static final String[] FILE_ONLY_PARTS = {"class", "driver", "exec", "command", "program", "binary", "jar",
         "sdk_path", "librar"};
 
+    /** INT-2031: The update URLs of older versions, their defaults on powerfolder.com over plain http */
+    private static final ConfigurationEntry[] UPDATE_URL_ENTRIES = {ConfigurationEntry.UPDATE_VERSION_URL,
+        ConfigurationEntry.UPDATE_DOWNLOADLINK_INFO_URL, ConfigurationEntry.UPDATE_WINDOWS_EXE_URL};
+    private static final String[] OWN_HTTP_UPDATE_PREFIXES = {"http://checkversion.powerfolder.com/",
+        "http://download.powerfolder.com/"};
+
     private ConfigurationLoader() {
+    }
+
+    /**
+     * INT-2031: Older versions stored the http defaults of the update URLs on powerfolder.com in the config file. Moves
+     * exactly these to https; every other http URL stays and the update check refuses it.
+     *
+     * @return the number of update URLs moved to https.
+     */
+    public static int upgradeOwnUpdateURLs(Properties config) {
+        int n = 0;
+        for (ConfigurationEntry entry : UPDATE_URL_ENTRIES) {
+            String key = entry.getConfigKey();
+            String value = config.getProperty(key);
+            if (value == null) {
+                continue;
+            }
+            for (String prefix : OWN_HTTP_UPDATE_PREFIXES) {
+                if (value.trim().startsWith(prefix)) {
+                    String upgraded = "https://" + value.trim().substring("http://".length());
+                    config.setProperty(key, upgraded);
+                    LOG.info(key + ": Moved to " + upgraded);
+                    n++;
+                    break;
+                }
+            }
+        }
+        return n;
     }
 
     /**

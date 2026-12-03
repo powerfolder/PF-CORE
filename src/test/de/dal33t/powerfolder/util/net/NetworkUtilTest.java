@@ -20,12 +20,14 @@
 package de.dal33t.powerfolder.util.net;
 
 
+import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.InterfaceAddress;
 import java.net.ServerSocket;
 import java.net.SocketException;
+import java.net.URL;
 import java.net.UnknownHostException;
 import java.text.ParseException;
 import java.util.HashSet;
@@ -486,5 +488,44 @@ public class NetworkUtilTest {
         assertEquals("195.201.181.138", addr.getAddress().getHostAddress());
         assertEquals("my.powerfolder.com", addr.getAddress()
                 .getCanonicalHostName(), "addr.getAddress() .getCanonicalHostName()");
+    }
+
+    // Installer and update downloads (INT-2031) ******************************
+
+    @Test
+    public void testDownloadRequiresHttps() throws IOException {
+        assertEquals("https", NetworkUtil.requireHttps("https://download.example.com/a.exe").getProtocol());
+        assertEquals("https", NetworkUtil.requireHttps(" HTTPS://download.example.com/a.exe ").getProtocol());
+        assertThrows(IOException.class, () -> NetworkUtil.requireHttps("http://download.example.com/a.exe"));
+        assertThrows(IOException.class, () -> NetworkUtil.requireHttps("ftp://download.example.com/a.exe"));
+        assertThrows(IOException.class, () -> NetworkUtil.requireHttps("file:///tmp/a.exe"));
+        assertThrows(IOException.class, () -> NetworkUtil.requireHttps(""));
+        assertThrows(IOException.class, () -> NetworkUtil.requireHttps(null));
+    }
+
+    @Test
+    public void testPlainHttpDownloadRefusedWithoutConnecting() {
+        // Port 9 (discard) is never asked: the refusal comes before any connection
+        IOException e = assertThrows(IOException.class,
+            () -> NetworkUtil.openHttpsDownload("http://127.0.0.1:9/PowerFolder_Latest_Installer.exe"));
+        assertTrue(e.getMessage().contains("https"), e.getMessage());
+    }
+
+    @Test
+    public void testDownloadRedirectStaysOnHttps() throws IOException {
+        URL from = new URL("https://download.example.com/pro/win/a.exe");
+        assertEquals("https://mirror.example.com/b.exe",
+            NetworkUtil.resolveHttpsRedirect(from, "https://mirror.example.com/b.exe").toExternalForm());
+        // Relative locations keep the scheme of the URL that answered
+        assertEquals("https://download.example.com/pro/win/c.exe",
+            NetworkUtil.resolveHttpsRedirect(from, "c.exe").toExternalForm());
+        assertEquals("https://download.example.com/d.exe",
+            NetworkUtil.resolveHttpsRedirect(from, "/d.exe").toExternalForm());
+        assertEquals("https://cdn.example.com/e.exe",
+            NetworkUtil.resolveHttpsRedirect(from, "//cdn.example.com/e.exe").toExternalForm());
+        assertThrows(IOException.class,
+            () -> NetworkUtil.resolveHttpsRedirect(from, "http://download.example.com/pro/win/a.exe"));
+        assertThrows(IOException.class, () -> NetworkUtil.resolveHttpsRedirect(from, "HTTP://evil.example.com/a.exe"));
+        assertThrows(IOException.class, () -> NetworkUtil.resolveHttpsRedirect(from, "ftp://evil.example.com/a.exe"));
     }
 }

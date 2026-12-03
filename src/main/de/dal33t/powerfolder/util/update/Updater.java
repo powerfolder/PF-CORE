@@ -23,6 +23,7 @@ import de.dal33t.powerfolder.ConfigurationEntry;
 import de.dal33t.powerfolder.Constants;
 import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.util.*;
+import de.dal33t.powerfolder.util.net.NetworkUtil;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -30,13 +31,15 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.MalformedURLException;
 import java.net.URL;
-import java.net.URLConnection;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.util.TimerTask;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+
+import javax.net.ssl.HttpsURLConnection;
 
 /**
  * A Thread that checks for updates on powerfolder
@@ -110,7 +113,7 @@ public class Updater extends Thread {
         final String latestVersion = latestReleaseVersionAvailable();
         if (latestVersion == null) {
             LOG.warning("Unable to retrieve latest version from " + settings.versionCheckURL);
-            handler.noNewReleaseAvailable(new UpdaterEvent(this));
+            handler.noNewReleaseAvailable(UpdaterEvent.checkFailed(this));
             return;
         }
         if (Util.compareVersions(latestVersion, Controller.PROGRAM_VERSION)) {
@@ -209,7 +212,7 @@ public class Updater extends Thread {
      * @return the downloaded file if succeeded or null if failed
      */
     public Path download(URL url, StreamCallback progressCallback) {
-        URLConnection con;
+        HttpsURLConnection con;
         String filename = url.getFile();
         if (StringUtils.isBlank(filename)) {
             filename = "PowerFolder_Latest_Win32_Installer.exe";
@@ -219,10 +222,9 @@ public class Updater extends Thread {
         }
         Path targetFile = Controller.getTempFilesLocation().resolve(filename);
         try {
-            con = url.openConnection();
-            con.connect();
+            con = NetworkUtil.openHttpsDownload(url.toExternalForm());
         } catch (IOException e) {
-            LOG.log(Level.SEVERE, "Unable to download from " + url, e);
+            LOG.warning(url + ": Update not downloaded. " + e);
             return null;
         }
 
@@ -232,7 +234,6 @@ public class Updater extends Thread {
             + targetFile.getFileName().toString());
         try {
             // Copy/Download from URL
-            con.connect();
             PathUtils.copyFromStreamToFile(con.getInputStream(), tempFile, progressCallback, con.getContentLength());
         } catch (IOException e) {
             LOG.log(Level.WARNING, "Unable to download from " + url, e);
@@ -267,15 +268,7 @@ public class Updater extends Thread {
      * @private public because of test
      */
     public String latestReleaseVersionAvailable() {
-        URL url;
-        try {
-            url = new URL(settings.versionCheckURL);
-        } catch (MalformedURLException e) {
-            LOG.log(Level.FINER, e.toString(), e);
-            return null;
-        }
-        try {
-            InputStream in = (InputStream) url.getContent();
+        try (InputStream in = NetworkUtil.openHttpsDownload(settings.versionCheckURL).getInputStream()) {
             String latestVersion = "";
             int read;
             while ((read = in.read()) >= 0) {
@@ -293,10 +286,10 @@ public class Updater extends Thread {
                     + settings.versionCheckURL);
                 return latestVersion;
             }
+        } catch (MalformedURLException e) {
+            LOG.log(Level.FINER, e.toString(), e);
         } catch (IOException e) {
-            LOG.log(Level.WARNING,
-                "Unable to retrieve latest available version for: "
-                    + settings.versionCheckURL + ". " + e);
+            LOG.warning(settings.versionCheckURL + ": Unable to retrieve latest available version. " + e);
             LOG.log(Level.FINER, e.toString(), e);
         }
         return null;
@@ -307,37 +300,36 @@ public class Updater extends Thread {
      *
      * @return
      */
-    private URL getReleaseExeURL() {
-        URL releaseExeURL = null;
-        try {
-            if (StringUtils.isNotBlank(settings.downloadLinkInfoURL)) {
-                URL url = new URL(settings.downloadLinkInfoURL);
-                InputStream in = (InputStream) url.getContent();
-                StringBuilder b = new StringBuilder();
-                while (in.available() > 0) {
-                    b.append((char) in.read());
-                }
-                in.close();
-
-                releaseExeURL = new URL(b.toString());
-                LOG.info("Latest available version download: "
-                    + releaseExeURL.toExternalForm());
+    URL getReleaseExeURL() {
+        if (StringUtils.isNotBlank(settings.downloadLinkInfoURL)) {
+            try (InputStream in = NetworkUtil.openHttpsDownload(settings.downloadLinkInfoURL).getInputStream()) {
+                URL releaseExeURL = firstHttpsLink(new String(in.readNBytes(4096), StandardCharsets.UTF_8));
+                LOG.info("Latest available version download: " + releaseExeURL.toExternalForm());
+                return releaseExeURL;
+            } catch (IOException e) {
+                LOG.warning(settings.downloadLinkInfoURL + ": Download location not used. " + e);
             }
+        }
+        // Fallback to standart settings
+        try {
+            return NetworkUtil.requireHttps(settings.windowsExeURL);
         } catch (MalformedURLException e) {
             LOG.log(Level.FINER, e.toString(), e);
         } catch (IOException e) {
-            LOG.log(Level.FINER, e.toString(), e);
+            LOG.warning(settings.windowsExeURL + ": Download location not used. " + e);
         }
-        if (releaseExeURL == null) {
-            // Fallback to standart settings
-            try {
-                releaseExeURL = new URL(settings.windowsExeURL);
-            } catch (MalformedURLException e) {
-                LOG.log(Level.SEVERE, "Invalid release exec download location",
-                    e);
-            }
-        }
-        return releaseExeURL;
+        return null;
+    }
+
+    /**
+     * INT-2031: The download info file may list more than one link: the first one counts. It must be https.
+     *
+     * @throws IOException if that link is malformed or not https
+     */
+    static URL firstHttpsLink(String content) throws IOException {
+        String text = content.trim();
+        int lineEnd = text.indexOf('\n');
+        return NetworkUtil.requireHttps(lineEnd < 0 ? text : text.substring(0, lineEnd));
     }
 
     private Process openReleaseExe(Path file, boolean updateSilently) {

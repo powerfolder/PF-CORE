@@ -491,17 +491,17 @@ public enum ConfigurationEntry {
     // Update settings ********************************************************
 
     /**
-     * http://checkversion.powerfolder.com/PowerFolder_LatestVersion.txt
+     * https://checkversion.powerfolder.com/PowerFolder_LatestVersion.txt
      */
     UPDATE_VERSION_URL("update.version.url"),
 
     /**
-     * http://checkversion.powerfolder.com/PowerFolder_DownloadLocation.txt
+     * https://checkversion.powerfolder.com/PowerFolder_DownloadLocation.txt
      */
     UPDATE_DOWNLOADLINK_INFO_URL("update.download_info.url"),
 
     /**
-     * http://download.powerfolder.com/free/PowerFolder_Latest_Win32_Installer.
+     * https://download.powerfolder.com/free/PowerFolder_Latest_Win32_Installer.
      * exe
      */
     UPDATE_WINDOWS_EXE_URL("update.windows_exe.url"),

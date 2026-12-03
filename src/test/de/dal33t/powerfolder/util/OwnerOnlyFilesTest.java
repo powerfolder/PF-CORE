@@ -182,4 +182,71 @@ public class OwnerOnlyFilesTest {
         return AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(principal)
             .setPermissions(EnumSet.of(permission)).build();
     }
+
+    // INT-2031: config files rw------- on POSIX, untouched elsewhere *********
+
+    @Test
+    public void createdOwnerOnlyIfPosix() throws Exception {
+        Path file = dir.resolve("PowerFolder.writing.config");
+        OwnerOnlyFiles.createIfPosix(file);
+        if (isPosix()) {
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+        } else {
+            assertFalse(Files.exists(file), "Left to the writer");
+        }
+    }
+
+    @Test
+    public void restrictedIfPosix() throws Exception {
+        Path file = Files.write(dir.resolve("PowerFolder.config"), new byte[]{1});
+        if (isPosix()) {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-r--r--"));
+        }
+        OwnerOnlyFiles.restrictIfPosix(file);
+        assertArrayEquals(new byte[]{1}, Files.readAllBytes(file));
+        if (isPosix()) {
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+        }
+    }
+
+    @Test
+    public void recreatedOwnerOnlyIfPosix() throws Exception {
+        Path file = Files.write(dir.resolve("PowerFolder.writing.config"), new byte[]{1});
+        OwnerOnlyFiles.recreateIfPosix(file);
+        if (isPosix()) {
+            assertEquals(0, Files.size(file), "Empty");
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(file)));
+        } else {
+            assertFalse(Files.exists(file), "Left to the writer");
+        }
+    }
+
+    @Test
+    public void copiedOwnerOnlyIfPosix() throws Exception {
+        Path from = Files.write(dir.resolve("PowerFolder.config"), new byte[]{1, 2, 3});
+        Path to = Files.write(dir.resolve("PowerFolder.config.copy"), new byte[]{9});
+        OwnerOnlyFiles.copyOwnerOnlyIfPosix(from, to);
+        assertArrayEquals(new byte[]{1, 2, 3}, Files.readAllBytes(to), "Replaced");
+        assertFalse(Files.exists(dir.resolve("PowerFolder.config.copy.tmp")), "No temp file left");
+        if (isPosix()) {
+            assertEquals("rw-------", PosixFilePermissions.toString(Files.getPosixFilePermissions(to)));
+        }
+
+        Path fresh = dir.resolve("PowerFolder.config.fresh");
+        OwnerOnlyFiles.copyOwnerOnlyIfPosix(from, fresh);
+        assertArrayEquals(new byte[]{1, 2, 3}, Files.readAllBytes(fresh), "Always copied");
+    }
+
+    @Test
+    public void failedCopyKeepsTheOldCopy() throws Exception {
+        Path to = Files.write(dir.resolve("PowerFolder.config.copy"), new byte[]{9});
+        assertThrows(java.io.IOException.class,
+            () -> OwnerOnlyFiles.copyOwnerOnlyIfPosix(dir.resolve("missing.config"), to));
+        assertArrayEquals(new byte[]{9}, Files.readAllBytes(to));
+        assertFalse(Files.exists(dir.resolve("PowerFolder.config.copy.tmp")), "No temp file left");
+    }
+
+    private boolean isPosix() throws Exception {
+        return Files.getFileStore(dir).supportsFileAttributeView(PosixFileAttributeView.class);
+    }
 }

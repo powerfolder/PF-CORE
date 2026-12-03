@@ -126,6 +126,8 @@ public class UIUpdateHandler extends PFUIComponent implements UpdaterHandler {
             boolean updateSilently = option == downloadAndUpdateSilent;
             URL releaseURL = event.getNewWindowsExeURL();
             if (releaseURL == null) {
+                // INT-2031: no download location, e.g. refused over http
+                showUpdateFailed();
                 return;
             }
             getController().getUIController().closePreferencesDialog();
@@ -136,23 +138,7 @@ public class UIUpdateHandler extends PFUIComponent implements UpdaterHandler {
                 dlDiag.getStreamCallback(), updateSilently) != null;
             dlDiag.close();
             if (!success) {
-                try {
-                    UIUtil.invokeAndWaitInEDT(new Runnable() {
-                        public void run() {
-                            // Show warning.
-                            DialogFactory
-                                .genericDialog(
-                                    getController(),
-                                    Translation
-                                        .get("dialog.update_check.failed.title"),
-                                    Translation
-                                        .get("dialog.update_check.failed.text"),
-                                    GenericDialogType.WARN);
-                        }
-                    });
-                } catch (InterruptedException ex) {
-                    logFiner(ex);
-                }
+                showUpdateFailed();
             }
         } else if (option == gotoHomepage) {
             // Open explorer
@@ -166,6 +152,20 @@ public class UIUpdateHandler extends PFUIComponent implements UpdaterHandler {
 
     public void noNewReleaseAvailable(UpdaterEvent event) {
         // Do nothing
+    }
+
+    private void showUpdateFailed() {
+        try {
+            UIUtil.invokeAndWaitInEDT(new Runnable() {
+                public void run() {
+                    // Show warning.
+                    DialogFactory.genericDialog(getController(), Translation.get("dialog.update_check.failed.title"),
+                        Translation.get("dialog.update_check.failed.text"), GenericDialogType.WARN);
+                }
+            });
+        } catch (InterruptedException ex) {
+            logFiner(ex);
+        }
     }
 
     public boolean shouldCheckForNewVersion() {

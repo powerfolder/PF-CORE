@@ -42,6 +42,12 @@ public class ManuallyInvokedUpdateHandler extends UIUpdateHandler {
     public void noNewReleaseAvailable(UpdaterEvent event) {
         UIUtil.invokeLaterInEDT(new Runnable() {
             public void run() {
+                // INT-2031: e.g. refused over http
+                if (event.isCheckFailed()) {
+                    DialogFactory.genericDialog(getController(), Translation.get("dialog.update_check.failed.title"),
+                        Translation.get("dialog.update_check.failed.text"), GenericDialogType.WARN);
+                    return;
+                }
                 DialogFactory.genericDialog(getController(), Translation
                     .get("general.application.name"), Translation
                     .get("dialog.update_check.noUpdateAvailable"),

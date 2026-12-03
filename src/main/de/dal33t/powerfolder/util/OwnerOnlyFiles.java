@@ -26,6 +26,8 @@ import com.sun.jna.platform.win32.WinNT;
 import com.sun.jna.ptr.PointerByReference;
 
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -63,6 +65,7 @@ public final class OwnerOnlyFiles {
         AclEntryPermission.WRITE_OWNER);
     private static final Set<PosixFilePermission> POSIX_OPENING = EnumSet.of(PosixFilePermission.GROUP_READ,
         PosixFilePermission.GROUP_WRITE, PosixFilePermission.OTHERS_READ, PosixFilePermission.OTHERS_WRITE);
+    private static final Set<PosixFilePermission> POSIX_OWNER_ONLY = PosixFilePermissions.fromString("rw-------");
 
     /** Resolved once: the account this node runs as, SYSTEM and the local Administrators */
     private static volatile List<String> permittedNames;
@@ -82,7 +85,7 @@ public final class OwnerOnlyFiles {
         Path dir = file.toAbsolutePath().getParent();
         FileStore store = Files.getFileStore(dir);
         if (store.supportsFileAttributeView(PosixFileAttributeView.class)) {
-            Files.createFile(file, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+            Files.createFile(file, PosixFilePermissions.asFileAttribute(POSIX_OWNER_ONLY));
             return;
         }
         if (!store.supportsFileAttributeView(AclFileAttributeView.class)) {
@@ -102,6 +105,77 @@ public final class OwnerOnlyFiles {
             Windows.protectDacl(file);
         } catch (RuntimeException | LinkageError e) {
             LOG.warning(file + ": Permissions may be inherited from " + dir + " later. " + e);
+        }
+    }
+
+    /**
+     * INT-2031: Creates the empty file rw------- where its file system has POSIX permissions. Elsewhere, e.g. on
+     * Windows, nothing: the writer creates it as before, with the permissions of its directory.
+     *
+     * @throws IOException
+     *             if the file cannot be created, also if it exists already or its directory does not.
+     */
+    public static void createIfPosix(Path file) throws IOException {
+        Path dir = file.toAbsolutePath().getParent();
+        if (Files.getFileStore(dir).supportsFileAttributeView(PosixFileAttributeView.class)) {
+            Files.createFile(file, PosixFilePermissions.asFileAttribute(POSIX_OWNER_ONLY));
+        }
+    }
+
+    /**
+     * INT-2031: Replaces the file by an empty one, rw------- where its file system has POSIX permissions. Best effort:
+     * on failure, logged at WARNING, the writer creates the file as before.
+     */
+    public static void recreateIfPosix(Path file) {
+        try {
+            Files.deleteIfExists(file);
+            createIfPosix(file);
+        } catch (IOException e) {
+            LOG.warning(file + ": Not restricted to the account this node runs as. " + e);
+        }
+    }
+
+    /**
+     * INT-2031: Restricts the existing file to rw------- where its file system has POSIX permissions, elsewhere
+     * nothing. Best effort: a failure is logged at WARNING.
+     */
+    public static void restrictIfPosix(Path file) {
+        try {
+            if (!Files.getFileStore(file).supportsFileAttributeView(PosixFileAttributeView.class)) {
+                return;
+            }
+            PosixFileAttributeView posix = Files.getFileAttributeView(file, PosixFileAttributeView.class);
+            if (!posix.readAttributes().permissions().equals(POSIX_OWNER_ONLY)) {
+                posix.setPermissions(POSIX_OWNER_ONLY);
+            }
+        } catch (IOException | RuntimeException e) {
+            LOG.warning(file + ": Not restricted to the account this node runs as. " + e);
+        }
+    }
+
+    /**
+     * INT-2031: Always copies; owner-only where POSIX: the copy is rw------- from the start where its file system has
+     * POSIX permissions, elsewhere it gets the permissions of its directory. Written next to the target, then moved
+     * over it, so an existing copy stays until the new one is complete.
+     *
+     * @throws IOException
+     *             if not copied.
+     */
+    public static void copyOwnerOnlyIfPosix(Path from, Path to) throws IOException {
+        Path temp = to.resolveSibling(to.getFileName() + ".tmp");
+        Files.deleteIfExists(temp);
+        try {
+            createIfPosix(temp);
+            try (OutputStream out = Files.newOutputStream(temp)) {
+                Files.copy(from, out);
+            }
+            try {
+                Files.move(temp, to, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(temp, to, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temp);
         }
     }
 

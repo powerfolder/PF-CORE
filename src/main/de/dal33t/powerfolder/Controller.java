@@ -1044,7 +1044,7 @@ public class Controller extends PFComponent {
             }
 
             bis = new BufferedInputStream(Files.newInputStream(configFile));
-            config.load(bis);
+            loadConfigFile(bis);
         } catch (FileNotFoundException e) {
             logWarning("Unable to start config, file '" + filename
                 + "' not found, using defaults");
@@ -1110,6 +1110,14 @@ public class Controller extends PFComponent {
     }
 
     /**
+     * Loads the own config file into the config. INT-2031: the http update URLs older versions stored move to https.
+     */
+    private void loadConfigFile(InputStream in) throws IOException {
+        config.load(in);
+        ConfigurationLoader.upgradeOwnUpdateURLs(config);
+    }
+
+    /**
      * PFC-2846: Config reload via command line while running
      */
     public void reloadConfigFile() {
@@ -1122,7 +1130,7 @@ public class Controller extends PFComponent {
 
         try (BufferedInputStream bis = new BufferedInputStream(
                 Files.newInputStream(configFile))) {
-            config.load(bis);
+            loadConfigFile(bis);
         } catch (IOException e) {
             logWarning("Unable to reload config file " + configFile
                     + ". " + e);
@@ -1404,7 +1412,8 @@ public class Controller extends PFComponent {
         }
         Path configBackup = backupDir.resolve(configFile.getFileName());
         try {
-            PathUtils.copyFile(configFile, configBackup);
+            // INT-2031: may hold passwords
+            OwnerOnlyFiles.copyOwnerOnlyIfPosix(configFile, configBackup);
         } catch (IOException e) {
             logWarning("Unable to backup file " + configFile + ". " + e);
         }
@@ -1412,7 +1421,7 @@ public class Controller extends PFComponent {
             Path configFolderBackup = backupDir.resolve(configFolderFile
                 .getFileName());
             try {
-                PathUtils.copyFile(configFolderFile, configFolderBackup);
+                OwnerOnlyFiles.copyOwnerOnlyIfPosix(configFolderFile, configFolderBackup);
             } catch (IOException e) {
                 logWarning("Unable to backup file " + configFolderFile + ". "
                     + e);
@@ -1433,7 +1442,7 @@ public class Controller extends PFComponent {
         Path dbBackup = backupDir.resolve(dbFile.getFileName());
         if (Files.exists(dbFile)) {
             try {
-                PathUtils.copyFile(dbFile, dbBackup);
+                OwnerOnlyFiles.copyOwnerOnlyIfPosix(dbFile, dbBackup);
             } catch (IOException e) {
                 logWarning("Unable to backup file " + dbFile + ". " + e);
             }
@@ -1736,6 +1745,7 @@ public class Controller extends PFComponent {
 
             if (!prev.equals(config.getRegular())) {
                 // Store config in misc base
+                OwnerOnlyFiles.recreateIfPosix(tempFile);
                 PropertiesUtil.saveConfig(tempFile, config.getRegular(),
                     distName + " config file (v" + PROGRAM_VERSION + ')');
                 Files.deleteIfExists(file);
@@ -1751,6 +1761,9 @@ public class Controller extends PFComponent {
                         + ". Base config remains unchanged");
                 }
             }
+            if (Files.exists(file)) {
+                OwnerOnlyFiles.restrictIfPosix(file);
+            }
 
             Properties prevFolders = new Properties();
             if (Files.exists(folderFile)) {
@@ -1759,6 +1772,7 @@ public class Controller extends PFComponent {
                 }
             }
             if (!prevFolders.equals(config.getFolders())) {
+                OwnerOnlyFiles.recreateIfPosix(tempFolderFile);
                 PropertiesUtil.saveConfig(tempFolderFile, config.getFolders(), distName + " folders config file (v" + PROGRAM_VERSION + ')');
                 Files.deleteIfExists(folderFile);
                 try {
@@ -1767,6 +1781,9 @@ public class Controller extends PFComponent {
                     Files.copy(tempFolderFile, folderFile);
                     Files.delete(tempFolderFile);
                 }
+            }
+            if (Files.exists(folderFile)) {
+                OwnerOnlyFiles.restrictIfPosix(folderFile);
             }
         } catch (IOException e) {
             // FATAL

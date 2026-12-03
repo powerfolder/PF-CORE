@@ -33,6 +33,7 @@ public class UpdaterEvent extends EventObject {
 
     private String newReleaseVersion;
     private URL newWindowsExeURL;
+    private boolean checkFailed;
 
     public UpdaterEvent(Updater source) {
         super(source);
@@ -44,6 +45,24 @@ public class UpdaterEvent extends EventObject {
         super(source);
         this.newReleaseVersion = newReleaseVersion;
         this.newWindowsExeURL = newWindowsExeURL;
+    }
+
+    /**
+     * INT-2031
+     *
+     * @return the event of a check that did not get the latest version, e.g. refused over http.
+     */
+    public static UpdaterEvent checkFailed(Updater source) {
+        UpdaterEvent event = new UpdaterEvent(source);
+        event.checkFailed = true;
+        return event;
+    }
+
+    /**
+     * @return true if the check did not get the latest version.
+     */
+    public boolean isCheckFailed() {
+        return checkFailed;
     }
 
     public Updater getUpdater() {
