@@ -452,7 +452,11 @@ For creation of the installer:
         </exec>
     </target>
 
-	<target name="jarbundler" depends="jar" if="isMac" description="Builds the MacOS JAR Bundle">
+	<!-- PF-1973: appbundler is not in lib-build; it comes from the Ant lib of the Mac build host -->
+	<target name="mac-app" depends="jar" if="isMac" description="Builds the macOS app bundle">
+        <available classname="com.oracle.appbundler.AppBundlerTask" property="appbundler.present" />
+        <fail unless="appbundler.present"
+              message="mac-app: appbundler (com.oracle.appbundler.AppBundlerTask) is not in the Ant lib" />
         <taskdef name="bundleapp"
             classname="com.oracle.appbundler.AppBundlerTask" />
 
@@ -551,7 +555,7 @@ For creation of the installer:
         <delete file="${dist.dir}/${dist.name}.jar" />
 	</target>
 	
-	<target name="dist-client" description="Builds all client distribution files" depends="jarbundler, installer"/>
+	<target name="dist-client" description="Builds all client distribution files" depends="mac-app, installer"/>
 
 	<!-- clean the working dirs -->
 	<target name="clean" description="clean up" depends="init">
