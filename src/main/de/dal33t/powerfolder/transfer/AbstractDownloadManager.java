@@ -46,6 +46,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.function.BooleanSupplier;
 
 /**
  * Shared implementation of download managers. This class leaves details on what
@@ -414,10 +415,11 @@ public abstract class AbstractDownloadManager extends PFComponent implements
                     setTransferState(percentageReached);
                 }
             };
-            Callable<List<MatchInfo>> mInfoWorker = new MatchResultWorker(
-                remotePartRecord, src, transferObs);
-            List<MatchInfo> mInfoRes = null;
-            mInfoRes = mInfoWorker.call();
+            // PFC-3660: A broken, aborted or superseded download, or one without sources, stops matching right away
+            BooleanSupplier cancelled = () -> isDone() || getSources().isEmpty();
+            Callable<List<MatchInfo>> mInfoWorker = new MatchResultWorker(remotePartRecord, src, transferObs,
+                cancelled);
+            List<MatchInfo> mInfoRes = mInfoWorker.call();
 
             if (isFine()) {
                 logFine("Matches: "
@@ -428,8 +430,8 @@ public abstract class AbstractDownloadManager extends PFComponent implements
                     + fileInfo.toDetailString());
             }
             setTransferState(TransferState.COPYING);
-            Callable<FilePartsState> pStateWorker = new MatchCopyWorker(src,
-                getTempFile(), remotePartRecord, mInfoRes, transferObs);
+            Callable<FilePartsState> pStateWorker = new MatchCopyWorker(src, getTempFile(), remotePartRecord, mInfoRes,
+                transferObs, cancelled);
             FilePartsState calcedState = pStateWorker.call();
             if (calcedState.getFileLength() != fileInfo.getSize()) {
 
@@ -1137,6 +1139,10 @@ public abstract class AbstractDownloadManager extends PFComponent implements
                                 e.toString());
                         } catch (InterruptedException e) {
                             logFiner("InterruptedException", e);
+                            // PFC-3660: Matching stopped because the last source left
+                            if (!isDone() && getSources().isEmpty()) {
+                                setBroken(TransferProblem.BROKEN_DOWNLOAD, "Out of sources");
+                            }
                         }
                     }
                 });
