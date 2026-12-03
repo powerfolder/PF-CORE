@@ -5,7 +5,7 @@ variables:
   GIT_DEPTH: "1"
 
 # The PF-CORE tests are heavy, so they run ONLY on the nightly scheduled pipeline
-# (set the schedule under the project's pipeline schedules: 04:00 on develop_27).
+# (set the schedule under the project's pipeline schedules: 04:00 on develop_30).
 # Nothing else triggers them - not pushes, merge requests, tags, Release/Hotfix or
 # Dev_ builds. Just once a night.
 .rules-test:
