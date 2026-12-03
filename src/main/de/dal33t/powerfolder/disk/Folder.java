@@ -58,6 +58,7 @@ import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ScheduledFuture;
+import java.util.function.BiConsumer;
 import java.util.logging.Level;
 import java.util.stream.Stream;
 
@@ -546,21 +547,15 @@ public class Folder extends PFComponent {
      */
     public List<FileInfo> searchFiles(FileInfoCriteria criteria) {
         List<FileInfo> files;
-        /* PFC-3632: an inheriting subfolder has no index of its own (initSearchIndex) - the top folder's
-         * index holds its rows. Asking that one, scoped to the subfolder's path, keeps the content search
-         * working here; the DAO fallback below could only match names and metadata. */
-        Folder indexOwner = this;
-        LuceneIndexManager index = searchIndexManager;
-        if (index == null && isSubFolder() && currentInfo.inheritsPermissions()) {
-            Folder topFolder = getTopFolder();
-            if (topFolder != null) {
-                indexOwner = topFolder;
-                index = topFolder.searchIndexManager;
-            }
-        }
+        /* PFC-3632: an inheriting subfolder has no index of its own (initSearchIndex) - the index of the
+         * folder whose database it borrows holds its rows (indexOwner). Asking that one, scoped to the
+         * subfolder's path, keeps the content search working here; the DAO fallback below could only match
+         * names and metadata. */
+        Folder indexOwner = indexOwner();
+        LuceneIndexManager index = indexOwner != null ? indexOwner.searchIndexManager : null;
         if (index != null && criteria.hasSearchCriteria() && !index.isRebuilding() && index.isSearchable()) {
             List<FileInfo> indexed = indexOwner == this
-                ? index.searchFiles(criteria) : searchIndexOfTopFolder(index, criteria);
+                ? index.searchFiles(criteria) : searchIndexOfOwner(indexOwner, index, criteria);
             // PFS-5652: the DAO fallback is an O(files) linear scan. Only run it to catch files the index
             // has not processed yet; when nothing is pending the Lucene result is complete for name/metadata
             // search and the scan can be skipped.
@@ -584,30 +579,90 @@ public class Folder extends PFComponent {
     }
 
     /**
-     * PFC-3632: Searches the top folder's index for the rows of this inheriting subfolder. The criteria
-     * are mapped into top-folder coordinates the way {@code SubFolderFileInfoDAOProxy} does it for the
+     * PFC-3632: Searches the index owner's index for the rows of this inheriting subfolder. The criteria
+     * are mapped into the owner's coordinates the way {@code SubFolderFileInfoDAOProxy} does it for the
      * DAO, and the hits are mapped back, so the caller sees them as rows of this subfolder.
      */
-    private List<FileInfo> searchIndexOfTopFolder(LuceneIndexManager topIndex, FileInfoCriteria criteria) {
-        String subFolderPath = currentInfo.getLocation().getRelativeName();
+    private List<FileInfo> searchIndexOfOwner(Folder owner, LuceneIndexManager ownerIndex, FileInfoCriteria criteria) {
+        String location = currentInfo.getLocation().getRelativeName();
+        // PFS-6096: relative to the owner - an interrupted owner names everything relative to itself (PFS-5881).
+        String subFolderPath = owner.isSubFolder()
+            ? FolderInfo.relativeNameIn(owner.getInfo(), currentInfo.getTopFolder(), location) : location;
+        if (subFolderPath == null) {
+            return Collections.emptyList();
+        }
         /* PFS-5851: asked of the top folder's index, the question is about this subfolder's path -
          * on a copy. It used to bend the caller's criteria and put the path back afterwards, and the
          * folders of one search run side by side: two inheriting subfolders would then set and
          * restore the path of the same object, each seeing the other's. */
         FileInfoCriteria inTopFolder = new FileInfoCriteria(criteria);
         inTopFolder.mapToSubFolderPath(subFolderPath);
-        List<FileInfo> hits = topIndex.searchFiles(inTopFolder);
+        List<FileInfo> hits = ownerIndex.searchFiles(inTopFolder);
         List<FileInfo> mapped = new ArrayList<>(hits.size());
         for (FileInfo hit : hits) {
             if (!hit.isInSubFolder(subFolderPath)) {
                 continue;
             }
-            FileInfo subHit = FileInfoFactory.mapToSubFolder(hit, currentInfo);
+            FileInfo subHit = FileInfoFactory.mapToSubFolder(FileInfoFactory.mapToTopFolder(hit), currentInfo);
             if (subHit != null) {
                 mapped.add(subHit);
             }
         }
         return mapped;
+    }
+
+    /**
+     * PFS-6096: the folder whose index holds this folder's FileInfos - itself, or for an inheriting subfolder the
+     * holder of the database it borrows. Null while that holder is not mounted.
+     */
+    private Folder indexOwner() {
+        if (searchIndexManager != null || !(dao instanceof SubFolderFileInfoDAOProxy)) {
+            return this;
+        }
+        FolderInfo holderInfo = daoHolder;
+        return holderInfo != null ? holderInfo.getFolder(getController()) : getTopFolder();
+    }
+
+    /** PFS-6096: queues changed FileInfos of this folder for the search index of its {@link #indexOwner}. */
+    private void queueForIndex(Collection<FileInfo> fileInfos) {
+        queueAtIndexOwner(fileInfos, LuceneIndexManager::indexFiles);
+    }
+
+    /** PFS-6096: queues deleted FileInfos of this folder for the search index of its {@link #indexOwner}. */
+    private void queueDeletedForIndex(Collection<FileInfo> fileInfos) {
+        queueAtIndexOwner(fileInfos, LuceneIndexManager::markDeleted);
+    }
+
+    /**
+     * PFS-6096: an inheriting subfolder has no index (PFC-3632) - its FileInfos go to the index owner's index,
+     * mapped to the owner's coordinates.
+     */
+    private void queueAtIndexOwner(Collection<FileInfo> fileInfos,
+        BiConsumer<LuceneIndexManager, Collection<FileInfo>> queue)
+    {
+        if (currentInfo.isMetaFolder() || fileInfos.isEmpty()) {
+            return;
+        }
+        Folder owner = indexOwner();
+        LuceneIndexManager index = owner != null ? owner.searchIndexManager : null;
+        if (index == null) {
+            return;
+        }
+        if (owner == this) {
+            queue.accept(index, fileInfos);
+            return;
+        }
+        try {
+            List<FileInfo> topInfos = new ArrayList<>(fileInfos.size());
+            for (FileInfo fileInfo : fileInfos) {
+                topInfos.add(FileInfoFactory.mapToTopFolder(fileInfo));
+            }
+            queue.accept(index, inCoordinatesOf(owner, getTopFolder(), topInfos));
+        } catch (RuntimeException e) {
+            // The FileInfos are stored already - the index must not fail the write.
+            logWarning(this + ": Unable to queue " + fileInfos.size() + " FileInfo(s) for the index of " + owner
+                + ". " + e, e);
+        }
     }
 
     /**
@@ -1984,9 +2039,7 @@ public class Folder extends PFComponent {
                 unshareDeletedSubFolders(fileInfos);
             }
 
-            if (searchIndexManager != null && !currentInfo.isMetaFolder()) {
-                searchIndexManager.indexFiles(fileInfos);
-            }
+            queueForIndex(fileInfos);
             fireFilesChanged(fileInfos);
             setDBDirty();
 
@@ -2279,9 +2332,7 @@ public class Folder extends PFComponent {
         FileInfo finalDirInfo = correctFolderInfo(dirInfo);
         store(getMySelf(), finalDirInfo);
         setDBDirty();
-        if (searchIndexManager != null && !currentInfo.isMetaFolder()) {
-            searchIndexManager.indexFiles(Collections.singletonList(finalDirInfo));
-        }
+        queueForIndex(Collections.singletonList(finalDirInfo));
         broadcastMessages(useExt -> new Message[] {FolderFilesChanged.create(finalDirInfo, useExt)});
     }
 
@@ -2296,9 +2347,7 @@ public class Folder extends PFComponent {
             store(getMySelf(), updated);
             setDBDirty();
         }
-        if (searchIndexManager != null && !currentInfo.isMetaFolder()) {
-            searchIndexManager.indexFiles(Collections.singletonList(updated));
-        }
+        queueForIndex(Collections.singletonList(updated));
         broadcastMessages(useExt -> new Message[] {FolderFilesChanged.create(updated, useExt)});
         return updated;
     }
@@ -2832,9 +2881,7 @@ public class Folder extends PFComponent {
                 unshareDeletedSubFolders(removedFiles);
             }
 
-             if (searchIndexManager != null && !currentInfo.isMetaFolder()) {
-                searchIndexManager.markDeleted(removedFiles);
-            }
+            queueDeletedForIndex(removedFiles);
             fireFilesDeleted(removedFiles);
             setDBDirty();
 
@@ -5292,9 +5339,7 @@ public class Folder extends PFComponent {
                 unshareDeletedSubFolders(removedFiles);
             }
 
-             if (searchIndexManager != null && !currentInfo.isMetaFolder()) {
-                searchIndexManager.markDeleted(removedFiles);
-            }
+            queueDeletedForIndex(removedFiles);
             fireFilesDeleted(removedFiles);
             setDBDirty();
 
@@ -7476,9 +7521,7 @@ public class Folder extends PFComponent {
             return;
         }
 
-        if (searchIndexManager != null && !currentInfo.isMetaFolder()) {
-            searchIndexManager.indexFiles(localInfos);
-        }
+        queueForIndex(localInfos);
         fireFilesChanged(localInfos);
         setDBDirty();
 

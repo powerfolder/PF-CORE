@@ -26,6 +26,7 @@ import de.dal33t.powerfolder.disk.SyncProfile;
 import de.dal33t.powerfolder.disk.dao.FileInfoCriteria;
 import de.dal33t.powerfolder.light.DirectoryInfo;
 import de.dal33t.powerfolder.light.FileInfo;
+import de.dal33t.powerfolder.light.FileInfoFactory;
 import de.dal33t.powerfolder.util.test.ConditionWithMessage;
 import de.dal33t.powerfolder.util.test.TestHelper;
 import de.dal33t.powerfolder.util.test.TwoControllerTestCase;
@@ -141,6 +142,99 @@ public class SubFolderSearchIndexTest extends TwoControllerTestCase {
             }
         });
         assertEquals(1, subFolder.searchFiles(criteria(subFolder, "quarterly")).size(), "The subfolder finds it through the top folder's index");
+    }
+
+    /**
+     * PFS-6096: a tag set through an inheriting subfolder reaches the top folder's index. Without it the index
+     * kept the file without the tag, and with nothing pending there is no DAO fallback to find it.
+     */
+    @Test
+    public void testTagSetInInheritingSubFolderIsSearchable() throws IOException {
+        final Folder topFolder = getFolderAtBart();
+        Path reports = Files.createDirectories(topFolder.getPhysicalDir().resolve("reports"));
+        TestHelper.createRandomFile(reports, "Quarterly Report.txt");
+        TestHelper.scanFolder(topFolder);
+        waitForIndex(topFolder);
+        TestHelper.waitForCondition(30, new ConditionWithMessage() {
+            @Override
+            public boolean reached() {
+                return topFolder.searchFiles(criteria(topFolder, "quarterly")).size() == 1;
+            }
+
+            @Override
+            public String message() {
+                return "Sanity: the top folder's index does not find the file";
+            }
+        });
+
+        final Folder subFolder = topFolder.share((DirectoryInfo) topFolder.getFileInfo("reports"));
+        assertNull(subFolder.getSearchIndexManager(), "Sanity: an inheriting subfolder has no index of its own");
+        FileInfo tagged = subFolder.updateTags(
+            FileInfoFactory.lookupInstance(subFolder.getInfo(), "Quarterly Report.txt"), "xyz");
+        assertNotNull(tagged, "Sanity: the subfolder knows the file");
+
+        // Nothing pending: the hit comes from the index alone, not from the DAO fallback.
+        waitForIndexHit(topFolder, topFolder, "xyz");
+        assertTaggedFileFound(subFolder, "xyz");
+    }
+
+    /**
+     * PFS-6096: below an interrupted subfolder, the index of that interrupted subfolder takes the tag - it holds
+     * the database the inheriting subfolder borrows - and answers the inheriting subfolder's search. The top folder
+     * behind the barrier does not see it.
+     */
+    @Test
+    public void testTagSetBelowInterruptedSubFolderIsSearchable() throws IOException {
+        final Folder topFolder = getFolderAtBart();
+        Path q1 = Files.createDirectories(topFolder.getPhysicalDir().resolve("reports").resolve("q1"));
+        TestHelper.createRandomFile(q1, "Quarterly Report.txt");
+        TestHelper.scanFolder(topFolder);
+        waitForIndex(topFolder);
+
+        Folder inheriting = topFolder.share((DirectoryInfo) topFolder.getFileInfo("reports/q1"));
+        Folder interrupted = topFolder.share((DirectoryInfo) topFolder.getFileInfo("reports"));
+        interrupted.setInheritsPermissions(false);
+        assertNotNull(interrupted.getSearchIndexManager(), "Sanity: the interrupted subfolder owns an index");
+        assertNull(inheriting.getSearchIndexManager(), "Sanity: the inheriting subfolder has none");
+        waitForIndex(interrupted);
+
+        FileInfo tagged = inheriting.updateTags(
+            FileInfoFactory.lookupInstance(inheriting.getInfo(), "Quarterly Report.txt"), "xyz");
+        assertNotNull(tagged, "Sanity: the inheriting subfolder knows the file");
+
+        waitForIndexHit(interrupted, interrupted, "xyz");
+        assertTaggedFileFound(inheriting, "xyz");
+        assertEquals(0, topFolder.searchFiles(tagCriteria(topFolder, "xyz")).size(),
+            "The top folder's index does not get the file behind the barrier");
+    }
+
+    private static void waitForIndexHit(final Folder indexOwner, final Folder searched, final String tag) {
+        TestHelper.waitForCondition(30, new ConditionWithMessage() {
+            @Override
+            public boolean reached() {
+                return indexOwner.getSearchIndexManager().getPendingCount() == 0
+                    && searched.searchFiles(tagCriteria(searched, tag)).size() == 1;
+            }
+
+            @Override
+            public String message() {
+                return searched + ": the index of " + indexOwner + " does not find the file by its tag (pending "
+                    + indexOwner.getSearchIndexManager().getPendingCount() + ")";
+            }
+        });
+    }
+
+    private static void assertTaggedFileFound(Folder subFolder, String tag) {
+        List<FileInfo> fromSub = subFolder.searchFiles(tagCriteria(subFolder, tag));
+        assertEquals(1, fromSub.size(), "The subfolder finds the file by its tag");
+        assertEquals("Quarterly Report.txt", fromSub.get(0).getRelativeName());
+        assertEquals(subFolder.getInfo(), fromSub.get(0).getFolderInfo(), "... as a file of the subfolder");
+    }
+
+    private static FileInfoCriteria tagCriteria(Folder folder, String tag) {
+        FileInfoCriteria criteria = criteria(folder, null);
+        criteria.addTag(tag);
+        return criteria;
     }
 
     private static FileInfoCriteria criteria(Folder folder, String keyword) {
