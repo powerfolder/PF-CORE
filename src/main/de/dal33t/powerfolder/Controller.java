@@ -88,8 +88,8 @@ public class Controller extends PFComponent {
     private static final Logger log = Logger.getLogger(Controller.class.getName());
 
     private static final int MAJOR_VERSION = 26;
-    private static final int MINOR_VERSION = 5;
-    private static final int REVISION_VERSION = 103;
+    private static final int MINOR_VERSION = 6;
+    private static final int REVISION_VERSION = 100;
 
     /**
      * Program version.
