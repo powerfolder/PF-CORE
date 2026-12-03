@@ -728,6 +728,8 @@ public class Controller extends PFComponent {
         taskManager.start();
 
         logInfo("Controller started");
+        // INT-2021: account lookups per backup, not on the start thread
+        threadPool.execute(this::warnKeyBackupsOpenToOthers);
 
         // dyndns updater
         /*
@@ -1361,6 +1363,31 @@ public class Controller extends PFComponent {
     }
 
     /**
+     * INT-2021: Backups of the own private key from before are not changed, one warning for all open to others.
+     */
+    private void warnKeyBackupsOpenToOthers() {
+        Path backups = getMiscFilesLocation().resolve("backups");
+        if (Files.notExists(backups)) {
+            return;
+        }
+        int open = 0;
+        try (DirectoryStream<Path> days = Files.newDirectoryStream(backups)) {
+            for (Path day : days) {
+                Path keyBackup = day.resolve(getConfigName() + ".mykey");
+                if (Files.isRegularFile(keyBackup) && OwnerOnlyFiles.othersWithAccess(keyBackup) != null) {
+                    open++;
+                }
+            }
+        } catch (IOException | DirectoryIteratorException e) {
+            logFine(backups + ": Unable to check the backups of the own key. " + e);
+        }
+        if (open > 0) {
+            logWarning(backups + ": " + open + " backups of the own private key readable or writable by others."
+                + " Restrict or remove them");
+        }
+    }
+
+    /**
      * #2526
      */
     private void backupConfigAssets() {
@@ -1396,7 +1423,8 @@ public class Controller extends PFComponent {
         Path mykeyBackup = backupDir.resolve(myKeyFile.getFileName());
         if (Files.exists(myKeyFile)) {
             try {
-                PathUtils.copyFile(myKeyFile, mykeyBackup);
+                // INT-2021: for the account this node runs as only, whatever the key file allows
+                OwnerOnlyFiles.write(mykeyBackup, Files.readAllBytes(myKeyFile));
             } catch (IOException e) {
                 logWarning("Unable to backup file " + myKeyFile + ". " + e);
             }
