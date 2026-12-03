@@ -71,6 +71,10 @@ public abstract class TwoControllerTestCase extends TestCase {
     public static final Path TESTFOLDER_BASEDIR_LISA = TestHelper.getTestDir()
             .resolve("ControllerLisa/PowerFolders/lisa/testFolder").toAbsolutePath();
 
+    // INT-1951: self-registration enforces the web password policy, so lisa's test account needs a password
+    // that satisfies it (upper, lower, digit, special char, 8+).
+    private static final String LISA_PASSWORD = "Password-1";
+
     protected Controller controllerBart;
     protected Controller controllerLisa;
 
@@ -332,15 +336,14 @@ public abstract class TwoControllerTestCase extends TestCase {
             }
 
             if (lisasAccount == null) {
-                lisasAccount = client.getAccountService().register("lisa",
-                    "password", false, null, false);
+                lisasAccount = client.getAccountService().register("lisa", LISA_PASSWORD, false, null, false);
                 if (lisasAccount == null || !lisasAccount.isValid()) {
                     fail("Unable to register lisa's user account at bart");
                 }
                 lisasAccount.setActivationDate(new Date());
             }
             if (!client.getAccount().equals(lisasAccount)) {
-                client.login("lisa", "password".toCharArray());
+                client.login("lisa", LISA_PASSWORD.toCharArray());
             }
         }
 
