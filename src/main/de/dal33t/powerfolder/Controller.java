@@ -1438,15 +1438,6 @@ public class Controller extends PFComponent {
                 logWarning("Unable to backup file " + myKeyFile + ". " + e);
             }
         }
-        Path dbFile = getMiscFilesLocation().resolve("Accounts.h2.db");
-        Path dbBackup = backupDir.resolve(dbFile.getFileName());
-        if (Files.exists(dbFile)) {
-            try {
-                OwnerOnlyFiles.copyOwnerOnlyIfPosix(dbFile, dbBackup);
-            } catch (IOException e) {
-                logWarning("Unable to backup file " + dbFile + ". " + e);
-            }
-        }
     }
 
     public RemoteCommandManager getRconManager() {
