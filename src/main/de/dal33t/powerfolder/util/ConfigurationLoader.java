@@ -75,11 +75,12 @@ public class ConfigurationLoader {
      * ({@link #isConfigApiSwitchedOff}). INT-1992: so is login.admin.client.enabled - server admin logins
      * over the client protocol, from any address. INT-1993: so are the admin account a server installs at start, the
      * maintenance folder that tells a server ran before, and the switch that lets it run with the default password.
+     * INT-1982: so is the switch that lets a server start processes.
      */
     private static final Set<String> LOCAL_ONLY_KEYS = Set.of("login.script", "login.script.wait",
         ConfigurationEntry.CONFIG_API_ENABLED.getConfigKey(), "login.admin.client.enabled",
         "plugin.webinterface.username", "plugin.webinterface.password", "plugin.server.maintenancefolderid",
-        "security.admin.default_password.allowed");
+        "security.admin.default_password.allowed", "security.process.start.enabled");
 
     /**
      * INT-1981: Keys the generic configuration API and the SetConfig cluster message never touch, also with
