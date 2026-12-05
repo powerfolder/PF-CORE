@@ -396,10 +396,28 @@ public class LuceneIndexManager extends PFComponent {
 
     /**
      * PFS-6082: the vault of an encrypted folder cannot map files, which the MMapDirectory of
-     * {@link FSDirectory#open} needs. Off the default file system the index uses plain channels.
+     * {@link FSDirectory#open} needs. Off the default file system the index uses plain channels and skips the directory
+     * fsync (see {@link VaultIndexDirectory}); index files are still fsynced.
      */
     private static Directory openDirectory(Path path) throws IOException {
-        return path.getFileSystem() == FileSystems.getDefault() ? FSDirectory.open(path) : new NIOFSDirectory(path);
+        boolean vault = path.getFileSystem() != FileSystems.getDefault();
+        return vault ? new VaultIndexDirectory(path) : FSDirectory.open(path);
+    }
+
+    /**
+     * Index inside the vault of an encrypted folder: cryptofs opens no channel on a directory, so the directory fsync
+     * of {@link FSDirectory#syncMetaData()} fails off Windows. Skips it, as Lucene does on Windows.
+     */
+    private static final class VaultIndexDirectory extends NIOFSDirectory {
+        VaultIndexDirectory(Path path) throws IOException {
+            super(path);
+        }
+
+        @Override
+        public void syncMetaData() throws IOException {
+            ensureOpen();
+            deletePendingFiles();
+        }
     }
 
     /**
