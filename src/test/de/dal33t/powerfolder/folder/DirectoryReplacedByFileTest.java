@@ -35,7 +35,8 @@ public class DirectoryReplacedByFileTest extends TwoControllerTestCase {
         ConfigurationEntry.USE_DELTA_ON_LAN.setValue(getContollerBart(), true);
         ConfigurationEntry.USE_DELTA_ON_LAN.setValue(getContollerLisa(), true);
         connectBartAndLisa();
-        joinTestFolder(SyncProfile.AUTOMATIC_SYNCHRONIZATION);
+        // No own scans (every minute without watcher): a scan of Lisa would sync her unscanned content to Bart
+        joinTestFolder(SyncProfile.SCAN_EVERY_24_HOURS);
     }
 
     @Test
