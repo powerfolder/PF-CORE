@@ -1,6 +1,7 @@
 package de.dal33t.powerfolder.folder;
 
 import de.dal33t.powerfolder.ConfigurationEntry;
+import de.dal33t.powerfolder.disk.ScanResult.ResultState;
 import de.dal33t.powerfolder.disk.SyncProfile;
 import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.light.FileInfoFactory;
@@ -37,6 +38,9 @@ public class DirectoryReplacedByFileTest extends TwoControllerTestCase {
         connectBartAndLisa();
         // No own scans (every minute without watcher): a scan of Lisa would sync her unscanned content to Bart
         joinTestFolder(SyncProfile.SCAN_EVERY_24_HOURS);
+        // The first scan after the join comes from the maintenance, up to a second later: done before the test starts
+        TestHelper.waitForCondition(10, () -> getFolderAtBart().getLastScanResultState() == ResultState.SCANNED
+            && getFolderAtLisa().getLastScanResultState() == ResultState.SCANNED);
     }
 
     @Test
