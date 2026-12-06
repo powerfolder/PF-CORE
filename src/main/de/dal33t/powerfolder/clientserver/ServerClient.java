@@ -67,6 +67,7 @@ import java.util.function.Function;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
+import static de.dal33t.powerfolder.util.StringUtils.isBlank;
 import static de.dal33t.powerfolder.util.StringUtils.isNotBlank;
 
 /**
@@ -278,11 +279,15 @@ public class ServerClient extends PFComponent {
                     Util.parseConnectionString(host));
         }
 
-        if (theNode.getReconnectAddress() == null) {
-            logSevere("Got server without reconnect address: " + theNode);
+        if (temporaryNode && isBlank(host)) {
+            // PF-1972: Empty server.host and no node ID: no server to connect to
+            logFine("No server configured");
+        } else {
+            if (theNode.getReconnectAddress() == null) {
+                logSevere("Got server without reconnect address: " + theNode);
+            }
+            logInfo("Using server: " + theNode.getNick() + ", ID: " + theNodeId + " @ " + theNode.getReconnectAddress());
         }
-        logInfo("Using server: " + theNode.getNick() + ", ID: "
-                + theNodeId + " @ " + theNode.getReconnectAddress());
         init(theNode, allowServerChange);
     }
 
@@ -395,7 +400,8 @@ public class ServerClient extends PFComponent {
             return true;
         }
         if (isTempServerNode(server)) {
-            if (server.getReconnectAddress().equals(conHan.getRemoteAddress())) {
+            // PF-1972: No reconnect address without server.host
+            if (server.getReconnectAddress() != null && server.getReconnectAddress().equals(conHan.getRemoteAddress())) {
                 return true;
             }
             // Try check by hostname / port

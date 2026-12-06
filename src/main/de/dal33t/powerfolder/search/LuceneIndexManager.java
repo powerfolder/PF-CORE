@@ -47,8 +47,10 @@ import org.apache.lucene.index.TermsEnum;
 import org.apache.lucene.search.*;
 import org.apache.lucene.store.AlreadyClosedException;
 import org.apache.lucene.store.AlreadyClosedException;
+import org.apache.lucene.store.Directory;
 import org.apache.lucene.store.FSDirectory;
 import org.apache.lucene.store.LockObtainFailedException;
+import org.apache.lucene.store.NIOFSDirectory;
 import org.apache.lucene.util.BytesRef;
 import org.apache.tika.exception.TikaException;
 import org.apache.tika.metadata.Metadata;
@@ -72,6 +74,7 @@ import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.DirectoryStream;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -345,7 +348,7 @@ public class LuceneIndexManager extends PFComponent {
             IndexWriter w = null;
             try {
                 try {
-                    w = new IndexWriter(FSDirectory.open(indexPath), new IndexWriterConfig(analyzer));
+                    w = new IndexWriter(openDirectory(indexPath), new IndexWriterConfig(analyzer));
                 } catch (LockObtainFailedException e) {
                     /* Someone else has the directory open. This is NOT a corrupt index: falling
                      * through to the rebuild below would delete the index files of whoever is working
@@ -370,7 +373,7 @@ public class LuceneIndexManager extends PFComponent {
                         try { w.close(); } catch (Exception ignored) {}
                     }
                     deleteIndexFiles();
-                    w = new IndexWriter(FSDirectory.open(indexPath), new IndexWriterConfig(analyzer));
+                    w = new IndexWriter(openDirectory(indexPath), new IndexWriterConfig(analyzer));
                 }
                 SearcherManager sm = new SearcherManager(w, true, true, null);
                 // The searcher first: a reader of the writer sees both or neither.
@@ -388,6 +391,32 @@ public class LuceneIndexManager extends PFComponent {
                 }
                 return false;
             }
+        }
+    }
+
+    /**
+     * PFS-6082: the vault of an encrypted folder cannot map files, which the MMapDirectory of
+     * {@link FSDirectory#open} needs. Off the default file system the index uses plain channels and skips the directory
+     * fsync (see {@link VaultIndexDirectory}); index files are still fsynced.
+     */
+    private static Directory openDirectory(Path path) throws IOException {
+        boolean vault = path.getFileSystem() != FileSystems.getDefault();
+        return vault ? new VaultIndexDirectory(path) : FSDirectory.open(path);
+    }
+
+    /**
+     * Index inside the vault of an encrypted folder: cryptofs opens no channel on a directory, so the directory fsync
+     * of {@link FSDirectory#syncMetaData()} fails off Windows. Skips it, as Lucene does on Windows.
+     */
+    private static final class VaultIndexDirectory extends NIOFSDirectory {
+        VaultIndexDirectory(Path path) throws IOException {
+            super(path);
+        }
+
+        @Override
+        public void syncMetaData() throws IOException {
+            ensureOpen();
+            deletePendingFiles();
         }
     }
 
