@@ -4923,6 +4923,13 @@ public class Folder extends PFComponent {
                 updateMetaFolderMembers();
                 // Persist new members list
                 setDBDirty();
+                // Its file list may have arrived before the join, when the file requestor had no member yet.
+                // Not while loading: the folder is not registered yet and is requested after creation.
+                if (member.isCompletelyConnected() && syncProfile.isAutodownload()
+                    && getController().getFolderRepository().getFolder(currentInfo) == this)
+                {
+                    getController().getFolderRepository().getFileRequestor().triggerFileRequesting(currentInfo);
+                }
             }
         }
         return !wasMember;
