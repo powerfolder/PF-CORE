@@ -812,6 +812,13 @@ public class Controller extends PFComponent {
                 macUtils.setAppReOpenedListener(this);
             }
         }
+        if (!getMySelf().isServer() && WinUtils.isSupported()) {
+            try {
+                WinUtils.getInstance().applyInstallerAutostart(this);
+            } catch (RuntimeException e) {
+                logWarning("Startup item: Unable to apply the autostart choice of the installation. " + e);
+            }
+        }
 
         if (pauseSecs == 0) {
             // Activate adaptive logic

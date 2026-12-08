@@ -36,7 +36,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Map.Entry;
+import java.util.Properties;
 import java.util.logging.Logger;
+import java.util.prefs.Preferences;
 
 import static de.dal33t.powerfolder.util.StringUtils.isBlank;
 import static de.dal33t.powerfolder.util.StringUtils.isNotBlank;
@@ -109,8 +111,29 @@ public class WinUtils extends Loggable {
      * http://vbnet.mvps.org/index.html?code/browse/csidlversions.htm
      */
 
+    /**
+     * PFI-86: the installer writes the autostart choice of an installation (autostart=true|false) into this file in the
+     * installation folder. Readable by every user, never deleted by the client; the uninstaller removes it.
+     */
+    public static final String INSTALLER_AUTOSTART_FILE = "installer_autostart.properties";
+    /** PFI-86: the key of the autostart choice in {@link #INSTALLER_AUTOSTART_FILE} */
+    static final String INSTALLER_AUTOSTART = "autostart";
+    /** PFI-86: the installation (time of its autostart file) whose autostart choice this user already got */
+    static final String PREF_INSTALLER_AUTOSTART_DONE = "installer.autostart.done";
+    /** PFI-86: the user switched the startup item off */
+    static final String PREF_STARTUP_SWITCHED_OFF = "startup.switched.off";
+
     private static WinUtils instance;
     private static boolean error = false;
+
+    /**
+     * PFI-86: The autostart choice of an installation.
+     *
+     * @param enabled   true if the client should start when the user logs on.
+     * @param installed when the installer wrote its autostart file; tells installations apart.
+     */
+    public record InstallerAutostart(boolean enabled, long installed) {
+    }
 
     private WinUtils() {
     }
@@ -225,6 +248,8 @@ public class WinUtils extends Loggable {
     }
 
     /**
+     * PFI-86: Records the choice in the preference {@link #PREF_STARTUP_SWITCHED_OFF} once the link operation succeeded.
+     *
      * @param setup
      *            @code True to set the start up item, @code false to remove it.
      * @param controller
@@ -254,17 +279,16 @@ public class WinUtils extends Loggable {
                 logWarning(message);
                 throw new UnsupportedOperationException(message);
             }
-            return;
         }
         logFiner("Found " + pfile.toAbsolutePath());
         String shortCutname = controller.getDistribution().getName() + Constants.LINK_EXTENSION;
-        Path pflnk = Paths.get(getSystemFolderPath(CSIDL_STARTUP, false), shortCutname);
+        Path pflnk = getStartupFolder().resolve(shortCutname);
         if (setup) {
             ShellLink sl = new ShellLink("--minimized",
                 Translation.get("winutils.shortcut.description"),
                 pfile.toAbsolutePath().toString(), pfile.getParent().toString());
             logInfo("Creating startup link: " + pflnk.toAbsolutePath());
-            createLink(sl, pflnk.toAbsolutePath().toString());
+            createStartupLink(sl, pflnk);
         } else {
             logInfo("Deleting startup link.");
             try {
@@ -272,13 +296,92 @@ public class WinUtils extends Loggable {
                 // PFC-2164: Fallback. Also delete binary name links
                 shortCutname = controller.getDistribution().getBinaryName()
                     + Constants.LINK_EXTENSION;
-                pflnk = Paths.get(getSystemFolderPath(CSIDL_STARTUP, false),
-                    shortCutname);
+                pflnk = getStartupFolder().resolve(shortCutname);
                 Files.deleteIfExists(pflnk);
             } catch (IOException ioe) {
                 logInfo("Could not delete file " + pflnk.toAbsolutePath() + ". " + ioe);
+                return;
             }
         }
+        // PFI-86: an update never sets the startup item up again once the user switched it off
+        controller.getPreferences().putBoolean(PREF_STARTUP_SWITCHED_OFF, !setup);
+    }
+
+    /** @return the Startup folder of the current user. Not native, so tests can replace it. */
+    Path getStartupFolder() {
+        return Paths.get(getSystemFolderPath(CSIDL_STARTUP, false));
+    }
+
+    /** Creates the startup link. Not native, so tests can replace it. */
+    void createStartupLink(ShellLink link, Path lnk) throws IOException {
+        createLink(link, lnk.toAbsolutePath().toString());
+    }
+
+    /**
+     * PFI-86: Reads the autostart choice of the installation from its {@link #INSTALLER_AUTOSTART_FILE}.
+     *
+     * @return the choice or null without the file, without a valid choice in it (older installer, MSI) or unreadable.
+     */
+    static InstallerAutostart readInstallerAutostart(Path autostartFile) {
+        if (autostartFile == null || Files.notExists(autostartFile)) {
+            return null;
+        }
+        try (InputStream in = Files.newInputStream(autostartFile)) {
+            Properties props = new Properties();
+            props.load(in);
+            String value = props.getProperty(INSTALLER_AUTOSTART, "").trim();
+            if (!value.equalsIgnoreCase("true") && !value.equalsIgnoreCase("false")) {
+                return null;
+            }
+            long installed = Files.getLastModifiedTime(autostartFile).toMillis();
+            return new InstallerAutostart(Boolean.parseBoolean(value), installed);
+        } catch (IOException | IllegalArgumentException e) {
+            LOG.fine(autostartFile + ": Unable to read the autostart choice. " + e);
+            return null;
+        }
+    }
+
+    /**
+     * PFI-86: The installer runs elevated, maybe as another account, so the client sets up the startup item of its own
+     * user. Once per installation, only if there is none yet and the user never switched it off. An installation
+     * without autostart leaves an existing startup item alone.
+     *
+     * @return true if the startup item should be set up now.
+     */
+    static boolean isStartupToSetUp(InstallerAutostart choice, boolean hasStartup, Preferences prefs) {
+        if (choice == null || prefs.getLong(PREF_INSTALLER_AUTOSTART_DONE, 0L) == choice.installed()) {
+            return false;
+        }
+        return choice.enabled() && !hasStartup && !prefs.getBoolean(PREF_STARTUP_SWITCHED_OFF, false);
+    }
+
+    /**
+     * PFI-86: Sets up the startup item of this user as the installation chose in its {@link #INSTALLER_AUTOSTART_FILE}.
+     * The file stays, so every Windows user of this computer gets the choice once per installation, and a failed
+     * attempt is tried again on the next start.
+     */
+    public void applyInstallerAutostart(Controller controller) {
+        Path installDir = getProgramInstallationPath(controller);
+        if (installDir != null) {
+            applyInstallerAutostart(readInstallerAutostart(installDir.resolve(INSTALLER_AUTOSTART_FILE)), controller);
+        }
+    }
+
+    void applyInstallerAutostart(InstallerAutostart choice, Controller controller) {
+        if (choice == null) {
+            return;
+        }
+        Preferences prefs = controller.getPreferences();
+        if (isStartupToSetUp(choice, hasPFStartup(controller), prefs)) {
+            try {
+                setPFStartup(true, controller);
+            } catch (IOException | UnsupportedOperationException e) {
+                // Tried again on the next start
+                logWarning("Startup item: Unable to set it up after the installation. " + e);
+                return;
+            }
+        }
+        prefs.putLong(PREF_INSTALLER_AUTOSTART_DONE, choice.installed());
     }
 
     /**
@@ -287,9 +390,9 @@ public class WinUtils extends Loggable {
      */
     public boolean hasPFStartup(Controller controller) {
         String shortCutname = controller.getDistribution().getName() + Constants.LINK_EXTENSION;
-        Path pflnk = Paths.get(getSystemFolderPath(CSIDL_STARTUP, false), shortCutname);
+        Path pflnk = getStartupFolder().resolve(shortCutname);
         String shortCutname2 = controller.getDistribution().getBinaryName() + Constants.LINK_EXTENSION;
-        Path pflnk2 = Paths.get(getSystemFolderPath(CSIDL_STARTUP, false), shortCutname2);
+        Path pflnk2 = getStartupFolder().resolve(shortCutname2);
         return Files.exists(pflnk) || Files.exists(pflnk2);
     }
 
