@@ -61,9 +61,20 @@ public class LoginUtil {
     public static final String ARGON2_DIGEST = "ARGON2ID";
 
     /**
-     * PFS-5539: Argon2id password hashing (RFC 9106). INT-1829: new passwords are always hashed with Argon2id - there
-     * is no fallback to SHA-256 anymore. MD5 / SHA-256 hashes are only verified, never created.
+     * PFS-5539: Argon2id password hashing (RFC 9106). INT-2048: switched off by the server config
+     * "security.password.argon2=false" to keep a downgrade possible: new passwords then salted SHA-256, clear text and
+     * MD5 migrate to SHA-256.
      */
+    private static volatile boolean argon2Enabled = true;
+
+    public static void setArgon2Enabled(boolean enabled) {
+        argon2Enabled = enabled;
+    }
+
+    public static boolean isArgon2Enabled() {
+        return argon2Enabled;
+    }
+
     private static final int ARGON2_ITERATIONS = 5;
     private static final int ARGON2_MEMORY_KB = 65536;
     private static final int ARGON2_PARALLELISM = 1;
@@ -320,10 +331,15 @@ public class LoginUtil {
     }
 
     /**
-     * @return true if the password should be migrated to Argon2id: it is stored in any other form.
+     * @return true if the password should be migrated to Argon2id: it is stored in any other form. While Argon2id is
+     *         switched off: to salted SHA-256, only if it is clear text or MD5.
      */
     public static boolean needsRehash(String hashedPW) {
-        return hashedPW != null && !hashedPW.startsWith(ARGON2_DIGEST + ":");
+        if (argon2Enabled) {
+            return hashedPW != null && !hashedPW.startsWith(ARGON2_DIGEST + ":");
+        }
+        return isLegacyHash(hashedPW) && !hashedPW.regionMatches(true, 0, SHA256_HASH_DIGEST + ":", 0,
+            SHA256_HASH_DIGEST.length() + 1);
     }
 
     /**
@@ -360,13 +376,17 @@ public class LoginUtil {
     }
 
     /**
-     * Hashes a password with Argon2id. Format: "ARGON2ID:base64(salt):base64(hash)"
+     * Hashes a password with Argon2id or, if switched off, salted SHA-256.
+     * Format: "ARGON2ID:base64(salt):base64(hash)" or "SHA-256:salt:base64(hash)"
      */
     public static String hashAndSalt(char[] password) {
         if (password == null || password.length == 0) {
             return null;
         }
-        return hashArgon2(password);
+        if (argon2Enabled) {
+            return hashArgon2(password);
+        }
+        return hashAndSaltLegacy(new String(password));
     }
 
     private static String hashArgon2(char[] password) {
@@ -389,8 +409,14 @@ public class LoginUtil {
         return ARGON2_DIGEST + ':' + Base64.encodeBytes(salt) + ':' + Base64.encodeBytes(hash);
     }
 
+    private static String hashAndSaltLegacy(String password) {
+        String salt = IdGenerator.makeId();
+        return SHA256_HASH_DIGEST + ':' + salt + ':' + hash(SHA256_HASH_DIGEST, password, salt);
+    }
+
     /**
-     * Legacy digest (1597 plain rounds): only to verify stored MD5 / SHA-256 hashes - never to store a new password.
+     * Legacy digest (1597 plain rounds): verifies stored MD5 / SHA-256 hashes, stores new SHA-256 ones only while
+     * Argon2id is switched off.
      *
      * @param password
      *            the password to process

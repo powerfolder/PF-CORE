@@ -552,6 +552,28 @@ public class LoginUtilTest {
         assertTrue(LoginUtil.needsRehash("cleartext"));
         assertFalse(LoginUtil.needsRehash(null));
     }
+
+    /** INT-2048: switched off, only clear text and MD5 need a rehash (to SHA-256), never a non-password marker */
+    @Test
+    public void testNeedsRehashWithArgon2Off() {
+        String argon2Hash = LoginUtil.hashAndSalt("test".toCharArray());
+        LoginUtil.setArgon2Enabled(false);
+        try {
+            assertTrue(LoginUtil.needsRehash("cleartext"));
+            assertTrue(LoginUtil.needsRehash("MD5:salt:hash"));
+            assertFalse(LoginUtil.needsRehash("SHA-256:salt:hash"));
+            assertFalse(LoginUtil.needsRehash("sha-256:salt:hash"));
+            assertFalse(LoginUtil.needsRehash(argon2Hash));
+            assertFalse(LoginUtil.needsRehash("SHIBBOLETH-TOKEN:abc"));
+            assertFalse(LoginUtil.needsRehash("UNKNOWN:salt:hash"));
+            assertFalse(LoginUtil.needsRehash(""));
+            assertFalse(LoginUtil.needsRehash(null));
+            assertNull(LoginUtil.hashAndSalt(new char[0]));
+            assertNull(LoginUtil.hashAndSalt(" "));
+        } finally {
+            LoginUtil.setArgon2Enabled(true);
+        }
+    }
     @Test
 
     public void testIsHashed() {
