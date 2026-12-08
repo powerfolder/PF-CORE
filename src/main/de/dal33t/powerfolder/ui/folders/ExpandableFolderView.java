@@ -1201,7 +1201,7 @@ public class ExpandableFolderView extends PFUIComponent implements
 
     /** PF-1968: Is this an end-to-end encrypted folder (Cryptomator vault)? */
     private boolean isE2EE() {
-        return folderInfo != null && CryptomatorSupport.isE2EEFolderName(folderInfo.getName());
+        return CryptomatorSupport.isE2EE(folderInfo);
     }
 
     public JPopupMenu createPopupMenu() {
@@ -1338,15 +1338,8 @@ public class ExpandableFolderView extends PFUIComponent implements
         }
 
         // PF-1968: An end-to-end encrypted folder shows without its suffix, with a lock.
-        String folderName = CryptomatorSupport.displayName(folderInfo.getLocalizedName());
-        boolean e2ee = isE2EE();
-        nameLabel.setIcon(e2ee ? ActionIcons.get(ActionIcons.Type.LOCK, 14) : null);
-        String e2eeTip = e2ee ? Translation.get("exp_folder_view.e2ee_tip") : null;
-        nameLabel.getAccessibleContext().setAccessibleDescription(e2eeTip);
-        if (e2ee) {
-            String tip = nameLabel.getToolTipText();
-            nameLabel.setToolTipText(StringUtils.isBlank(tip) ? e2eeTip : e2eeTip + " - " + tip);
-        }
+        String folderName = CryptomatorSupport.displayName(folderInfo);
+        CryptomatorSupport.markEncrypted(nameLabel, isE2EE());
 
         if (StringUtils.isNotBlank(ownerDisplayname)) {
             ownerAddition += " (" + ownerDisplayname + ")";

@@ -27,6 +27,7 @@ import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.PreferencesEntry;
 import de.dal33t.powerfolder.disk.SyncProfile;
 import de.dal33t.powerfolder.message.Invitation;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.panel.SyncProfileSelectorPanel;
 import de.dal33t.powerfolder.ui.util.SimpleComponentFactory;
 import de.dal33t.powerfolder.util.ConfigurationLoader;
@@ -177,9 +178,10 @@ public class ReceivedInvitationPanel extends PFWizardPanel {
 
         // Invite info
 
-        builder.addLabel(Translation.get(
-            "wizard.folder_invitation.intro", invitation.getSender(),
-            invitation.folder.getLocalizedName()), cc.xyw(1, 1, 4));
+        // PFC-3672: An end-to-end encrypted folder shows without its suffix, with a lock.
+        JLabel introLabel = builder.addLabel(Translation.get("wizard.folder_invitation.intro", invitation.getSender(),
+            CryptomatorSupport.displayName(invitation.folder)), cc.xyw(1, 1, 4));
+        CryptomatorSupport.markEncrypted(introLabel, CryptomatorSupport.isE2EE(invitation.folder));
 
         // Message
 
@@ -246,7 +248,7 @@ public class ReceivedInvitationPanel extends PFWizardPanel {
         log.info("Loaded invitation " + invitation);
         if (invitation != null) {
             folderHintLabel.setEnabled(true);
-            folderNameLabel.setText(invitation.folder.getLocalizedName());
+            folderNameLabel.setText(CryptomatorSupport.displayName(invitation.folder));
 
             invitorHintLabel.setEnabled(true);
             invitorLabel.setText(invitation.getSender());

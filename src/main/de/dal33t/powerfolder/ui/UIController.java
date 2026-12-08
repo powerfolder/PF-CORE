@@ -1796,12 +1796,7 @@ public class UIController extends PFComponent {
     private class MyInvitationHandler implements InvitationHandler {
         @Override
         public void gotInvitation(Invitation invitation) {
-            Notice notice = new InvitationNotice(
-                    Translation.get("notice.invitation.title"),
-                    Translation.get("notice.invitation.summary",
-                            invitation.getSender(),
-                            invitation.folder.getLocalizedName()), invitation);
-            applicationModel.getNoticesModel().handleNotice(notice);
+            applicationModel.getNoticesModel().handleNotice(new InvitationNotice(invitation));
         }
     }
 

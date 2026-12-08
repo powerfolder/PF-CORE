@@ -31,6 +31,7 @@ import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.message.Invitation;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.model.NoticesModel;
 import de.dal33t.powerfolder.ui.notices.InvitationNotice;
 import de.dal33t.powerfolder.ui.notices.Notice;
@@ -250,7 +251,8 @@ public class InvitationsPanel extends PFUIComponent {
     private JComponent createRow(final Notice notice, final Invitation invitation,
         final FolderInfo folder)
     {
-        String folderName = folder != null ? folder.getLocalizedName() : "";
+        // PFC-3672: An end-to-end encrypted folder shows without its suffix, with a lock.
+        String folderName = shownName(invitation);
         String sender = invitation.getSender();
         // Shorten long folder names with a trailing ellipsis; the full name
         // stays available as the tooltip.
@@ -283,6 +285,7 @@ public class InvitationsPanel extends PFUIComponent {
             "main_frame.invitation.row.text", displayName));
         folderLabel.setToolTipText(sender != null
             ? Translation.get("notice.invitation.summary", sender, folderName) : folderName);
+        CryptomatorSupport.markEncrypted(folderLabel.getUIComponent(), CryptomatorSupport.isE2EE(folder));
         builder.add(folderLabel.getUIComponent(), cc.xy(5, 2));
 
         // Accept / decline live in a dropdown under the directions icon + caret,
@@ -313,7 +316,7 @@ public class InvitationsPanel extends PFUIComponent {
         // icon lines up vertically with the folder rows' sync-percentage column.
         manageButton.setMargin(new java.awt.Insets(0, 0, 0, 0));
         manageButton.addActionListener(e -> {
-            logInfo(folderName + ": Invitation manage dropdown opened");
+            logInfo(nameOf(invitation) + ": Invitation manage dropdown opened");
             menu.show(manageButton, 0, manageButton.getHeight());
         });
         builder.add(manageButton, cc.xy(7, 2, "right, center"));
@@ -348,7 +351,7 @@ public class InvitationsPanel extends PFUIComponent {
                 // INFO so it is visible in a normal client log; the WARNING carries the cause.
                 logInfo(nameOf(invitation) + ": Invitation could not be " + action + "ed");
                 logWarning(nameOf(invitation) + ": Invitation not answered: " + e);
-                String folderName = invitation.folder != null ? invitation.folder.getLocalizedName() : "";
+                String folderName = shownName(invitation);
                 SwingUtilities.invokeLater(() -> DialogFactory.genericDialog(getController(),
                     Translation.get("notice.invitation.title"),
                     Translation.get("main_frame.invitation.failed.text", folderName), GenericDialogType.ERROR));
@@ -373,6 +376,11 @@ public class InvitationsPanel extends PFUIComponent {
         } else {
             logInfo(nameOf(invitation) + ": Decline cancelled by user");
         }
+    }
+
+    /** Folder name of an invitation as shown to the user, see {@link CryptomatorSupport#displayName(FolderInfo)}. */
+    private static String shownName(Invitation invitation) {
+        return invitation.folder != null ? CryptomatorSupport.displayName(invitation.folder) : "";
     }
 
     /** Folder name of an invitation for log messages, null-safe. */

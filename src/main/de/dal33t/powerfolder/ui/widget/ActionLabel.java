@@ -33,7 +33,6 @@ import java.util.Map;
 
 import javax.swing.Action;
 import javax.swing.Icon;
-import javax.swing.JComponent;
 import javax.swing.JLabel;
 
 import de.dal33t.powerfolder.Controller;
@@ -112,7 +111,7 @@ public class ActionLabel extends PFComponent {
         setEnabled(action.isEnabled());
     }
 
-    public JComponent getUIComponent() {
+    public JLabel getUIComponent() {
         return uiComponent;
     }
 

@@ -21,6 +21,7 @@ package de.dal33t.powerfolder.ui.notices;
 
 import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.light.FolderInfo;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.util.Translation;
 
 /**
@@ -35,7 +36,7 @@ public class FolderAutoCreateNotice extends NoticeBase {
 
         super(Translation.get("folder_auto_create_notice.title"),
                 Translation.get("folder_auto_create_notice.text",
-                        folderInfo.getName()));
+                        CryptomatorSupport.displayName(folderInfo)));
 
         this.folderInfo = folderInfo;
     }

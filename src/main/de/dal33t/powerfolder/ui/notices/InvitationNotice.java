@@ -21,6 +21,8 @@ package de.dal33t.powerfolder.ui.notices;
 
 import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.message.Invitation;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
+import de.dal33t.powerfolder.util.Translation;
 
 /**
  * Notice of a received invitation. Show in notification and add to app model.
@@ -35,6 +37,16 @@ public class InvitationNotice extends NoticeBase {
     {
         super(title, summary);
         this.invitation = invitation;
+    }
+
+    /**
+     * PFC-3672: The notice of a received invitation, an end-to-end encrypted folder without its suffix.
+     *
+     * @param invitation the received invitation.
+     */
+    public InvitationNotice(Invitation invitation) {
+        this(Translation.get("notice.invitation.title"), Translation.get("notice.invitation.summary",
+            invitation.getSender(), CryptomatorSupport.displayName(invitation.folder)), invitation);
     }
 
     public Invitation getPayload(Controller controller) {

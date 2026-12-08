@@ -2,6 +2,7 @@ package de.dal33t.powerfolder.ui.e2ee;
 
 import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.disk.FolderStatistic;
+import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.util.PathUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -40,6 +41,25 @@ public class CryptomatorSupportTest {
         assertEquals("Docs (owner)", CryptomatorSupport.displayName("Docs.e2ee (owner)"));
         assertEquals("Docs", CryptomatorSupport.displayName("Docs"));
         assertEquals("", CryptomatorSupport.displayName(".e2ee"));
+    }
+
+    @Test
+    public void folderInfoOverloadsUseNameAndLocalizedName() {
+        FolderInfo vault = folderInfo("00 Shared Vault.e2ee");
+        assertTrue(CryptomatorSupport.isE2EE(vault));
+        assertEquals("00 Shared Vault", CryptomatorSupport.displayName(vault));
+        FolderInfo plain = folderInfo("Docs.e2ee.old");
+        assertFalse(CryptomatorSupport.isE2EE(plain));
+        assertEquals("Docs.e2ee.old", CryptomatorSupport.displayName(plain));
+        assertFalse(CryptomatorSupport.isE2EE(null));
+        assertNull(CryptomatorSupport.displayName((FolderInfo) null));
+    }
+
+    private static FolderInfo folderInfo(String name) {
+        FolderInfo folderInfo = mock(FolderInfo.class);
+        when(folderInfo.getName()).thenReturn(name);
+        when(folderInfo.getLocalizedName()).thenReturn(name);
+        return folderInfo;
     }
 
     @Test

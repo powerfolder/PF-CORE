@@ -31,6 +31,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.logging.Logger;
 
+import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 
 import de.dal33t.powerfolder.Constants;
@@ -39,10 +40,12 @@ import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.disk.FolderStatistic;
 import de.dal33t.powerfolder.event.FolderAdapter;
 import de.dal33t.powerfolder.event.FolderEvent;
+import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
 import de.dal33t.powerfolder.ui.notices.NoticeSeverity;
 import de.dal33t.powerfolder.ui.notices.RunnableNotice;
+import de.dal33t.powerfolder.ui.util.ActionIcons;
 import de.dal33t.powerfolder.util.PathUtils;
 import de.dal33t.powerfolder.util.Translation;
 import de.dal33t.powerfolder.util.os.OSUtil;
@@ -97,6 +100,39 @@ public final class CryptomatorSupport {
             return folderName;
         }
         return folderName.substring(0, i) + folderName.substring(i + Constants.FOLDER_E2EE_SUFFIX.length());
+    }
+
+    /**
+     * @param folderInfo the folder, may be null.
+     * @return true if the folder is an end-to-end encrypted folder (Cryptomator vault).
+     */
+    public static boolean isE2EE(FolderInfo folderInfo) {
+        return folderInfo != null && isE2EEFolderName(folderInfo.getName());
+    }
+
+    /**
+     * @param folderInfo the folder, may be null.
+     * @return its localized name to display: without the {@link Constants#FOLDER_E2EE_SUFFIX}; null for null.
+     */
+    public static String displayName(FolderInfo folderInfo) {
+        return folderInfo != null ? displayName(folderInfo.getLocalizedName()) : null;
+    }
+
+    /**
+     * PFC-3672: Marks the label of an end-to-end encrypted folder with a lock, an accessible description and the
+     * hint in front of its tooltip; removes icon and description otherwise. Set the tooltip first.
+     *
+     * @param label     the label showing the folder name.
+     * @param encrypted whether the folder is end-to-end encrypted, see {@link #isE2EE(FolderInfo)}.
+     */
+    public static void markEncrypted(JLabel label, boolean encrypted) {
+        String e2eeTip = encrypted ? Translation.get("exp_folder_view.e2ee_tip") : null;
+        label.setIcon(encrypted ? ActionIcons.get(ActionIcons.Type.LOCK, 14) : null);
+        label.getAccessibleContext().setAccessibleDescription(e2eeTip);
+        if (encrypted) {
+            String tip = label.getToolTipText();
+            label.setToolTipText(isBlank(tip) ? e2eeTip : e2eeTip + " - " + tip);
+        }
     }
 
     /**
