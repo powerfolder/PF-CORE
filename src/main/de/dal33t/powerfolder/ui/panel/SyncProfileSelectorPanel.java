@@ -47,6 +47,7 @@ import de.dal33t.powerfolder.ui.dialog.CreateEditSyncProfileDialog;
 import de.dal33t.powerfolder.ui.dialog.DeleteSyncProfileDialog;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.model.BoundPermission;
 import de.dal33t.powerfolder.ui.util.Help;
 import de.dal33t.powerfolder.ui.widget.JButtonMini;
@@ -367,7 +368,7 @@ public class SyncProfileSelectorPanel extends PFUIComponent {
                     + "...\n");
                 break;
             }
-            sb.append(folder.getName() + '\n');
+            sb.append(CryptomatorSupport.displayName(folder.getInfo()) +'\n');
         }
 
         String message = Translation

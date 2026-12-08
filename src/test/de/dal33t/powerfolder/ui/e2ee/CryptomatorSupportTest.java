@@ -4,14 +4,21 @@ import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.disk.FolderStatistic;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.util.PathUtils;
+import de.dal33t.powerfolder.util.Translation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.ListCellRenderer;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -60,6 +67,39 @@ public class CryptomatorSupportTest {
         when(folderInfo.getName()).thenReturn(name);
         when(folderInfo.getLocalizedName()).thenReturn(name);
         return folderInfo;
+    }
+
+    @Test
+    public void folderNameRendererShowsAnEncryptedFolderWithoutSuffix() {
+        // PFC-3675: a combo box of folder names keeps the raw names as items
+        ListCellRenderer<String> renderer = CryptomatorSupport.folderNameRenderer(new DefaultListCellRenderer());
+        JList<String> list = new JList<>();
+        JLabel vault = (JLabel) renderer.getListCellRendererComponent(list, "00 Shared Vault.e2ee", 0, false, false);
+        assertEquals("00 Shared Vault", vault.getText());
+        assertNotNull(vault.getIcon());
+        assertEquals(Translation.get("exp_folder_view.e2ee_tip"), vault.getToolTipText());
+        vault = (JLabel) renderer.getListCellRendererComponent(list, "00 Shared Vault.e2ee", 0, false, false);
+        assertEquals(Translation.get("exp_folder_view.e2ee_tip"), vault.getToolTipText(), "no piled up tooltip");
+        JLabel plain = (JLabel) renderer.getListCellRendererComponent(list, "Docs.e2ee.old", 1, false, false);
+        assertEquals("Docs.e2ee.old", plain.getText());
+        assertNull(plain.getIcon());
+        assertNull(plain.getToolTipText());
+        assertNull(plain.getAccessibleContext().getAccessibleDescription());
+    }
+
+    @Test
+    public void showFolderNameTwiceKeepsOneEncryptedHint() {
+        JLabel label = new JLabel();
+        CryptomatorSupport.showFolderName(label, folderInfo("00 Shared Vault.e2ee"));
+        CryptomatorSupport.showFolderName(label, folderInfo("00 Shared Vault.e2ee"));
+        assertEquals("00 Shared Vault", label.getText());
+        assertNotNull(label.getIcon());
+        assertEquals(Translation.get("exp_folder_view.e2ee_tip"), label.getToolTipText());
+        CryptomatorSupport.showFolderName(label, "Docs");
+        assertEquals("Docs", label.getText());
+        assertNull(label.getIcon());
+        assertNull(label.getToolTipText());
+        assertNull(label.getAccessibleContext().getAccessibleDescription());
     }
 
     @Test

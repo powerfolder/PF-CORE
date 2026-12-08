@@ -19,6 +19,7 @@ package de.dal33t.powerfolder.ui.e2ee;
 
 import static de.dal33t.powerfolder.util.StringUtils.isBlank;
 
+import java.awt.Component;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -32,6 +33,7 @@ import java.util.stream.Stream;
 import java.util.logging.Logger;
 
 import javax.swing.JLabel;
+import javax.swing.ListCellRenderer;
 import javax.swing.SwingUtilities;
 
 import de.dal33t.powerfolder.Constants;
@@ -133,6 +135,50 @@ public final class CryptomatorSupport {
             String tip = label.getToolTipText();
             label.setToolTipText(isBlank(tip) ? e2eeTip : e2eeTip + " - " + tip);
         }
+    }
+
+    /**
+     * PFC-3675: Renders the folder names of a list or combo box like the given renderer, an end-to-end encrypted
+     * folder without its suffix and with a lock. The items stay the raw names.
+     *
+     * @param renderer the renderer of the list or combo box.
+     * @return the renderer showing the folder names.
+     */
+    public static ListCellRenderer<String> folderNameRenderer(ListCellRenderer<? super String> renderer) {
+        return (list, value, index, selected, focused) -> {
+            Component c = renderer.getListCellRendererComponent(list, displayName(value), index, selected, focused);
+            if (c instanceof JLabel) {
+                showFolderName((JLabel) c, value);
+            }
+            return c;
+        };
+    }
+
+    /**
+     * PFC-3675: Shows the folder in the label, an end-to-end encrypted folder without its suffix and with a lock, see
+     * {@link #markEncrypted(JLabel, boolean)}. Replaces text and tooltip of the label.
+     *
+     * @param label      the label to show the folder in.
+     * @param folderInfo the folder.
+     */
+    public static void showFolderName(JLabel label, FolderInfo folderInfo) {
+        showFolderName(label, displayName(folderInfo), isE2EE(folderInfo));
+    }
+
+    /**
+     * PFC-3675: Shows the folder name in the label like {@link #showFolderName(JLabel, FolderInfo)}.
+     *
+     * @param label      the label to show the folder name in.
+     * @param folderName the name of the folder.
+     */
+    public static void showFolderName(JLabel label, String folderName) {
+        showFolderName(label, displayName(folderName), isE2EEFolderName(folderName));
+    }
+
+    private static void showFolderName(JLabel label, String text, boolean encrypted) {
+        label.setText(text);
+        label.setToolTipText(null);
+        markEncrypted(label, encrypted);
     }
 
     /**

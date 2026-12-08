@@ -26,6 +26,7 @@ import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.message.FolderDBMaintCommando;
 import de.dal33t.powerfolder.ui.WikiLinks;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.util.Reject;
 import de.dal33t.powerfolder.util.Translation;
 
@@ -44,7 +45,7 @@ public class FolderDatabaseProblem extends ResolvableProblem {
 
     public String getDescription() {
         return Translation.get(
-            "folder_problem.folderdb.description", folderInfo.getLocalizedName());
+            "folder_problem.folderdb.description", CryptomatorSupport.displayName(folderInfo));
     }
 
     public String getWikiLinkKey() {

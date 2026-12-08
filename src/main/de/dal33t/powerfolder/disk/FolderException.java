@@ -30,6 +30,7 @@ import javax.swing.SwingUtilities;
 import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.util.Translation;
 
 /**
@@ -108,9 +109,9 @@ public class FolderException extends Exception implements Serializable {
                                 + additonalText : "";
                         DialogFactory.genericDialog(controller,
                                 Translation.get("folder_exception.dialog.title",
-                                        fInfo == null ? "null" : fInfo.getLocalizedName()),
+                                        fInfo == null ? "null" : CryptomatorSupport.displayName(fInfo)),
                                 Translation.get("folder_exception.dialog.text",
-                                        fInfo == null ? "null" : fInfo.getLocalizedName(),
+                                        fInfo == null ? "null" : CryptomatorSupport.displayName(fInfo),
                                         FolderException.super.getMessage()) + addText,
                                 controller.isVerbose(), FolderException.this);
                     }

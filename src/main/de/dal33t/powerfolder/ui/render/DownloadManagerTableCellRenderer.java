@@ -35,6 +35,7 @@ import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.transfer.Download;
 import de.dal33t.powerfolder.transfer.DownloadManager;
 import de.dal33t.powerfolder.transfer.Transfer;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.util.ColorUtil;
 import de.dal33t.powerfolder.ui.util.Icons;
 import de.dal33t.powerfolder.ui.util.UIUtil;
@@ -82,6 +83,11 @@ public class DownloadManagerTableCellRenderer extends DefaultTableCellRenderer {
     {
         Component defaultComp = super.getTableCellRendererComponent(table,
             value, isSelected, hasFocus, row, column);
+        // PFC-3675: only an encrypted folder has a lock, a tooltip and an accessible description; one renderer serves
+        // all columns, so nothing of it may stay for the next cell
+        setIcon(null);
+        setToolTipText(null);
+        getAccessibleContext().setAccessibleDescription(null);
 
         if (value instanceof DownloadManager) {
             DownloadManager downloadManager = (DownloadManager) value;
@@ -157,7 +163,7 @@ public class DownloadManagerTableCellRenderer extends DefaultTableCellRenderer {
             setHorizontalAlignment(RIGHT);
         } else if (value instanceof FolderInfo) {
             FolderInfo foInfo = (FolderInfo) value;
-            setText(foInfo.getLocalizedName());
+            CryptomatorSupport.showFolderName(this, foInfo);
             setHorizontalAlignment(LEFT);
         } else if (value instanceof Collection) {
             Collection<Download> sources = (Collection<Download>) value;

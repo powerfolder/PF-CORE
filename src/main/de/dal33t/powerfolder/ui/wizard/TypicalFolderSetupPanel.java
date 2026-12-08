@@ -40,6 +40,7 @@ import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.PreferencesEntry;
 import de.dal33t.powerfolder.clientserver.ServerClient;
 import de.dal33t.powerfolder.light.FolderInfo;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.panel.SyncProfileSelectorPanel;
 import de.dal33t.powerfolder.util.Reject;
 import de.dal33t.powerfolder.util.Translation;
@@ -157,7 +158,7 @@ public class TypicalFolderSetupPanel extends PFWizardPanel {
             }
         }
         Reject.ifNull(folderInfo, "Expecting a single folder info");
-        folderTextField.setText(folderInfo.getLocalizedName());
+        CryptomatorSupport.showFolderName(folderTextField, folderInfo);
         boolean showAppData = PreferencesEntry.EXPERT_MODE
             .getValueBoolean(getController());
         Map<String, UserDirectory> userDirectoryMap = UserDirectories

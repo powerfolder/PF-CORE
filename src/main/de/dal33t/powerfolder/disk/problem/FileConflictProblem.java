@@ -22,6 +22,7 @@ import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.ui.WikiLinks;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.wizard.PFWizard;
 import de.dal33t.powerfolder.util.Reject;
 import de.dal33t.powerfolder.util.Translation;
@@ -42,7 +43,7 @@ public class FileConflictProblem extends ResolvableProblem {
     @Override
     public String getDescription() {
         return Translation.get("file_conflict_problem.description",
-            fInfo.getFolderInfo().getLocalizedName() + '/'
+            CryptomatorSupport.displayName(fInfo.getFolderInfo()) + '/'
                 + fInfo.getRelativeName());
     }
 

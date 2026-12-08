@@ -62,6 +62,7 @@ import de.dal33t.powerfolder.message.Invitation;
 import de.dal33t.powerfolder.security.FolderPermission;
 import de.dal33t.powerfolder.ui.action.BaseAction;
 import de.dal33t.powerfolder.ui.dialog.NodesSelectDialog2;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.widget.JButtonMini;
 import de.dal33t.powerfolder.util.*;
 import de.dal33t.powerfolder.util.compare.MemberComparator;
@@ -231,7 +232,8 @@ public class SendInvitationsPanel extends PFWizardPanel {
         PanelBuilder builder1 = new PanelBuilder(layout1);
         builder1.addLabel(Translation.get("send_invitations.folder_label"), cc.xy(2, 1));
         int row = 1;
-        builder.addLabel(folderInfo.getName(), cc.xy(2, row));
+        // PFC-3675: An end-to-end encrypted folder shows without its suffix, with a lock.
+        CryptomatorSupport.showFolderName(builder.addLabel("", cc.xy(2, row)), folderInfo);
         JPanel panel1 = builder1.getPanel();
         panel1.setOpaque(false);
         builder.add(panel1, cc.xy(1, row));

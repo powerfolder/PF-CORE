@@ -39,6 +39,7 @@ import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.widget.LinkLabel;
 import de.dal33t.powerfolder.util.Reject;
 import de.dal33t.powerfolder.util.Translation;
@@ -114,7 +115,7 @@ public class FolderOnlineStoragePanel extends PFWizardPanel {
                     .get("exp.wizard.folder_online_storage.remove_success_title"),
                 Translation.get(
                     "exp.wizard.folder_online_storage.remove_success_message",
-                    foInfo.getLocalizedName()), true);
+                    CryptomatorSupport.displayName(foInfo)), true);
         } else {
             task = new Runnable() {
                 public void run() {
@@ -129,7 +130,7 @@ public class FolderOnlineStoragePanel extends PFWizardPanel {
                     .get("exp.wizard.folder_online_storage.backup_success_title"),
                 Translation.get(
                     "exp.wizard.folder_online_storage.backup_success_message",
-                    foInfo.getLocalizedName()));
+                    CryptomatorSupport.displayName(foInfo)));
         }
         return new SwingWorkerPanel(getController(), task,
             Translation.get("exp.wizard.folder_online_storage.working"),
@@ -175,7 +176,8 @@ public class FolderOnlineStoragePanel extends PFWizardPanel {
         List<Folder> folders = new ArrayList<Folder>(getController()
             .getFolderRepository().getFolders());
         folders.removeAll(ws.getJoinedCloudFolders());
-        folderLabel = new JLabel(foInfo.getName());
+        folderLabel = new JLabel();
+        CryptomatorSupport.showFolderName(folderLabel, foInfo);
         updateButtons();
     }
 

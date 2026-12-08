@@ -215,6 +215,7 @@ public class MultiOnlineStorageSetupPanel extends PFWizardPanel {
 
         folderInfoComboModel = new DefaultComboBoxModel<>();
         folderInfoCombo = new JComboBox<>(folderInfoComboModel);
+        folderInfoCombo.setRenderer(CryptomatorSupport.folderNameRenderer(folderInfoCombo.getRenderer()));
 
         folderInfoCombo.addItemListener(new MyItemListener());
         folderInfoField = new JTextField();
@@ -244,7 +245,7 @@ public class MultiOnlineStorageSetupPanel extends PFWizardPanel {
         // If we have just one folder info, display as text field,
         // BUT still have the combo, as this is linked to the maps.
         if (folderInfoList.size() == 1) {
-            folderInfoField.setText(folderInfoList.get(0).getLocalizedName());
+            folderInfoField.setText(CryptomatorSupport.displayName(folderInfoList.get(0)));
             folderInfoCombo.setVisible(false);
         } else {
             folderInfoField.setVisible(false);

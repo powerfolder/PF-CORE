@@ -25,6 +25,7 @@ import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.ui.WikiLinks;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.util.Translation;
 
 /**
@@ -49,7 +50,7 @@ public class UnsynchronizedFolderProblem extends ResolvableProblem {
         // Minutes
         if (time <= 59) {
             return Translation.get(
-                "folder_problem.unsynchronized_minutes", folderInfo.getLocalizedName(),
+                "folder_problem.unsynchronized_minutes", CryptomatorSupport.displayName(folderInfo),
                 String.valueOf(time));
         }
 
@@ -57,14 +58,14 @@ public class UnsynchronizedFolderProblem extends ResolvableProblem {
         time /= 60;
         if (time <= 23) {
             return Translation.get(
-                "folder_problem.unsynchronized_hours", folderInfo.getLocalizedName(),
+                "folder_problem.unsynchronized_hours", CryptomatorSupport.displayName(folderInfo),
                 String.valueOf(time));
         }
 
         // Days
         time /= 24;
         return Translation.get("folder_problem.unsynchronized",
-            folderInfo.getLocalizedName(), String.valueOf(time));
+            CryptomatorSupport.displayName(folderInfo), String.valueOf(time));
     }
 
     public String getWikiLinkKey() {

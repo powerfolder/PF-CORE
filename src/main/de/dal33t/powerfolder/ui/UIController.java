@@ -37,6 +37,7 @@ import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
 import de.dal33t.powerfolder.ui.dialog.PauseDialog;
 import de.dal33t.powerfolder.ui.dialog.SingleFileTransferDialog;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.information.InformationFrame;
 import de.dal33t.powerfolder.ui.model.ApplicationModel;
 import de.dal33t.powerfolder.ui.model.BoundPermission;
@@ -44,6 +45,7 @@ import de.dal33t.powerfolder.ui.model.TransferManagerModel;
 import de.dal33t.powerfolder.ui.notices.*;
 import de.dal33t.powerfolder.ui.notification.PreviewNotificationHandler;
 import de.dal33t.powerfolder.ui.preferences.PreferencesDialog;
+import de.dal33t.powerfolder.ui.util.ActionIcons;
 import de.dal33t.powerfolder.ui.util.DelayedUpdater;
 import de.dal33t.powerfolder.ui.util.Icons;
 import de.dal33t.powerfolder.ui.util.NeverAskAgainResponse;
@@ -974,12 +976,22 @@ public class UIController extends PFComponent {
      * @param folder
      */
     private void addFolderToSysTray(Folder folder) {
-        JMenuItem menuItem = new JMenuItem(folder.getName());
+        // PFC-3675: An end-to-end encrypted folder shows without its suffix; the entry is found by its folder.
+        String text = CryptomatorSupport.displayName(folder.getInfo());
+        JMenuItem menuItem = new JMenuItem(text);
+        menuItem.putClientProperty(FolderInfo.class, folder.getInfo());
+        if (CryptomatorSupport.isE2EE(folder.getInfo())) {
+            // A lock like in the folder list. The native macOS tray shows no icons, see markSameNamedSysTrayFolders
+            String e2eeTip = Translation.get("exp_folder_view.e2ee_tip");
+            menuItem.setIcon(ActionIcons.get(ActionIcons.Type.LOCK, 14));
+            menuItem.setToolTipText(e2eeTip);
+            menuItem.getAccessibleContext().setAccessibleDescription(e2eeTip);
+        }
         // Insert in the correct position.
         boolean done = false;
         for (int i = 0; i < sysTrayFoldersMenu.getItemCount(); i++) {
             if (sysTrayFoldersMenu.getItem(i).getText().toLowerCase()
-                .compareTo(folder.getName().toLowerCase()) > 0)
+                .compareTo(text.toLowerCase()) > 0)
             {
                 sysTrayFoldersMenu.insert(menuItem, i);
                 done = true;
@@ -989,6 +1001,7 @@ public class UIController extends PFComponent {
         if (!done) {
             sysTrayFoldersMenu.add(menuItem);
         }
+        markSameNamedSysTrayFolders();
         sysTrayFoldersMenu.setEnabled(true);
         final Path localBase = folder.getCommitOrLocalDir();
         menuItem.addActionListener(new ActionListener() {
@@ -1010,14 +1023,46 @@ public class UIController extends PFComponent {
         for (int i = 0; i < sysTrayFoldersMenu.getItemCount(); i++) {
             JMenuItem menuItem = sysTrayFoldersMenu.getItem(i);
             if (menuItem != null
-                && menuItem.getText().equals(folder.getName()))
+                && folder.getInfo().equals(menuItem.getClientProperty(FolderInfo.class)))
             {
                 sysTrayFoldersMenu.remove(i);
             }
         }
+        markSameNamedSysTrayFolders();
         if (sysTrayFoldersMenu.getItemCount() == 0) {
             sysTrayFoldersMenu.setEnabled(false);
         }
+    }
+
+    /**
+     * PFC-3675: The native macOS tray menu shows no lock. There an encrypted folder named like another folder says
+     * that it is encrypted.
+     */
+    private void markSameNamedSysTrayFolders() {
+        if (!OSUtil.isMacOS()) {
+            return;
+        }
+        Map<String, Integer> shownNames = new HashMap<>();
+        for (int i = 0; i < sysTrayFoldersMenu.getItemCount(); i++) {
+            FolderInfo folderInfo = sysTrayFolderOf(sysTrayFoldersMenu.getItem(i));
+            if (folderInfo != null) {
+                shownNames.merge(CryptomatorSupport.displayName(folderInfo).toLowerCase(Locale.ROOT), 1, Integer::sum);
+            }
+        }
+        for (int i = 0; i < sysTrayFoldersMenu.getItemCount(); i++) {
+            JMenuItem menuItem = sysTrayFoldersMenu.getItem(i);
+            FolderInfo folderInfo = sysTrayFolderOf(menuItem);
+            if (folderInfo != null) {
+                String name = CryptomatorSupport.displayName(folderInfo);
+                boolean mark = CryptomatorSupport.isE2EE(folderInfo)
+                    && shownNames.get(name.toLowerCase(Locale.ROOT)) > 1;
+                menuItem.setText(mark ? name + " (" + Translation.get("exp_folder_view.e2ee_tip") + ")" : name);
+            }
+        }
+    }
+
+    private static FolderInfo sysTrayFolderOf(JMenuItem menuItem) {
+        return menuItem != null ? (FolderInfo) menuItem.getClientProperty(FolderInfo.class) : null;
     }
 
     public void hideSplash() {
@@ -1839,7 +1884,7 @@ public class UIController extends PFComponent {
                 StringBuilder folderslist = new StringBuilder();
                 for (Folder folder : foldersToWarn) {
                     folderslist.append("\n     - "
-                        + folder.getInfo().getLocalizedName());
+                        + CryptomatorSupport.displayName(folder.getInfo()));
                 }
                 String title = Translation
                     .get("uicontroller.warn_on_close.title");

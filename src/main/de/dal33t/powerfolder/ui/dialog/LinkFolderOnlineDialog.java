@@ -46,6 +46,7 @@ import de.dal33t.powerfolder.clientserver.ServerClientEvent;
 import de.dal33t.powerfolder.clientserver.ServerClientListener;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.ui.action.BaseAction;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.wizard.ChooseMultiDiskLocationPanel;
 import de.dal33t.powerfolder.util.StringUtils;
 import de.dal33t.powerfolder.util.Translation;
@@ -96,6 +97,7 @@ public class LinkFolderOnlineDialog extends BaseDialog {
 
         folderListModel = new DefaultComboBoxModel<>();
         folderList = new JComboBox<>(folderListModel);
+        folderList.setRenderer(CryptomatorSupport.folderNameRenderer(folderList.getRenderer()));
         folderListModel.addElement("-- " + Translation.get(
                 "dialog.link_folder_online.select_text") + " --");
         folderList.addItemListener(new MyItemListener());

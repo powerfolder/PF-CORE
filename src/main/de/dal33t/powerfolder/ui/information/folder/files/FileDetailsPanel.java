@@ -40,6 +40,7 @@ import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.light.MemberInfo;
 import de.dal33t.powerfolder.transfer.DownloadManager;
 import de.dal33t.powerfolder.ui.PFUIComponent;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.util.Icons;
 import de.dal33t.powerfolder.ui.util.SimpleComponentFactory;
 import de.dal33t.powerfolder.util.Format;
@@ -175,7 +176,7 @@ public class FileDetailsPanel extends PFUIComponent {
         locationField.setText(fileInfo.getRelativeName());
         locationField.setCaretPosition(0);
 
-        folderField.setText(fileInfo.getFolderInfo().getLocalizedName());
+        folderField.setText(CryptomatorSupport.displayName(fileInfo.getFolderInfo()));
         sizeField.setText(Format.formatBytes(fileInfo.getSize()));
 
         statusField.setText(status.toString());

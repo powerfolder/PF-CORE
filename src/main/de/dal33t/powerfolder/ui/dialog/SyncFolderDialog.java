@@ -37,6 +37,7 @@ import com.jgoodies.forms.layout.FormLayout;
 
 import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.disk.Folder;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.widget.ActivityVisualizationWorker;
 import de.dal33t.powerfolder.util.Translation;
 
@@ -100,7 +101,7 @@ public class SyncFolderDialog extends BaseDialog {
             Translation.get("dialog.synchronization.choose"),
             cc.xy(1, 1));
         // Add iconed label
-        builder.addLabel(folder.getName(), cc.xy(1, 3));
+        CryptomatorSupport.showFolderName(builder.addLabel("", cc.xy(1, 3)), folder.getInfo());
 
         builder.add(sendChangesButton, cc.xy(1, 5));
         builder.add(receiveChangesButton, cc.xy(1, 6));

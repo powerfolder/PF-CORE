@@ -3442,8 +3442,8 @@ public class FolderRepository extends PFComponent implements Runnable {
                                 Translation
                                         .get(
                                                 "notice.rename_folder_failed.summary",
-                                                copyNewName,
-                                                copyOldName),
+                                                CryptomatorSupport.displayName(copyNewName),
+                                                CryptomatorSupport.displayName(copyOldName)),
                                 GenericDialogType.WARN));
                     }
                     throw new FolderRenameException(file, foInfo);

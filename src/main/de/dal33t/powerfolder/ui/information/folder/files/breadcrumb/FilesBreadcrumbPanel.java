@@ -30,6 +30,7 @@ import de.dal33t.powerfolder.Controller;
 import de.dal33t.powerfolder.light.DirectoryInfo;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.ui.PFUIComponent;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.information.folder.files.FilesTab;
 import de.dal33t.powerfolder.ui.widget.ActionLabel;
 
@@ -75,7 +76,7 @@ public class FilesBreadcrumbPanel extends PFUIComponent {
 
     private void rebuild(FolderInfo folderInfo, String[] filePathParts) {
         breadcrumbPanel.removeAll();
-        Action rootAction = new AbstractAction(folderInfo.getLocalizedName()) {
+        Action rootAction = new AbstractAction(CryptomatorSupport.displayName(folderInfo)) {
             public void actionPerformed(ActionEvent e) {
                 parent.selectionChanged("");
             }

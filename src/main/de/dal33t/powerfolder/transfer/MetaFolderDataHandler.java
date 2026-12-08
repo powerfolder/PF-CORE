@@ -30,6 +30,7 @@ import de.dal33t.powerfolder.light.FileInfo;
 import de.dal33t.powerfolder.light.MemberInfo;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.util.Format;
 import de.dal33t.powerfolder.util.StringUtils;
 import de.dal33t.powerfolder.util.Translation;
@@ -133,7 +134,7 @@ public class MetaFolderDataHandler extends PFComponent {
             // remover); the lock itself names the content file and so its folder.
             final FileInfo contentFInfo = lock.getFileInfo();
             final String folderName = contentFInfo != null
-                ? contentFInfo.getFolderInfo().getLocalizedName() : "";
+                ? CryptomatorSupport.displayName(contentFInfo.getFolderInfo()) : "";
             final Date removedAt = fileInfo.getModifiedDate();
             final String removedAtText = removedAt != null
                 ? Format.formatDateShort(removedAt) : Translation.get("estimation.unknown");

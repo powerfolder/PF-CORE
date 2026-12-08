@@ -24,6 +24,7 @@ import javax.swing.AbstractAction;
 
 import de.dal33t.powerfolder.ConfigurationEntry;
 import de.dal33t.powerfolder.Controller;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.disk.Folder;
 import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.ui.notification.NotificationHandlerBase;
@@ -54,7 +55,7 @@ class ShareFolderNotificationHandler extends NotificationHandlerBase {
             .get("context_menu.share_folder.notification.title"));
         setMessageText(Translation.get(
             "context_menu.share_folder.notification.message",
-            foInfo.getLocalizedName(), foInfo.getFolder(controller)
+            CryptomatorSupport.displayName(foInfo), foInfo.getFolder(controller)
                 .getLocalBase().toString()));
 
         // Show in Web

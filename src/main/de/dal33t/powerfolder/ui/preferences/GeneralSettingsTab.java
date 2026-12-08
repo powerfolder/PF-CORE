@@ -37,6 +37,7 @@ import de.dal33t.powerfolder.ui.action.BaseAction;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.FactoryResetDialog;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.panel.ArchiveModeSelectorPanel;
 import de.dal33t.powerfolder.ui.util.Icons;
 import de.dal33t.powerfolder.ui.util.SimpleComponentFactory;
@@ -722,7 +723,7 @@ public class GeneralSettingsTab extends PFUIComponent implements PreferenceTab {
                                 Translation
                                     .get(
                                         "exp.preferences.expert.duplicate_local_base_message",
-                                        folder.getName()),
+                                        CryptomatorSupport.displayName(folder.getInfo())),
                                 GenericDialogType.ERROR);
                         return;
                     }
@@ -794,7 +795,7 @@ public class GeneralSettingsTab extends PFUIComponent implements PreferenceTab {
                 }
                 logInfo("Moving " + folder.getName() + " from " + folder.getLocalBase() + " to " + newFolderBaseDir);
                 if (repo.moveLocalFolder(folder, newFolderBaseDir) == null) {
-                    failed += folder.getLocalizedName() + "\n";
+                    failed += CryptomatorSupport.displayName(folder.getInfo()) +"\n";
                 }
             }
             repo.setSuspendNewFolderSearch(false);

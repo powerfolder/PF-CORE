@@ -34,6 +34,7 @@ import de.dal33t.powerfolder.message.clientserver.AccountDetails;
 import de.dal33t.powerfolder.ui.WikiLinks;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.util.Help;
 import de.dal33t.powerfolder.ui.util.Icons;
 import de.dal33t.powerfolder.ui.widget.ActivityVisualizationWorker;
@@ -347,7 +348,8 @@ public class FileSyncSetupPanel extends PFWizardPanel {
                     if (folder.getLocalBase().equals(newLocation)) {
                         DialogFactory.genericDialog(getController(),
                                 Translation.get("exp.preferences.expert.duplicate_local_base_title"),
-                                Translation.get("exp.preferences.expert.duplicate_local_base_message", folder.getName()),
+                                Translation.get("exp.preferences.expert.duplicate_local_base_message",
+                                    CryptomatorSupport.displayName(folder.getInfo())),
                                 GenericDialogType.ERROR);
                         return;
                     }

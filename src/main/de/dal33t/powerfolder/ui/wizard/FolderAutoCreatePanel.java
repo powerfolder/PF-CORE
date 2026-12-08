@@ -51,6 +51,7 @@ import de.dal33t.powerfolder.light.FolderInfo;
 import de.dal33t.powerfolder.ui.action.BaseAction;
 import de.dal33t.powerfolder.ui.dialog.DialogFactory;
 import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
+import de.dal33t.powerfolder.ui.e2ee.CryptomatorSupport;
 import de.dal33t.powerfolder.ui.panel.SyncProfileSelectorPanel;
 import de.dal33t.powerfolder.ui.util.CursorUtils;
 import de.dal33t.powerfolder.ui.util.SimpleComponentFactory;
@@ -169,7 +170,7 @@ public class FolderAutoCreatePanel extends PFWizardPanel {
 
         // Folder name label
         folderNameLabel = SimpleComponentFactory.createLabel();
-        folderNameLabel.setText(folderInfo.getName());
+        CryptomatorSupport.showFolderName(folderNameLabel, folderInfo);
 
         // Sync profile
         syncProfileSelectorPanel = new SyncProfileSelectorPanel(getController());
