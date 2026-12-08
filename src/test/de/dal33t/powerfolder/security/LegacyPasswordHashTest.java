@@ -20,20 +20,28 @@ package de.dal33t.powerfolder.security;
 
 import de.dal33t.powerfolder.util.IdGenerator;
 import de.dal33t.powerfolder.util.LoginUtil;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * INT-1829: new passwords are always Argon2id, legacy MD5 / SHA-256 hashes stay verifiable, and an account that has
- * to replace its password keeps that mark until a new password is set.
+ * INT-1829: new passwords are Argon2id, legacy MD5 / SHA-256 hashes stay verifiable, and an account that has
+ * to replace its password keeps that mark until a new password is set. INT-2048: with Argon2id switched off new
+ * passwords are salted SHA-256 and only clear text / MD5 migrate (to SHA-256).
  */
 public class LegacyPasswordHashTest {
 
     private static final String PASSWORD = "Legacy-Secret1";
 
+    @AfterEach
+    public void tearDown() {
+        LoginUtil.setArgon2Enabled(true);
+    }
+
     @Test
-    public void testNewPasswordAlwaysArgon2id() {
+    public void testNewPasswordArgon2idByDefault() {
+        assertTrue(LoginUtil.isArgon2Enabled());
         assertTrue(LoginUtil.hashAndSalt(PASSWORD).startsWith(LoginUtil.ARGON2_DIGEST + ":"));
         assertTrue(LoginUtil.hashAndSalt(PASSWORD.toCharArray()).startsWith(LoginUtil.ARGON2_DIGEST + ":"));
 
@@ -53,6 +61,32 @@ public class LegacyPasswordHashTest {
             assertTrue(account.passwordMatches(PASSWORD.toCharArray()), digest);
             assertFalse(account.passwordMatches("wrong".toCharArray()), digest);
         }
+    }
+
+    @Test
+    public void testNewPasswordSha256WhenArgon2Off() {
+        String argon2 = LoginUtil.hashAndSalt(PASSWORD);
+        LoginUtil.setArgon2Enabled(false);
+
+        String hashed = LoginUtil.hashAndSalt(PASSWORD.toCharArray());
+        String[] parts = hashed.split(":");
+        assertEquals(3, parts.length, hashed);
+        assertEquals(LoginUtil.SHA256_HASH_DIGEST, parts[0]);
+        assertEquals(LoginUtil.hash(LoginUtil.SHA256_HASH_DIGEST, PASSWORD, parts[1]), parts[2]);
+        assertTrue(LoginUtil.hashAndSalt(PASSWORD).startsWith(LoginUtil.SHA256_HASH_DIGEST + ":"));
+
+        Account account = new Account();
+        account.setPasswordChangeRequired(true);
+        account.setPasswordSalted(PASSWORD.toCharArray());
+        assertTrue(account.getPassword().startsWith(LoginUtil.SHA256_HASH_DIGEST + ":"));
+        assertTrue(account.passwordMatches(PASSWORD.toCharArray()));
+        assertFalse(account.passwordMatches("wrong".toCharArray()));
+        assertFalse(account.isPasswordChangeRequired());
+
+        // SHA-256 stays, Argon2id hashes stay verifiable
+        assertFalse(LoginUtil.needsRehash(account.getPassword()));
+        assertTrue(LoginUtil.matches(PASSWORD.toCharArray(), argon2));
+        assertFalse(LoginUtil.needsRehash(argon2));
     }
 
     @Test

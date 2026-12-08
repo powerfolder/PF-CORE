@@ -265,6 +265,29 @@ public class ConfigurationLoaderFileOnlyTest {
         }
     }
 
+    /**
+     * INT-2048: the switch of the password hash only comes from the node's own config file.
+     */
+    @Test
+    public void passwordHashSwitchOnlyFromTheOwnConfigFile() {
+        String key = "security.password.argon2";
+        assertTrue(ConfigurationLoader.isLocalOnly(key));
+        assertTrue(ConfigurationLoader.isFileOnly(key));
+        config.setProperty(SWITCH, "true");
+        config.setProperty(key, "true");
+
+        Properties pre = new Properties();
+        pre.setProperty(key, "false");
+        pre.setProperty(key + ConfigurationLoader.SUFFIX_OVERWRITE, "true");
+        ConfigurationLoader.mergeConfigs(pre, config, true);
+        assertEquals("true", config.getProperty(key));
+
+        ConfigurationLoader.processMessage(controller, new ConfigurationLoadRequest(key, "false", true, false));
+        assertEquals("true", config.getProperty(key));
+        assertFalse(ConfigurationLoader.acceptsFromCluster(controller,
+            new ConfigurationLoadRequest(key, "false", true, true), "node2"));
+    }
+
     @Test
     public void requestToStringWithoutValue() {
         String text = new ConfigurationLoadRequest("mail.smtp.password", SECRET, true, true).toString();

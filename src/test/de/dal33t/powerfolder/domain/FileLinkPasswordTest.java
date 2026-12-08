@@ -26,6 +26,7 @@ import de.dal33t.powerfolder.light.ServerInfo;
 import de.dal33t.powerfolder.message.clientserver.ShareLinkInfo;
 import de.dal33t.powerfolder.util.Base58;
 import de.dal33t.powerfolder.util.LoginUtil;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -52,6 +53,11 @@ public class FileLinkPasswordTest {
         password.setAccessible(true);
         password.set(link, "SHA-256:salt:" + LoginUtil.hash(LoginUtil.SHA256_HASH_DIGEST, "secret", "salt"));
         otherFolderFile = FileInfoFactory.lookupInstance(FolderInfoFactory.newTopFolder("Other"), "a.txt");
+    }
+
+    @AfterEach
+    public void tearDown() {
+        LoginUtil.setArgon2Enabled(true);
     }
 
     @Test
@@ -90,6 +96,26 @@ public class FileLinkPasswordTest {
     }
 
     /**
+     * INT-2048: with Argon2id switched off a new link password is salted SHA-256, an Argon2id one stays verifiable.
+     */
+    @Test
+    public void testLinkPasswordSha256WhenArgon2Off() throws Exception {
+        link.setPassword("argon");
+        assertTrue(storedPassword(link).startsWith(LoginUtil.ARGON2_DIGEST + ":"));
+
+        LoginUtil.setArgon2Enabled(false);
+        assertTrue(link.isCorrectPassword("argon"));
+        assertFalse(link.isCorrectPassword("secret"));
+
+        link.setPassword("changed");
+        assertTrue(storedPassword(link).startsWith(LoginUtil.SHA256_HASH_DIGEST + ":"), storedPassword(link));
+        assertTrue(link.isCorrectPassword("changed"));
+        assertFalse(link.isCorrectPassword("argon"));
+        assertEquals(ShareLinkInfo.PASSWORD_SET,
+            link.toShareLinkInfo(ServerInfo.newFederatedService("https://pf.example.com", null)).getPassword());
+    }
+
+    /**
      * INT-1989: A device gets the placeholder of a set password, never its hash - and the placeholder reads as a hash,
      * so a device sending it back unchanged keeps the password of the link.
      */
@@ -103,6 +129,12 @@ public class FileLinkPasswordTest {
         FileLink open = new FileLink(FileInfoFactory.lookupInstance(FolderInfoFactory.newTopFolder("Open"), "b.txt"),
             true);
         assertNull(open.toShareLinkInfo(serverInfo).getPassword(), "No password, no placeholder");
+    }
+
+    private static String storedPassword(FileLink fileLink) throws Exception {
+        Field password = FileLink.class.getDeclaredField("password");
+        password.setAccessible(true);
+        return (String) password.get(fileLink);
     }
 
     private static int verificationsOf(Runnable check) throws Exception {
