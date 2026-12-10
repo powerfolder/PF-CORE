@@ -1132,7 +1132,7 @@ public class Member extends PFComponent implements Comparable<Member> {
                 try {
                     sendMessage(message);
                 } catch (ConnectionException e) {
-                    shutdown();
+                    fileListNotSent(folder, e);
                     return null;
                 }
             }
@@ -1354,12 +1354,26 @@ public class Member extends PFComponent implements Comparable<Member> {
     }
 
     /**
-     * Helper method for sending messages on peer handler. Method waits for the
-     * sendmessagebuffer to get empty
+     * PFC-3678: A part-way file list is never left behind while connected, the reconnect re-syncs.
+     */
+    private void fileListNotSent(Folder folder, ConnectionException e) {
+        String msg = getNick() + ": File list of " + folder.getName() + " not sent, disconnecting. " + e;
+        if (isConnected()) {
+            logWarning(msg);
+        } else {
+            logFine(msg);
+        }
+        shutdown();
+    }
+
+    /**
+     * Helper method for sending messages on peer handler. Method waits until the
+     * messages queued before were sent
      *
      * @param message
      *            The message to send
      * @throws ConnectionException
+     *             also if earlier messages are still queued after {@link Constants#SEND_QUEUE_EMPTY_TIMEOUT} (PFC-3678)
      */
     public void sendMessage(Message message) throws ConnectionException {
         checkPeer();
@@ -1369,7 +1383,24 @@ public class Member extends PFComponent implements Comparable<Member> {
             return;
         }
         // wait for important messages to get send first
-        thisPeer.waitForEmptySendQueue();
+        if (!thisPeer.waitForEmptySendQueue() && thisPeer.isConnected()) {
+            String msg;
+            if (Thread.currentThread().isInterrupted()) {
+                msg = getNick() + ": Interrupted while waiting for the send queue, not sent: "
+                    + message.getClass().getSimpleName();
+                logFine(msg);
+            } else {
+                msg = getNick() + ": Earlier messages still queued after " + Constants.SEND_QUEUE_EMPTY_TIMEOUT
+                    + "s, not sent: " + message.getClass().getSimpleName();
+                // A slow client is its own problem, a busy server node concerns the cluster
+                if (isServer()) {
+                    logWarning(msg);
+                } else {
+                    logFine(msg);
+                }
+            }
+            throw new ConnectionException(msg).with(this);
+        }
 
         thisPeer = peer;
         if (thisPeer == null) {
@@ -1684,8 +1715,8 @@ public class Member extends PFComponent implements Comparable<Member> {
                                     try {
                                         sendMessage(filelistMsg);
                                     } catch (ConnectionException e) {
-                                        logFine("Unable to send new filelist of "
-                                            + targetFolder.getName() + ". " + e);
+                                        fileListNotSent(targetFolder, e);
+                                        break;
                                     }
                                 }
                             }

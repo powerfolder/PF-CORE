@@ -828,6 +828,12 @@ public enum ConfigurationEntry {
     NET_SOCKET_LAN_BUFFER_LIMIT("net.socket.lan.buffer.limit", 32 * 1024 * 1024),
 
     /**
+     * PFC-3678: Seconds a write to another server may stall before the connection is dropped and re-established.
+     * Only between servers, 0 = never.
+     */
+    NET_SERVER_WRITE_TIMEOUT_SECONDS("net.server.write.timeout.seconds", 120),
+
+    /**
      * Auto detect WAN speeds
      */
     TRANSFER_LIMIT_AUTODETECT("transfer.limit.autodetect", false),

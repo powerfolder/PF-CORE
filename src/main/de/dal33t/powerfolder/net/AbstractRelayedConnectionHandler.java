@@ -36,6 +36,7 @@ import java.net.InetSocketAddress;
 import java.util.Date;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -82,6 +83,9 @@ public abstract class AbstractRelayedConnectionHandler extends PFComponent
 
     // The send buffer
     private Queue<Message> messagesToSendQueue;
+    // PFC-3678: Messages put into / taken from the send queue so far
+    private final AtomicLong messagesQueued = new AtomicLong();
+    private final AtomicLong messagesTaken = new AtomicLong();
 
     private boolean started;
 
@@ -462,6 +466,7 @@ public abstract class AbstractRelayedConnectionHandler extends PFComponent
         senderSpawnLock.lock();
         try {
             messagesToSendQueue.offer(message);
+            messagesQueued.incrementAndGet();
             // size() walks the whole queue: count once per offer and never render the queue content.
             int queued = messagesToSendQueue.size();
             if (queued > Constants.WARN_MESSAGES_IN_SEND_QUEUE && isFine()) {
@@ -597,22 +602,7 @@ public abstract class AbstractRelayedConnectionHandler extends PFComponent
 
     @Override
     public boolean waitForEmptySendQueue() {
-        long waitedMS = 0;
-        int nMessage = messagesToSendQueue.size();
-        while (!messagesToSendQueue.isEmpty() && isConnected()) {
-            try {
-                synchronized (messagesToSendQueue) {
-                    messagesToSendQueue.wait(1);
-                }
-                waitedMS += 1;
-            } catch (InterruptedException e) {
-                break;
-            }
-        }
-        if (waitedMS > 0 && isFiner()) {
-            logFiner(getMember() + ": Waited " + waitedMS + "ms for empty send buffer. " + nMessage + " messages were in queue.");
-        }
-        return messagesToSendQueue.isEmpty();
+        return ConnectionHandler.awaitQueuedSent(this, messagesToSendQueue, messagesTaken, messagesQueued);
     }
 
     public boolean acceptHandshake() {
@@ -901,6 +891,9 @@ public abstract class AbstractRelayedConnectionHandler extends PFComponent
             while (true) {
                 senderSpawnLock.lock();
                 msg = messagesToSendQueue.poll();
+                if (msg != null) {
+                    messagesTaken.incrementAndGet();
+                }
                 synchronized (messagesToSendQueue) {
                     messagesToSendQueue.notifyAll();
                 }

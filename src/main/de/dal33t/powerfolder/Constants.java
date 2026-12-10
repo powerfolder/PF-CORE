@@ -249,6 +249,11 @@ public class Constants {
      */
     public static final long REQUEST_RESPONSE_TIMEOUT = 60;
 
+    /**
+     * PFC-3678: Seconds a synchronous send waits for the messages queued ahead of it, then it fails
+     */
+    public static final long SEND_QUEUE_EMPTY_TIMEOUT = 60;
+
     // Basic networking options ***********************************************
 
     /**
