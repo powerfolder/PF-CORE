@@ -3842,6 +3842,10 @@ public class Folder extends PFComponent {
     }
 
     private void initFileArchiver(int versions) {
+        if (archiver != null) {
+            // PFC-3679: what the archiver held in memory only, for the one replacing it
+            archiver.flush();
+        }
         if (currentInfo.isTopFolder() || !currentInfo.inheritsPermissions()) {
             archiver = ArchiveMode.FULL_BACKUP.getInstance(this);
         } else {
@@ -4044,6 +4048,7 @@ public class Folder extends PFComponent {
         if (dirty) {
             persist();
         }
+        flushFileArchiver();
         if (diskItemFilter.isDirty() && !checkIfDeviceDisconnected()) {
             diskItemFilter.savePatternsTo(getSystemSubDir().resolve(
                 DiskItemFilter.PATTERNS_FILENAME), true);
@@ -6210,6 +6215,16 @@ public class Folder extends PFComponent {
     }
 
     /**
+     * PFC-3679: Archiving a download keeps the archive size in memory - written here, outside the scan lock.
+     */
+    private void flushFileArchiver() {
+        FileArchiver arch = archiver;
+        if (arch != null) {
+            arch.flush();
+        }
+    }
+
+    /**
      * Persists settings to disk.
      */
     private void persist() {
@@ -8053,6 +8068,7 @@ public class Folder extends PFComponent {
             if (dirty) {
                 persist();
             }
+            flushFileArchiver();
             if (diskItemFilter.isDirty() && !checkIfDeviceDisconnected()) {
                 diskItemFilter.savePatternsTo(getSystemSubDir().resolve(
                     DiskItemFilter.PATTERNS_FILENAME), true);

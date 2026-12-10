@@ -197,4 +197,11 @@ public interface FileArchiver {
     List<FileInfo> maintainAndCleanup(Date cleanupDate,
         FileInfoDAO dao, FolderInfo folderInfo,
         AccountInfo myAccount);
+
+    /**
+     * PFC-3679: What archiving leaves for later, outside the scan lock: deletes the versions over the limit and writes
+     * the size. Called by the persister of the folder, on its shutdown and before its archiver is replaced.
+     */
+    default void flush() {
+    }
 }

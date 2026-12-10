@@ -960,6 +960,8 @@ public class ScanFolderTest extends ControllerTestCase {
 
         try (FileInputStream in = new FileInputStream(oldVersion.toFile())) {
             archiver.archive(newer, file, true);
+            // PFC-3679: the version limit is applied by the flush
+            archiver.flush();
         }
         List<FileInfo> versions = archiver.getArchivedFilesInfos(newer);
         assertTrue(versions.stream().anyMatch(v -> v.getVersion() == 1), versions.toString());

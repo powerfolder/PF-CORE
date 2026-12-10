@@ -117,6 +117,12 @@ public class SubFolderFileArchiverProxy implements FileArchiver {
         return 0;
     }
 
+    /** PFC-3679: trims what this subfolder archived, even after the top folder replaced its archiver. */
+    @Override
+    public void flush() {
+        delegate.flush();
+    }
+
     @Override
     public void purge(Folder folder, Account account) throws IOException {
         Reject.ifFalse(folder.getFileArchiver() == this, "Folder archive mismatch");

@@ -180,22 +180,28 @@ public class FileArchiverTest extends TwoControllerTestCase {
                 .resolve(fib.getRelativeName().replace(".", "_K_" + i + "."));
         }
 
+        // PFC-3679: versions over the limit are deleted by the flush of the persister
+        fb.getFileArchiver().flush();
         assertFalse(Files.exists(ver[0]));
         assertTrue(Files.exists(ver[1]));
 
         TestHelper.waitMilliSeconds(2100);
         modLisaFile(tl, fib);
+        fb.getFileArchiver().flush();
         assertFalse(Files.exists(ver[1]));
         assertTrue(Files.exists(ver[2]));
 
         fb.setArchiveVersions(5);
         modLisaFile(tl, fib);
+        fb.getFileArchiver().flush();
         assertTrue(Files.exists(ver[2]));
 
         modLisaFile(tl, fib);
+        fb.getFileArchiver().flush();
         assertTrue(Files.exists(ver[2]));
 
         modLisaFile(tl, fib);
+        fb.getFileArchiver().flush();
         assertFalse(Files.exists(ver[2]));
         assertTrue(Files.exists(ver[3]));
     }
@@ -229,6 +235,7 @@ public class FileArchiverTest extends TwoControllerTestCase {
                 .resolve(fib.getRelativeName().replace(".", "_K_" + i + "."));
         }
         assertEquals(0, fl.getFileArchiver().getSize());
+        fb.getFileArchiver().flush();
         assertFalse(Files.exists(ver[0]));
         assertFalse(Files.exists(ver[1]));
         assertTrue(Files.exists(ver[2]));

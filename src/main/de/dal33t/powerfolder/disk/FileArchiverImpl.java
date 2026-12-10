@@ -31,12 +31,13 @@ import de.dal33t.powerfolder.util.StreamUtils;
 import de.dal33t.powerfolder.util.Util;
 import org.apache.commons.io.FileUtils;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import java.nio.file.*;
@@ -87,10 +88,16 @@ public class FileArchiverImpl implements FileArchiver {
     private final SimpleCache<String, Boolean> anythingBelow =
         new SimpleCache<>(INDEX_LIFETIME_MS, TimeUnit.MILLISECONDS);
 
-    /*
-     * Cached size of this file archive.
-     */
+    /* PFC-3679: the size of this archive, null while unknown. Archiving changes it in memory only, flush() writes it -
+     * a rewrite of the Size file per version blocked the folder on slow storage. Both guarded by sizeLock.
+     * Lock order: this -> sizeFileLock -> sizeLock. */
+    private final Object sizeLock = new Object();
     private Long size;
+    private boolean sizeDirty;
+    // Serializes the writes of the Size file, so an older figure never overwrites a newer one
+    private final Object sizeFileLock = new Object();
+    // PFC-3679: (directory, name) of archived files that may have versions over the limit - dropped by flush()
+    private final Set<Map.Entry<Path, String>> toTrim = ConcurrentHashMap.newKeySet();
 
     /**
      * Constructs a new FileArchiver which stores backups in the given
@@ -151,8 +158,6 @@ public class FileArchiverImpl implements FileArchiver {
             return;
         }
 
-        Long oldSize = size;
-
         try {
             if (Files.notExists(target.getParent())) {
                 Files.createDirectories(target.getParent());
@@ -170,9 +175,7 @@ public class FileArchiverImpl implements FileArchiver {
                     // // PFS-1794: Replace existing target file atomically.
                     Files.move(source, target,
                             StandardCopyOption.REPLACE_EXISTING);
-                    if (size != null && Files.exists(target)) {
-                        size += Files.size(target);
-                    }
+                    addSizeOf(target);
                 } catch (IOException ioe) {
                     if (ioe.getMessage().toLowerCase().contains("too long") || FileProblemHelper.isTooLong(target.getFileName().toString())) {
                         log.warning("Failed to archive " + source + ": " + ioe.getMessage());
@@ -190,9 +193,7 @@ public class FileArchiverImpl implements FileArchiver {
                 // Preserve last modification date.
                 Files.setLastModifiedTime(target,
                         FileTime.fromMillis(lastModified));
-                if (size != null && Files.exists(target)) {
-                    size += Files.size(target);
-                }
+                addSizeOf(target);
             }
 
             if (log.isLoggable(Level.FINE)) {
@@ -202,13 +203,9 @@ public class FileArchiverImpl implements FileArchiver {
 
             writeMeta(target, fileInfo);
 
-            // Success, now check if we have to remove a file
-            List<Path> list = getArchivedFiles(target.getParent(),
-                    fileInfo.getFilenameOnly());
-            checkArchivedFile(list);
-
-            if (oldSize != null && size != null && oldSize.longValue() != size.longValue()) {
-                saveSize();
+            // PFC-3679: versions over the limit are listed and deleted by flush(), outside the scan lock of the folder
+            if (versionsPerFile >= 0) {
+                toTrim.add(new AbstractMap.SimpleImmutableEntry<>(target.getParent(), fileInfo.getFilenameOnly()));
             }
         } else {
             throw new IOException("Failed to create directory: "
@@ -230,9 +227,6 @@ public class FileArchiverImpl implements FileArchiver {
     public void moveVersions(String fromPath, FileArchiver target, String toPath) {
         Reject.ifNull(target, "target");
         forget();
-        if (target instanceof FileArchiverImpl) {
-            ((FileArchiverImpl) target).forget();
-        }
         final Path from = versionsDirectory(fromPath);
         final Path to = target.versionsDirectory(toPath);
         if (!Files.isDirectory(from) || from.equals(to)) {
@@ -276,11 +270,12 @@ public class FileArchiverImpl implements FileArchiver {
         } catch (IOException e) {
             log.log(Level.WARNING, "Unable to move archived versions from " + from + " to " + to + ". " + e, e);
         }
-        sizeChanged();
-        try {
-            Files.deleteIfExists(target.versionsDirectory("").resolve(SIZE_INFO_FILE));
-        } catch (IOException e) {
-            log.warning("Unable to delete the size file of " + target.versionsDirectory("") + ". " + e);
+        forgetSize();
+        // The target is the archive of the folder carrying the tree - a subfolder proxy has no Size file of its own
+        if (target instanceof FileArchiverImpl) {
+            FileArchiverImpl targetArchive = (FileArchiverImpl) target;
+            targetArchive.forget();
+            targetArchive.forgetSize();
         }
         if (moved[0] > 0) {
             log.info("Moved " + moved[0] + " archived versions from " + from + " to " + to);
@@ -381,14 +376,12 @@ public class FileArchiverImpl implements FileArchiver {
         return m.matches() ? m.group(1) + m.group(2) : null;
     }
 
-    private synchronized void sizeChanged() {
-        size = null;
-        saveSize();
+    /** The size is unknown from now on, {@link #getSize()} counts again - after a count running now. */
+    private synchronized void forgetSize() {
+        setSizeAndSave(null);
     }
 
-    private void checkArchivedFile(Collection<Path> versions)
-            throws IOException {
-
+    private void checkArchivedFile(Collection<Path> versions) {
         assert versions != null;
         if (versionsPerFile < 0) {
             // Unlimited. Don't check
@@ -402,28 +395,25 @@ public class FileArchiverImpl implements FileArchiver {
         Path[] versionArray = versions.toArray(new Path[0]);
         Arrays.sort(versionArray, VERSION_COMPARATOR);
         int toDelete = versionArray.length - versionsPerFile;
-        Long oldSize = size;
         for (int i = 0; i < toDelete; i++) {
             Path f = versionArray[i];
             /* PFC-3663: an old version that cannot be deleted (locked, read-only) stays - throwing here aborted the
              * archiving of a completed download after the live file was gone. The newest versions are never touched,
              * the one just archived is what a failed download is put back from. */
             try {
-                long len = Files.size(f);
+                // PFC-3679: no stat while the size is unknown anyway
+                long len = isSizeKnown() ? Files.size(f) : 0L;
                 Files.delete(f);
                 deleteMetaIfExists(f);
-                if (size != null) {
-                    size -= len;
-                }
+                addToSize(-len);
                 if (log.isLoggable(Level.FINE)) {
                     log.fine("checkArchivedFile: Deleted archived file " + f);
                 }
+            } catch (NoSuchFileException e) {
+                // Deleted meanwhile, e.g. by the nightly maintenance
             } catch (IOException ioe) {
                 log.warning(f + ": Old version not deleted. " + ioe);
             }
-        }
-        if (!Objects.equals(oldSize, size)) {
-            saveSize();
         }
     }
 
@@ -619,6 +609,8 @@ public class FileArchiverImpl implements FileArchiver {
                     ret.add(file);
                 }
             }
+        } catch (NoSuchFileException | NotDirectoryException e) {
+            // No versions in this directory
         } catch (IOException ioe) {
             log.warning(ioe.toString());
         }
@@ -680,15 +672,7 @@ public class FileArchiverImpl implements FileArchiver {
     @Override
     public List<FileInfo> getArchivedFilesInfos(FileInfo fileInfo) {
         Reject.ifNull(fileInfo, "FileInfo is null");
-        // Find archive subdirectory.
-        Path subdirectory = PathUtils.buildFileFromRelativeName(
-                archiveDirectory,
-                FileInfoFactory.encodeIllegalChars(fileInfo.getRelativeName()))
-                .getParent();
-        if (Files.notExists(subdirectory)) {
-            return Collections.emptyList();
-        }
-
+        // PFC-3679: a missing archive subdirectory lists empty, no stat before
         Path target = getArchiveTarget(fileInfo);
         List<Path> archivedFiles = getArchivedFiles(target.getParent(), fileInfo.getFilenameOnly());
         if (archivedFiles == null || archivedFiles.size() == 0) {
@@ -875,19 +859,101 @@ public class FileArchiverImpl implements FileArchiver {
 
     @Override
     public synchronized long getSize() {
-        Long thisSize = size;
-        /* PFC-3633: a missing Size file means somebody moved versions in or out behind this archiver's
-         * back (moveVersions of another archiver) - the cached number is stale, count again. */
+        Long thisSize = currentSize();
+        /* PFC-3633: a missing Size file - deleted from outside, or not written yet (new archive directory, failed
+         * write): counting again is always right. */
         if (thisSize != null && Files.notExists(archiveDirectory.resolve(SIZE_INFO_FILE))) {
             thisSize = null;
         }
         if (thisSize == null) {
             long s = calculateUserPayloadSize(archiveDirectory);
-            size = s;
+            setSizeAndSave(s);
             thisSize = s;
-            saveSize();
         }
         return thisSize;
+    }
+
+    /**
+     * PFC-3679: Deletes the versions over the limit of the files archived since the last flush, then writes the size
+     * changed since the last write. Versions moved in or out reset the figure directly ({@link #moveVersions}).
+     */
+    @Override
+    public void flush() {
+        trimVersions();
+        synchronized (sizeFileLock) {
+            Long toWrite;
+            synchronized (sizeLock) {
+                if (!sizeDirty) {
+                    return;
+                }
+                sizeDirty = false;
+                toWrite = size;
+            }
+            if (toWrite != null && !writeSizeFile(toWrite)) {
+                synchronized (sizeLock) {
+                    sizeDirty = true;
+                }
+            }
+        }
+    }
+
+    /** PFC-3679: The version limit for the files archived since the last flush - kept while versions are unlimited. */
+    private void trimVersions() {
+        if (toTrim.isEmpty() || versionsPerFile < 0) {
+            return;
+        }
+        for (Iterator<Map.Entry<Path, String>> it = toTrim.iterator(); it.hasNext(); ) {
+            Map.Entry<Path, String> archived = it.next();
+            it.remove();
+            checkArchivedFile(getArchivedFiles(archived.getKey(), archived.getValue()));
+        }
+        forget();
+    }
+
+    private Long currentSize() {
+        synchronized (sizeLock) {
+            return size;
+        }
+    }
+
+    private boolean isSizeKnown() {
+        return currentSize() != null;
+    }
+
+    /** Changes a known size in memory, {@link #flush()} writes it. An unknown size stays unknown. */
+    private void addToSize(long delta) {
+        if (delta == 0) {
+            return;
+        }
+        synchronized (sizeLock) {
+            if (size != null) {
+                size += delta;
+                sizeDirty = true;
+            }
+        }
+    }
+
+    private void addSizeOf(Path version) {
+        if (!isSizeKnown()) {
+            return;
+        }
+        try {
+            addToSize(Files.size(version));
+        } catch (IOException e) {
+            // Gone already: nothing to count
+            log.fine(version + ": Size not read. " + e);
+        }
+    }
+
+    /** Sets the size and writes it right away - for the rare changes outside archiving. */
+    private void setSizeAndSave(Long newSize) {
+        synchronized (sizeFileLock) {
+            synchronized (sizeLock) {
+                size = newSize;
+                sizeDirty = false;
+            }
+            writeSizeFile(newSize);
+        }
     }
 
     private static long calculateUserPayloadSize(Path dir) {
@@ -924,9 +990,10 @@ public class FileArchiverImpl implements FileArchiver {
         Reject.ifFalse(folder.getFileArchiver() == this, "Folder archive mismatch");
         forget();
 
-        long freedSpace = size != null ? size : 0L;
+        Long sizeBefore = currentSize();
+        long freedSpace = sizeBefore != null ? sizeBefore : 0L;
         purge0(archiveDirectory);
-        size = 0L; saveSize();
+        setSizeAndSave(0L);
 
         folder.fireArchivePurged();
 
@@ -963,12 +1030,12 @@ public class FileArchiverImpl implements FileArchiver {
                 deleteMetaIfExists(archivedFile);
             }
         }
-        if (!purgedSubdirs && size != null) {
-            size -= freedSpace;
+        if (purgedSubdirs) {
+            forgetSize();
         } else {
-            size = null;
+            addToSize(-freedSpace);
+            flush();
         }
-        saveSize();
 
         folder.fireArchivePurged();
         String logMessage =
@@ -1024,9 +1091,6 @@ public class FileArchiverImpl implements FileArchiver {
 
     private FileInfo readMeta(Path archivedFile) {
         Path metaFile = metaPathFor(archivedFile);
-        if (!Files.exists(metaFile)) {
-            return null;
-        }
         // INT-1979/INT-1880/INT-1990: The archive lies in the folder - its metadata is read as a FileInfo only
         try (ObjectInputStream in = LookAheadObjectInputStream.openFile(metaFile, META_CLASSES)) {
             Object value = in.readObject();
@@ -1035,6 +1099,9 @@ public class FileArchiverImpl implements FileArchiver {
             }
             log.warning("Archive metadata at " + metaFile
                     + " is not a FileInfo, ignoring: " + value);
+        } catch (NoSuchFileException e) {
+            // PFC-3679: no metadata, without a stat of its own before every read
+            return null;
         } catch (IOException | ClassNotFoundException e) {
             log.warning("Unable to read archive metadata at " + metaFile + ": " + e);
         }
@@ -1051,26 +1118,48 @@ public class FileArchiverImpl implements FileArchiver {
         }
     }
 
-    private void saveSize() {
+    /**
+     * Writes the size, or deletes the Size file for an unknown one. PFC-3679: a new file moved over the old one - a
+     * crash leaves either the old or the new figure, never a broken one.
+     *
+     * @return false if the size could not be written
+     */
+    private boolean writeSizeFile(Long value) {
         Path sizeFile = archiveDirectory.resolve(SIZE_INFO_FILE);
-        if (size == null) {
+        if (value == null) {
             try {
                 Files.deleteIfExists(sizeFile);
             } catch (IOException e) {
-                log.warning("Unable to delete " + sizeFile + ". " + e);
+                log.warning(sizeFile + ": Unable to delete. " + e);
             }
-            return;
+            return true;
         }
-        // Archiving a version creates the directory - the size alone must not bring back one deleted with its folder
+        // Archiving a version creates the directory - the size alone must not bring back one deleted with its folder.
+        // The figure stays in memory, the next archived version writes it.
         if (Files.notExists(archiveDirectory)) {
-            return;
+            return true;
         }
-        ByteArrayInputStream bin = new ByteArrayInputStream(String.valueOf(size).getBytes());
+        // Ends like the meta files: ignored when counting and walking the archive
+        Path tempFile = archiveDirectory.resolve(SIZE_INFO_FILE + META_WRITING_SUFFIX);
         try {
-            PathUtils.copyFromStreamToFile(bin, sizeFile);
-            PathUtils.setAttributesOnWindows(sizeFile, true, true);
+            // A hidden leftover of a crash is not overwritable on Windows
+            Files.deleteIfExists(tempFile);
+            Files.write(tempFile, String.valueOf(value).getBytes(StandardCharsets.US_ASCII));
+            PathUtils.setAttributesOnWindows(tempFile, true, true);
+            try {
+                Files.move(tempFile, sizeFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tempFile, sizeFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
         } catch (IOException e) {
-            log.fine("Unable to store size of archive to " + sizeFile);
+            log.fine(sizeFile + ": Unable to store size of archive. " + e);
+            try {
+                Files.deleteIfExists(tempFile);
+            } catch (IOException ignored) {
+                // Overwritten by the next write
+            }
+            return false;
         }
     }
 
@@ -1094,8 +1183,7 @@ public class FileArchiverImpl implements FileArchiver {
         forget();
         List<FileInfo> lostFileInfos = new ArrayList<>();
         if (Files.notExists(archiveDirectory)) {
-            size = 0L;
-            saveSize();
+            setSizeAndSave(0L);
             return lostFileInfos;
         }
         
@@ -1136,9 +1224,8 @@ public class FileArchiverImpl implements FileArchiver {
         // Files without _K_n not relocated above (no misplaced marker, or the target existed) age out like versions
         cleanupOldVersions(unversioned, cleanupDate);
 
-        size = calculatedSize[0];
-        saveSize();
-        
+        setSizeAndSave(calculatedSize[0]);
+
         return lostFileInfos;
     }
 
@@ -1261,11 +1348,7 @@ public class FileArchiverImpl implements FileArchiver {
     }
 
     private void enforceVersionLimits(Collection<Path> versions) {
-        try {
-            checkArchivedFile(versions);
-        } catch (IOException e) {
-            log.log(Level.WARNING, "Failed to check " + versions, e);
-        }
+        checkArchivedFile(versions);
     }
 
     private void cleanupOldVersions(Collection<Path> versions, Date cleanupDate) {
