@@ -528,25 +528,14 @@ public abstract class AbstractUDTSocketConnectionHandler extends PFComponent
         senderSpawnLock.lock();
         try {
             messagesToSendQueue.offer(message);
-            if (messagesToSendQueue
-                .size() > Constants.WARN_MESSAGES_IN_SEND_QUEUE
-                && isWarning())
-            {
-                String msg = "Many messages in send queue: "
-                    + messagesToSendQueue.size() + ": " + messagesToSendQueue;
-                if (msg.length() > 300) {
-                    msg = msg.substring(0, 300);
-                    msg += "...";
-                }
-                logFine(msg);
+            // size() walks the whole queue: count once per offer and never render the queue content.
+            int queued = messagesToSendQueue.size();
+            if (queued > Constants.WARN_MESSAGES_IN_SEND_QUEUE && isFine()) {
+                logFine("Many messages in send queue: " + queued);
             }
             // PFC-2591/PFC-2742: Start
-            if (messagesToSendQueue
-                .size() > Constants.MAX_MESSAGES_IN_SEND_QUEUE)
-            {
-                String msg = "Disconnecting " + getIdentity()
-                    + ": Too many messages in send queue: "
-                    + messagesToSendQueue.size();
+            if (queued > Constants.MAX_MESSAGES_IN_SEND_QUEUE) {
+                String msg = "Disconnecting " + getIdentity() + ": Too many messages in send queue: " + queued;
                 logWarning(msg);
                 Runnable shutdownWithMember = new Runnable() {
                     @Override
@@ -823,8 +812,9 @@ public abstract class AbstractUDTSocketConnectionHandler extends PFComponent
 
             if (!isConnected()) {
                 // Client disconnected, stop
-                logFine("Peer disconnected while sender got active. Msgs in queue: "
-                    + messagesToSendQueue.size() + ": " + messagesToSendQueue);
+                if (isFine()) {
+                    logFine("Peer disconnected while sender got active. Msgs in queue: " + messagesToSendQueue.size());
+                }
                 return;
             }
 
