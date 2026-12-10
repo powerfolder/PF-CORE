@@ -18,6 +18,13 @@
  */
 package de.dal33t.powerfolder.disk;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 
 import de.dal33t.powerfolder.disk.dao.FileInfoDAO;
@@ -109,5 +116,64 @@ public class FileInfoDAOHashTest extends FileInfoDAOTestCase {
         found = dao.findNewestByOID(testID, domains);
         assertNotNull(found);
         testAssertEquals(fInfoWithID_2, found);
+    }
+
+    /**
+     * PFC-3676: Domains are created lock-free. Threads racing on the first access of a domain must all end up in
+     * the same domain - a second, lost domain would swallow their stores.
+     */
+    @Test
+    public void testConcurrentStoreAndFindAcrossDomains() throws Exception {
+        int nThreads = 16;
+        int nDomains = 4;
+        int nFiles = 500;
+        ExecutorService executor = Executors.newFixedThreadPool(nThreads);
+        try {
+            CountDownLatch start = new CountDownLatch(1);
+            List<Future<Integer>> results = new ArrayList<>();
+            for (int t = 0; t < nThreads; t++) {
+                String domain = "domain-" + (t % nDomains);
+                String name = "thread-" + t;
+                results.add(executor.submit(() -> {
+                    start.await();
+                    int found = 0;
+                    for (int i = 0; i < nFiles; i++) {
+                        FileInfo fInfo = createRandomFileInfo(i, name);
+                        dao.store(domain, fInfo);
+                        if (dao.find(fInfo, domain) != null) {
+                            found++;
+                        }
+                    }
+                    return found;
+                }));
+            }
+            start.countDown();
+            for (Future<Integer> result : results) {
+                assertEquals(nFiles, result.get(60, TimeUnit.SECONDS).intValue());
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+        assertTrue(executor.awaitTermination(10, TimeUnit.SECONDS));
+        int filesPerDomain = nThreads / nDomains * nFiles;
+        for (int d = 0; d < nDomains; d++) {
+            assertEquals(filesPerDomain, dao.count("domain-" + d, true, false), "Lost stores in domain-" + d);
+        }
+    }
+
+    /**
+     * PFC-3676: deleteDomain keeps its semantics - a new initial size leaves an empty domain, zero removes it.
+     */
+    @Test
+    public void testDeleteDomainKeepsReplaceAndRemove() {
+        dao.store("other", createRandomFileInfo(1, "file"));
+        assertTrue(dao.hasDomainWithFiles("other"));
+        dao.deleteDomain("other", 10);
+        assertFalse(dao.hasDomainWithFiles("other"));
+        assertEquals(0, dao.count("other", true, false));
+        dao.store("other", createRandomFileInfo(2, "file"));
+        assertEquals(1, dao.count("other", true, false));
+        dao.deleteDomain("other", 0);
+        assertFalse(dao.hasDomainWithFiles("other"));
     }
 }

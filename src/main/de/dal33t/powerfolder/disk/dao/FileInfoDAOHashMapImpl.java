@@ -92,12 +92,14 @@ public class FileInfoDAOHashMapImpl extends Loggable implements FileInfoDAO {
         if (isFiner()) {
             logFiner("Deleting domain " + domain + ". newInitialSize=" + newInitialSize);
         }
-        domains.remove(theDomain);
         if (newInitialSize > 0) {
+            // One put replaces the domain - same result as remove + put, without the gap in between.
             domains.put(theDomain, new Domain(newInitialSize));
             if (isFiner()) {
                 logFiner("Created new domain (" + theDomain + ") with initial capacity " + newInitialSize);
             }
+        } else {
+            domains.remove(theDomain);
         }
     }
 
@@ -370,18 +372,17 @@ public class FileInfoDAOHashMapImpl extends Loggable implements FileInfoDAO {
 
     private Domain getDomain(String domain) {
         String theDomain = StringUtils.isBlank(domain) ? selfDomain : domain;
-        synchronized (domains) {
-            Domain d = domains.get(theDomain);
-            if (d != null) {
-                return d;
-            }
-            if (isFiner()) {
-                logFiner("Domain '" + theDomain + "' created");
-            }
-            d = new Domain(500);
-            domains.put(theDomain, d);
+        // Lock-free fast path: the domain nearly always exists, and every find() lands here.
+        Domain d = domains.get(theDomain);
+        if (d != null) {
             return d;
         }
+        return domains.computeIfAbsent(theDomain, key -> {
+            if (isFiner()) {
+                logFiner("Domain '" + key + "' created");
+            }
+            return new Domain(500);
+        });
     }
 
     /*
