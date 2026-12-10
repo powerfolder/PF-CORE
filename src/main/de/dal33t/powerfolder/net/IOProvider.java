@@ -315,6 +315,12 @@ public class IOProvider extends PFComponent {
         }
 
         private boolean checkIfOk(ConnectionHandler conHan) {
+            // PFC-3678: write timeout between servers
+            if (conHan instanceof AbstractSocketConnectionHandler
+                && !((AbstractSocketConnectionHandler) conHan).checkServerWriteStall())
+            {
+                return false;
+            }
             boolean newPing;
             Date lastKeepaliveMessage = conHan.getLastKeepaliveMessageTime();
             if (lastKeepaliveMessage == null) {

@@ -158,7 +158,8 @@ public class D2DSocketConnectionHandler extends AbstractSocketConnectionHandler
         this.senderSpawnLock = new ReentrantLock();
 
         try {
-            out = new LimitedOutputStream(getController().getTransferManager().getOutputLimiter(this), socket.getOutputStream());
+            out = new LimitedOutputStream(getController().getTransferManager().getOutputLimiter(this),
+                stallTracked(socket.getOutputStream()));
             in = new LimitedInputStream(getController().getTransferManager().getInputLimiter(this), socket.getInputStream());
             // Start receiver
             getController().getIOProvider().startIO(new D2DSocketConnectionHandler.Receiver());

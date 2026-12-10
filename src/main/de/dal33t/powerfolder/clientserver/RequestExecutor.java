@@ -78,9 +78,10 @@ public class RequestExecutor extends PFComponent {
         // Listen to receive the response
         getController().getNodeManager().addNodeManagerListener(discoListener);
         node.addMessageListener(messageListener);
-        node.sendMessage(request);
 
         try {
+            // PFC-3678: inside the try, a failed send must remove the listeners as well
+            node.sendMessage(request);
             waitForResponse(Constants.REQUEST_RESPONSE_TIMEOUT);
 
             if (response == null) {

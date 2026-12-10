@@ -19,12 +19,18 @@
 */
 package de.dal33t.powerfolder.net;
 
+import de.dal33t.powerfolder.Constants;
 import de.dal33t.powerfolder.Member;
 import de.dal33t.powerfolder.message.Identity;
 import de.dal33t.powerfolder.message.Message;
 
 import java.net.InetSocketAddress;
 import java.util.Date;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  * Base interface for all connection handlers doing basic I/O communication.
@@ -69,11 +75,58 @@ public interface ConnectionHandler {
     boolean acceptIdentity(Member node);
 
     /**
-     * Waits for the send queue to get empty
+     * Waits until the messages queued before this call left the send queue, at most
+     * {@link Constants#SEND_QUEUE_EMPTY_TIMEOUT} seconds; later messages do not prolong the wait (PFC-3678).
      *
-     * @return if the queue is empty now
+     * @return true if they left the queue, false after the timeout, an interrupt or a disconnect
      */
     boolean waitForEmptySendQueue();
+
+    /**
+     * PFC-3678: {@link #waitForEmptySendQueue()} of a handler that counts its queued and taken messages. The sender
+     * must count a taken message, then {@code notifyAll()} on {@code monitor}.
+     *
+     * @param taken messages taken from the send queue so far
+     * @param queued messages put into the send queue so far
+     */
+    static boolean awaitQueuedSent(ConnectionHandler handler, Object monitor, AtomicLong taken, AtomicLong queued) {
+        long start = System.currentTimeMillis();
+        boolean sent = awaitTaken(monitor, taken, queued.get(), handler::isConnected,
+            Constants.SEND_QUEUE_EMPTY_TIMEOUT * 1000L);
+        long waitedMS = System.currentTimeMillis() - start;
+        Logger log = Logger.getLogger(handler.getClass().getName());
+        if (waitedMS > 0 && log.isLoggable(Level.FINER)) {
+            log.finer(handler.getMember() + ": Waited " + waitedMS + "ms for the send queue, sent: " + sent);
+        }
+        return sent;
+    }
+
+    /**
+     * PFC-3678: Waits until {@code taken} reached {@code target}, the connection is gone or the timeout elapsed.
+     *
+     * @return true if {@code taken} reached {@code target}
+     */
+    static boolean awaitTaken(Object monitor, AtomicLong taken, long target, BooleanSupplier connected,
+        long timeoutMS)
+    {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMS);
+        synchronized (monitor) {
+            while (taken.get() < target && connected.getAsBoolean()) {
+                long leftMS = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+                if (leftMS <= 0) {
+                    break;
+                }
+                try {
+                    // Bounded: a disconnect does not always notify
+                    monitor.wait(Math.min(leftMS, 1000L));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            return taken.get() >= target;
+        }
+    }
 
     /**
      * Callback method from <code>#Member.completeHandshake()</code>. Called

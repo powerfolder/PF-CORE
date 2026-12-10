@@ -31,6 +31,7 @@ import java.net.*;
 import java.util.Date;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.logging.Level;
@@ -66,6 +67,9 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
 
     // The send buffer
     protected Queue<Message> messagesToSendQueue;
+    // PFC-3678: Messages put into / taken from the send queue so far
+    private final AtomicLong messagesQueued = new AtomicLong();
+    private final AtomicLong messagesTaken = new AtomicLong();
 
     protected boolean started;
     // Flag if client is on lan
@@ -76,6 +80,9 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
     protected final Object identityAcceptWaiter = new Object();
     // Lock for sending message
     private final Object sendLock = new Object();
+    // PFC-3678: Start of the socket write of the current slice, 0 = none
+    private volatile long sliceWriteSince;
+    private static final int WRITE_SLICE_BYTES = 64 * 1024;
 
     /**
      * The current active sender.
@@ -197,7 +204,7 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
 
         try {
             out = new LimitedOutputStream(getController().getTransferManager()
-                .getOutputLimiter(this), socket.getOutputStream());
+                .getOutputLimiter(this), stallTracked(socket.getOutputStream()));
 
             in = new LimitedInputStream(getController().getTransferManager()
                 .getInputLimiter(this), socket.getInputStream());
@@ -398,7 +405,8 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
      * Between two nodes of a cluster the same limit IS the damage: a mount wave queues one message
      * per folder, and cutting the link over it throws the whole tree away. The node reconnects,
      * mounts the tree again and fills the queue again, which is the loop seen in production. What
-     * fills the queue there is work the cluster owes itself, so it is allowed to queue up.
+     * fills the queue there is work the cluster owes itself, so it is allowed to queue up. A peer that
+     * stops reading is dropped by the write timeout instead (PFC-3678, {@link #checkServerWriteStall()}).
      *
      * @return true when this node and the node at the other end are both servers
      */
@@ -408,6 +416,83 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
             && getController().getMySelf().isServer();
     }
 
+    /**
+     * PFC-3678: Between servers a peer that stops reading blocks the sender for good: a socket write has no
+     * timeout. Drops a connection whose write stalls, the nodes reconnect and re-sync. Called periodically by the
+     * keep-alive check.
+     *
+     * @return false if the connection was dropped
+     */
+    boolean checkServerWriteStall() {
+        if (!started || !isServerToServer()) {
+            return true;
+        }
+        long since = sliceWriteSince;
+        long now = System.currentTimeMillis();
+        long timeoutMS = 1000L * ConfigurationEntry.NET_SERVER_WRITE_TIMEOUT_SECONDS.getValueInt(getController());
+        if (!isStalled(since, now, timeoutMS)) {
+            return true;
+        }
+        logWarning(getMember() + ": Write stalled for " + (now - since) / 1000 + "s, dropping connection to re-sync");
+        try {
+            // Unblocks the stalled write right away, the shutdown follows
+            socket.close();
+        } catch (IOException ignore) {
+            // Closed anyway
+        }
+        getController().getIOProvider().startIO(this::shutdownWithMember);
+        return false;
+    }
+
+    /**
+     * PFC-3678: Whether the socket write of one slice runs longer than the timeout.
+     *
+     * @param sliceWriteSince start of the socket write in progress, 0 = none
+     * @param timeoutMS 0 = no timeout
+     */
+    static boolean isStalled(long sliceWriteSince, long now, long timeoutMS) {
+        return timeoutMS > 0 && sliceWriteSince > 0 && now - sliceWriteSince > timeoutMS;
+    }
+
+    /**
+     * PFC-3678: Writes to the socket in slices and stamps each one, so a stall is told from a long message. A
+     * bandwidth limiter on top waits outside of it.
+     *
+     * @param socketOut the output stream of the socket
+     * @return the stream to put the bandwidth limiter on
+     */
+    protected OutputStream stallTracked(OutputStream socketOut) {
+        return new FilterOutputStream(socketOut) {
+            @Override
+            public void write(int b) throws IOException {
+                sliceWriteSince = System.currentTimeMillis();
+                try {
+                    out.write(b);
+                } finally {
+                    sliceWriteSince = 0;
+                }
+            }
+
+            @Override
+            public void write(byte[] b, int off, int len) throws IOException {
+                try {
+                    while (len > 0) {
+                        int slice = Math.min(len, WRITE_SLICE_BYTES);
+                        sliceWriteSince = System.currentTimeMillis();
+                        out.write(b, off, slice);
+                        off += slice;
+                        len -= slice;
+                    }
+                } finally {
+                    sliceWriteSince = 0;
+                }
+            }
+        };
+    }
+
+    long getSliceWriteSince() {
+        return sliceWriteSince;
+    }
     @Override
     public Date getLastKeepaliveMessageTime() {
         return lastKeepaliveMessage;
@@ -555,6 +640,7 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
         senderSpawnLock.lock();
         try {
             messagesToSendQueue.offer(message);
+            messagesQueued.incrementAndGet();
             // size() walks the whole queue: count only when the count is used, never render the queue content.
             boolean capped = !isServerToServer();
             boolean fine = isFine();
@@ -706,22 +792,7 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
 
     @Override
     public boolean waitForEmptySendQueue() {
-        long waitedMS = 0;
-        int nMessage = messagesToSendQueue.size();
-        while (!messagesToSendQueue.isEmpty() && isConnected()) {
-            try {
-                synchronized (messagesToSendQueue) {
-                    messagesToSendQueue.wait(1);
-                }
-                waitedMS += 1;
-            } catch (InterruptedException e) {
-                break;
-            }
-        }
-        if (waitedMS > 0 && isFiner()) {
-            logFiner(getMember() + ": Waited " + waitedMS + "ms for empty send buffer. " + nMessage + " messages were in queue.");
-        }
-        return messagesToSendQueue.isEmpty();
+        return ConnectionHandler.awaitQueuedSent(this, messagesToSendQueue, messagesTaken, messagesQueued);
     }
 
     /**
@@ -877,6 +948,9 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
             while (true) {
                 senderSpawnLock.lock();
                 msg = messagesToSendQueue.poll();
+                if (msg != null) {
+                    messagesTaken.incrementAndGet();
+                }
                 synchronized (messagesToSendQueue) {
                     messagesToSendQueue.notifyAll();
                 }
