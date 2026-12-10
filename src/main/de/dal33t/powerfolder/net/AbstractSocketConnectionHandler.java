@@ -555,23 +555,16 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
         senderSpawnLock.lock();
         try {
             messagesToSendQueue.offer(message);
-            if (messagesToSendQueue
-                .size() > Constants.WARN_MESSAGES_IN_SEND_QUEUE
-                && isWarning())
-            {
-                String msg = "Many messages in send queue: "
-                    + messagesToSendQueue.size() + ": " + messagesToSendQueue;
-                if (msg.length() > 300) {
-                    msg = msg.substring(0, 300);
-                    msg += "...";
-                }
-                logFine(msg);
+            // size() walks the whole queue: count only when the count is used, never render the queue content.
+            boolean capped = !isServerToServer();
+            boolean fine = isFine();
+            int queued = capped || fine ? messagesToSendQueue.size() : 0;
+            if (fine && queued > Constants.WARN_MESSAGES_IN_SEND_QUEUE) {
+                logFine("Many messages in send queue: " + queued);
             }
             // PFC-2591/PFC-2742: Start
-            if (messagesToSendQueue.size() > Constants.MAX_MESSAGES_IN_SEND_QUEUE && !isServerToServer()) {
-                String msg = "Disconnecting " + getIdentity()
-                    + ": Too many messages in send queue: "
-                    + messagesToSendQueue.size();
+            if (capped && queued > Constants.MAX_MESSAGES_IN_SEND_QUEUE) {
+                String msg = "Disconnecting " + getIdentity() + ": Too many messages in send queue: " + queued;
                 logWarning(msg);
                 Runnable shutdownWithMember = new Runnable() {
                     @Override
@@ -875,10 +868,7 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
             if (!isConnected()) {
                 // Client disconnected, stop
                 if (isFiner()) {
-                    logFiner("Peer disconnected while sender got active. Msgs in queue: "
-                        + messagesToSendQueue.size()
-                        + ": "
-                        + messagesToSendQueue);
+                    logFiner("Peer disconnected while sender got active. Msgs in queue: " + messagesToSendQueue.size());
                 }
                 return;
             }
