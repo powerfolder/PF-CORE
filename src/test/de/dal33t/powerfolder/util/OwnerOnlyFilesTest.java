@@ -57,6 +57,14 @@ public class OwnerOnlyFilesTest {
     @TempDir
     Path dir;
 
+    /** PFS-6135: without the FileStore (systemd's ProcSubset=pid hides /proc/mounts) - and the same answer as it */
+    @Test
+    public void posixDecidedWithoutFileStore() throws Exception {
+        assertEquals(Files.getFileStore(dir).supportsFileAttributeView(PosixFileAttributeView.class),
+            OwnerOnlyFiles.isPosix(dir));
+        assertEquals(Files.getFileAttributeView(dir, PosixFileAttributeView.class) != null, OwnerOnlyFiles.isPosix(dir));
+    }
+
     @Test
     public void createdForTheNodeOnly() throws Exception {
         Path file = dir.resolve("key");

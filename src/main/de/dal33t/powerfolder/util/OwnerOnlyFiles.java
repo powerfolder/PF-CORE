@@ -28,7 +28,6 @@ import com.sun.jna.ptr.PointerByReference;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.AtomicMoveNotSupportedException;
-import java.nio.file.FileStore;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -83,12 +82,12 @@ public final class OwnerOnlyFiles {
      */
     public static void create(Path file) throws IOException {
         Path dir = file.toAbsolutePath().getParent();
-        FileStore store = Files.getFileStore(dir);
-        if (store.supportsFileAttributeView(PosixFileAttributeView.class)) {
+        if (isPosix(dir)) {
             Files.createFile(file, PosixFilePermissions.asFileAttribute(POSIX_OWNER_ONLY));
             return;
         }
-        if (!store.supportsFileAttributeView(AclFileAttributeView.class)) {
+        // Not Unix: the FileStore needs no /proc/mounts and knows whether the volume has ACLs (FAT has none)
+        if (!Files.getFileStore(dir).supportsFileAttributeView(AclFileAttributeView.class)) {
             Files.createFile(file);
             LOG.warning(file + ": Not restricted to the account this node runs as, the file system has no permissions");
             return;
@@ -116,8 +115,7 @@ public final class OwnerOnlyFiles {
      *             if the file cannot be created, also if it exists already or its directory does not.
      */
     public static void createIfPosix(Path file) throws IOException {
-        Path dir = file.toAbsolutePath().getParent();
-        if (Files.getFileStore(dir).supportsFileAttributeView(PosixFileAttributeView.class)) {
+        if (isPosix(file.toAbsolutePath().getParent())) {
             Files.createFile(file, PosixFilePermissions.asFileAttribute(POSIX_OWNER_ONLY));
         }
     }
@@ -141,7 +139,7 @@ public final class OwnerOnlyFiles {
      */
     public static void restrictIfPosix(Path file) {
         try {
-            if (!Files.getFileStore(file).supportsFileAttributeView(PosixFileAttributeView.class)) {
+            if (!isPosix(file)) {
                 return;
             }
             PosixFileAttributeView posix = Files.getFileAttributeView(file, PosixFileAttributeView.class);
@@ -151,6 +149,16 @@ public final class OwnerOnlyFiles {
         } catch (IOException | RuntimeException e) {
             LOG.warning(file + ": Not restricted to the account this node runs as. " + e);
         }
+    }
+
+    /**
+     * PFS-6135: decided by the file system, not by its FileStore: on Linux that reads /proc/mounts, which systemd's
+     * ProcSubset=pid hides ("Mount point not found"). Every Unix file store has POSIX permissions.
+     *
+     * @return true if files at {@code path} have POSIX permissions
+     */
+    static boolean isPosix(Path path) {
+        return path.getFileSystem().supportedFileAttributeViews().contains("posix");
     }
 
     /**
