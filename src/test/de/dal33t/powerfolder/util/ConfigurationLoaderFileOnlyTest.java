@@ -266,26 +266,28 @@ public class ConfigurationLoaderFileOnlyTest {
     }
 
     /**
-     * INT-2048: the switch of the password hash only comes from the node's own config file.
+     * INT-2048: the switch of the password hash is set cluster-wide - Cluster.config and SetConfig take it. A SetConfig
+     * only stores the value, the server applies it at its next cluster config check.
      */
     @Test
-    public void passwordHashSwitchOnlyFromTheOwnConfigFile() {
+    public void passwordHashSwitchFromTheCluster() {
         String key = "security.password.argon2";
-        assertTrue(ConfigurationLoader.isLocalOnly(key));
-        assertTrue(ConfigurationLoader.isFileOnly(key));
+        assertFalse(ConfigurationLoader.isLocalOnly(key));
+        assertFalse(ConfigurationLoader.isFileOnly(key));
         config.setProperty(SWITCH, "true");
         config.setProperty(key, "true");
 
-        Properties pre = new Properties();
-        pre.setProperty(key, "false");
-        pre.setProperty(key + ConfigurationLoader.SUFFIX_OVERWRITE, "true");
-        ConfigurationLoader.mergeConfigs(pre, config, true);
-        assertEquals("true", config.getProperty(key));
+        Properties cluster = new Properties();
+        cluster.setProperty(key, "false");
+        assertEquals(0, ConfigurationLoader.removeFileOnly(cluster));
+        ConfigurationLoader.mergeConfigs(cluster, config, true);
+        assertEquals("false", config.getProperty(key));
 
+        config.setProperty(key, "true");
+        assertTrue(ConfigurationLoader.acceptsFromCluster(controller,
+            new ConfigurationLoadRequest(key, "false", true, false), "node2"));
         ConfigurationLoader.processMessage(controller, new ConfigurationLoadRequest(key, "false", true, false));
-        assertEquals("true", config.getProperty(key));
-        assertFalse(ConfigurationLoader.acceptsFromCluster(controller,
-            new ConfigurationLoadRequest(key, "false", true, true), "node2"));
+        assertEquals("false", config.getProperty(key));
     }
 
     @Test
