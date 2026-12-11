@@ -1710,16 +1710,13 @@ public class Controller extends PFComponent {
                 getConfigName() + "-Folder.writing.config").toAbsolutePath();
         }
 
-        // PF-1029
-        try {
-            FileStore store = Files.getFileStore(file);
-            if (store.getUsableSpace() < 1024L * 1024L * 10) {
-                logSevere("Unable to store configuration file. Disk space insufficient: "
-                        + Format.formatBytesShort(store.getUsableSpace()));
-                return;
-            }
-        } catch (IOException e) {
-            logFine(e);
+        // PF-1029. PFS-6135: via statvfs - Files.getFileStore needs /proc/mounts, hidden by systemd's ProcSubset=pid
+        File configDir = file.toAbsolutePath().getParent().toFile();
+        // 0 if not known: missing directory or statvfs failed
+        if (configDir.getTotalSpace() > 0 && configDir.getUsableSpace() < 1024L * 1024L * 10) {
+            logSevere("Unable to store configuration file. Disk space insufficient: "
+                    + Format.formatBytesShort(configDir.getUsableSpace()));
+            return;
         }
 
         try {
