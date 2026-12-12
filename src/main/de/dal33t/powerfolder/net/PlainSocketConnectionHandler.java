@@ -70,7 +70,7 @@ public class PlainSocketConnectionHandler extends
         try {
             return ByteSerializer.deserializeStatic(data, expectCompressed);
         } catch (InvalidObjectException e) {
-            // INT-1844: Content refused, stream fine. The receive loop drops the message, keeps the connection.
+            // INT-1844: Content refused, stream fine. The receive loop drops the message or closes (PFS-6146).
             throw e;
         } catch (IOException e) {
             throw new ConnectionException(
