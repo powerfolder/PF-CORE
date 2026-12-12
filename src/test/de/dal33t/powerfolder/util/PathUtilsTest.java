@@ -32,7 +32,13 @@ import org.cryptomator.cryptofs.CryptoFileSystemProperties;
 import org.cryptomator.cryptofs.CryptoFileSystemProvider;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import java.awt.Desktop;
 import java.io.*;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
@@ -2087,17 +2093,33 @@ public class PathUtilsTest {
     public void testOpenFile() throws IOException {
         File file = new File("build/test/myFile.txt");
         file.createNewFile();
-        assertTrue(PathUtils.openFile(file.toPath()));
+        Desktop desktop = mock(Desktop.class);
+        try (MockedStatic<Desktop> ignored = mockDesktop(desktop)) {
+            assertTrue(PathUtils.openFile(file.toPath()));
+        }
+        verify(desktop).open(file.toPath().toFile());
     }
 
     @Test
     public void testOpenFileIfExists() throws IOException {
         File nonExistent = new File("build/test/otherFile.pdf");
-        assertFalse(PathUtils.openFileIfExists(nonExistent.toPath()));
-        nonExistent.createNewFile();
-        assertTrue(PathUtils.openFileIfExists(nonExistent.toPath()));
-        FileUtils.forceDelete(nonExistent);
-        assertFalse(PathUtils.openFileIfExists(nonExistent.toPath()));
+        Desktop desktop = mock(Desktop.class);
+        try (MockedStatic<Desktop> ignored = mockDesktop(desktop)) {
+            assertFalse(PathUtils.openFileIfExists(nonExistent.toPath()));
+            nonExistent.createNewFile();
+            assertTrue(PathUtils.openFileIfExists(nonExistent.toPath()));
+            FileUtils.forceDelete(nonExistent);
+            assertFalse(PathUtils.openFileIfExists(nonExistent.toPath()));
+        }
+        verify(desktop, times(1)).open(nonExistent.toPath().toFile());
+    }
+
+    /** The real Desktop starts the system's viewer, which outlives the test and keeps its working directory in use. */
+    private static MockedStatic<Desktop> mockDesktop(Desktop desktop) {
+        MockedStatic<Desktop> mocked = mockStatic(Desktop.class);
+        mocked.when(Desktop::isDesktopSupported).thenReturn(true);
+        mocked.when(Desktop::getDesktop).thenReturn(desktop);
+        return mocked;
     }
 
 

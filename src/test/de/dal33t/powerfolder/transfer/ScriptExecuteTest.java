@@ -30,6 +30,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
 
 import de.dal33t.powerfolder.disk.SyncProfile;
 import de.dal33t.powerfolder.light.FileInfo;
@@ -53,9 +58,11 @@ import static org.junit.jupiter.api.Assertions.*;
 public class ScriptExecuteTest extends TwoControllerTestCase {
     private Path outputFile;
     private Path testScript;
+    private Set<Long> processesBefore;
 
     @BeforeEach
     protected void setUp() throws Exception {
+        processesBefore = ProcessHandle.current().descendants().map(ProcessHandle::pid).collect(Collectors.toSet());
         super.setUp();
         connectBartAndLisa();
         joinTestFolder(SyncProfile.AUTOMATIC_DOWNLOAD);
@@ -64,17 +71,55 @@ public class ScriptExecuteTest extends TwoControllerTestCase {
 
     @AfterEach
     protected void tearDown() throws Exception {
-        super.tearDown();
+        Throwable tearDownFailure = null;
         try {
-            Files.deleteIfExists(testScript);
-        } catch (IOException e) {
-            testScript.toFile().deleteOnExit();
+            super.tearDown();
+        } catch (Exception | Error e) {
+            tearDownFailure = e;
         }
+        // Processes first: a running script may keep its .bat open
+        List<String> survivors = endScriptProcesses();
+        deleteTempFile(testScript);
+        deleteTempFile(outputFile);
+        if (!survivors.isEmpty()) {
+            AssertionError error = new AssertionError("Script processes did not end: " + survivors);
+            if (tearDownFailure != null) {
+                error.addSuppressed(tearDownFailure);
+            }
+            throw error;
+        }
+        if (tearDownFailure instanceof Exception e) {
+            throw e;
+        } else if (tearDownFailure != null) {
+            throw (Error) tearDownFailure;
+        }
+    }
+
+    private static void deleteTempFile(Path file) {
         try {
-            Files.deleteIfExists(outputFile);
+            Files.deleteIfExists(file);
         } catch (IOException e) {
-            outputFile.toFile().deleteOnExit();
+            file.toFile().deleteOnExit();
         }
+    }
+
+    /**
+     * Ends the script processes this test started and returns those that did not end. A script left waiting (the
+     * broken one) would keep its working directory, the test's, in use after the JVM ends.
+     */
+    private List<String> endScriptProcesses() throws InterruptedException {
+        List<ProcessHandle> started = ProcessHandle.current().descendants()
+            .filter(p -> !processesBefore.contains(p.pid())).collect(Collectors.toList());
+        started.forEach(ProcessHandle::destroyForcibly);
+        List<String> survivors = new ArrayList<>();
+        for (ProcessHandle process : started) {
+            try {
+                process.onExit().get(10, TimeUnit.SECONDS);
+            } catch (ExecutionException | TimeoutException e) {
+                survivors.add(process.pid() + " " + process.info().command().orElse("") + " (" + e + ")");
+            }
+        }
+        return survivors;
     }
 
     @Test
@@ -232,8 +277,8 @@ public class ScriptExecuteTest extends TwoControllerTestCase {
         if (OSUtil.isWindowsSystem()) {
             content = ("echo %1 %2 %3 %4 %5 >>" + outputFile.toAbsolutePath().toString() + "\nexit")
                 .getBytes();
-            cmdLine = "cmd /C start " + testScript.toAbsolutePath().toString() + ' '
-                + params;
+            // No "start": the script stays a child of this JVM, so the auto-kill and tearDown can end it
+            cmdLine = "cmd /C " + testScript.toAbsolutePath() + ' ' + params;
         } else {
             content = ("echo $* >>\"" + outputFile.toAbsolutePath().toString() + '"')
                 .getBytes();
@@ -256,8 +301,8 @@ public class ScriptExecuteTest extends TwoControllerTestCase {
         if (OSUtil.isWindowsSystem()) {
             content = ("echo %1 %2 %3 %4 %5 >>" + outputFile.toAbsolutePath().toString() + "\npause")
                 .getBytes();
-            cmdLine = "cmd /C start " + testScript.toAbsolutePath().toString() + ' '
-                + params;
+            // No "start": the script stays a child of this JVM, so the auto-kill and tearDown can end it
+            cmdLine = "cmd /C " + testScript.toAbsolutePath() + ' ' + params;
         } else {
             content = ("echo $* >>\"" + outputFile.toAbsolutePath().toString() + "\"\nread -p \"Press any key ...\"")
                 .getBytes();
