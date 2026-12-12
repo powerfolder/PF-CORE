@@ -213,6 +213,7 @@ public abstract class ControllerTestCase {
                 fail("Unable to start controller");
             }
         }
+        TestHelper.assertStartedCleanly(aController);
     }
 
     /**

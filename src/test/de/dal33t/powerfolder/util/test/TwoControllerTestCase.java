@@ -282,6 +282,7 @@ public abstract class TwoControllerTestCase {
                 return controller.isStarted();
             }
         });
+        TestHelper.assertStartedCleanly(controller);
     }
 
     public void waitForDownloadsCompleted(final int bartsCompletedDownloads, final int lisaCompletedDownloads) {

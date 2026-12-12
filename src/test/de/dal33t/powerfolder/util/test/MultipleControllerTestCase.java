@@ -447,6 +447,7 @@ public abstract class MultipleControllerTestCase {
                 return controller.isStarted();
             }
         });
+        TestHelper.assertStartedCleanly(controller);
     }
 
     /**

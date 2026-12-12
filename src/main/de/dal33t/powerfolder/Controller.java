@@ -139,6 +139,9 @@ public class Controller extends PFComponent {
     /** Are we trying to shutdown? */
     private volatile boolean shuttingDown;
 
+    /** JUnit mode: why the controller should have exited, see {@link #exit(int, Throwable)} */
+    private volatile Throwable exitCause;
+
     /** Is a restart requested */
     private boolean restartRequested;
 
@@ -2060,19 +2063,38 @@ public class Controller extends PFComponent {
     }
 
     /**
-     * Shuts down controller and exits to system with the given status
+     * Shuts down controller and exits to system with the given status. A failed start uses
+     * {@link #exit(int, Throwable)}, so its tests fail at once.
      *
      * @param status
      *            the status to exit with.
      */
     public void exit(int status) {
+        exit(status, null);
+    }
+
+    /**
+     * @param cause why the controller exits, already logged. In JUnit mode the controller keeps running, the first
+     *              cause stays as {@link #getExitCause()} so the test fails at once instead of running on half started.
+     */
+    public void exit(int status, Throwable cause) {
         if (Feature.EXIT_ON_SHUTDOWN.isDisabled()) {
             System.err.println("Running in JUnit testmode, no system.exit(" + status + ") called");
             new StackDump().printStackTrace();
+            if (cause != null && exitCause == null) {
+                exitCause = new IllegalStateException("exit(" + status + "): " + cause, cause);
+            }
             return;
         }
         shutdown();
         System.exit(status);
+    }
+
+    /**
+     * @return JUnit mode only: the cause of the first {@link #exit(int, Throwable)}, {@code null} if none
+     */
+    public Throwable getExitCause() {
+        return exitCause;
     }
 
     /**
