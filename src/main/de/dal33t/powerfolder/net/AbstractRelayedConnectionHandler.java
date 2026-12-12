@@ -36,6 +36,7 @@ import java.net.InetSocketAddress;
 import java.util.Date;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
@@ -648,6 +649,7 @@ public abstract class AbstractRelayedConnectionHandler extends PFComponent
 
     private ConcurrentLinkedQueue<RelayedMessage> receiveQueue = new ConcurrentLinkedQueue<RelayedMessage>();
     private AtomicBoolean receiving = new AtomicBoolean(false);
+    private final AtomicInteger invalidObjects = new AtomicInteger();
 
     /**
      * Receives and processes the relayed message.
@@ -797,8 +799,10 @@ public abstract class AbstractRelayedConnectionHandler extends PFComponent
             logConnectionClose(e);
 
         } catch (InvalidObjectException e) {
-            // INT-1844: Content refused (e.g. a name leaving the folder). Drop the message, keep the connection.
-            logWarning(this + ": Received invalid object. " + e.getMessage());
+            // INT-1844: Content refused (e.g. a name leaving the folder), message dropped. PFS-6146: or closed
+            if (ConnectionHandler.closesOnInvalidObject(this, e, invalidObjects.incrementAndGet())) {
+                shutdownWithMember();
+            }
 
         } catch (ClassNotFoundException e) {
             logFiner("ClassNotFoundException", e);

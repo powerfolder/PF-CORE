@@ -23,8 +23,10 @@ import de.dal33t.powerfolder.Member;
 import de.dal33t.powerfolder.message.Identity;
 import de.dal33t.powerfolder.message.Message;
 
+import java.io.InvalidObjectException;
 import java.net.InetSocketAddress;
 import java.util.Date;
+import java.util.logging.Logger;
 
 /**
  * Base interface for all connection handlers doing basic I/O communication.
@@ -33,6 +35,12 @@ import java.util.Date;
  * @version $Revision: 1.5 $
  */
 public interface ConnectionHandler {
+
+    /**
+     * PFS-6146: Invalid objects an unauthenticated node ({@link Member#isUnauthenticatedAtServer()}) may send on one
+     * connection to a server; the last one closes it.
+     */
+    int MAX_INVALID_OBJECTS = 3;
 
     // Basic initalization/shutdown *******************************************
 
@@ -74,6 +82,54 @@ public interface ConnectionHandler {
      * @return if the queue is empty now
      */
     boolean waitForEmptySendQueue();
+
+    /**
+     * PFS-6146: Logs an invalid object (e.g. a name leaving the folder) with the remote address and decides whether
+     * the connection closes:
+     * <ul>
+     * <li>Before the identity, i.e. before a node is associated ({@code getMember() == null}): at once. The node is
+     * associated before our identity reply is sent, so no regular peer sends anything before.</li>
+     * <li>From an unauthenticated node at a server ({@link Member#isUnauthenticatedAtServer()}): at the
+     * {@link #MAX_INVALID_OBJECTS}th.</li>
+     * <li>Else never: a name refused only on this platform (INT-1989, e.g. "Q:A notes" on Windows) comes with
+     * regular file lists, and a reconnect would send them again.</li>
+     * </ul>
+     *
+     * @param invalidObjects invalid objects received on this connection so far, this one included
+     * @return true if the connection is to be closed
+     */
+    static boolean closesOnInvalidObject(ConnectionHandler handler, InvalidObjectException e, int invalidObjects) {
+        Logger log = Logger.getLogger(handler.getClass().getName());
+        String remote = remoteOf(handler);
+        Member node = handler.getMember();
+        if (node == null) {
+            log.warning(remote + ": Connection closed, invalid object before identity: " + e.getMessage());
+            return true;
+        }
+        if (invalidObjects < MAX_INVALID_OBJECTS || !node.isUnauthenticatedAtServer()) {
+            log.warning(node.getNick() + " (" + remote + "): Received invalid object, dropped: " + e.getMessage());
+            return false;
+        }
+        log.warning(node.getNick() + " (" + remote + ", no account): Connection closed after " + invalidObjects
+            + " invalid objects: " + e.getMessage());
+        return true;
+    }
+
+    /**
+     * PFS-6146: The remote address for the log - behind the WebSocket relay the real client (INT-1992) - or the
+     * handler itself if not known.
+     */
+    static String remoteOf(ConnectionHandler handler) {
+        try {
+            InetSocketAddress address = handler.getRemoteAddress();
+            if (address != null) {
+                return address.toString();
+            }
+        } catch (RuntimeException e) {
+            // Closed meanwhile
+        }
+        return String.valueOf(handler);
+    }
 
     /**
      * Callback method from <code>#Member.completeHandshake()</code>. Called

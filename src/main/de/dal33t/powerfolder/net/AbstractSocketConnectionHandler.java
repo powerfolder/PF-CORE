@@ -939,6 +939,7 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
         @Override
         public void run() {
             byte[] sizeArr = new byte[4];
+            int invalidObjects = 0;
             while (started) {
                 // check connection status
                 if (!isConnected()) {
@@ -1067,20 +1068,18 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
                     break;
                 } catch (InvalidClassException e) {
                     logFiner("InvalidClassException", e);
-                    String from = getMember() != null
-                        ? getMember().getNick()
-                        : this.toString();
-                    logWarning("Received unknown packet/class: "
-                        + e.getMessage() + " from " + from);
+                    String remote = ConnectionHandler.remoteOf(AbstractSocketConnectionHandler.this);
+                    String from = getMember() != null ? getMember().getNick() + " (" + remote + ")" : remote;
+                    logWarning(from + ": Received unknown packet/class: " + e.getMessage());
                     // do not break connection
                 } catch (InvalidObjectException e) {
                     logFiner("InvalidObjectException", e);
-                    String from = getMember() != null
-                        ? getMember().getNick()
-                        : toString();
-                    logWarning("Received invalid object: " + e.getMessage()
-                        + " from " + from);
-                    // do not break connection
+                    // Message was read completely, the stream stays in sync: dropped, closed only if suspicious
+                    if (ConnectionHandler.closesOnInvalidObject(AbstractSocketConnectionHandler.this, e,
+                        ++invalidObjects))
+                    {
+                        break;
+                    }
                 } catch (IOException e) {
                     logFiner("IOException", e);
                     logConnectionClose(e);
