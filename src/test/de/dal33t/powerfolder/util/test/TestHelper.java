@@ -70,6 +70,17 @@ public class TestHelper {
         STARTED_CONTROLLER.add(controller);
     }
 
+    /**
+     * A start failure the controller survives in JUnit mode (e.g. a database that does not open) fails the test here,
+     * with its cause, instead of letting it run on half started.
+     */
+    public static void assertStartedCleanly(Controller controller) {
+        Throwable cause = controller.getExitCause();
+        if (cause != null) {
+            throw new AssertionError(controller.getConfigName() + ": start failed, " + cause.getMessage(), cause);
+        }
+    }
+
     public static void removeStartedController(Controller controller) {
         Reject.ifNull(controller, "Controller is null");
         STARTED_CONTROLLER.remove(controller);
