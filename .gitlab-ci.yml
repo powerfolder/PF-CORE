@@ -156,13 +156,50 @@ test-macOS:
       - test-reports/*
     when: always
 
+# Test processes that outlive their JVM (the console of ScriptExecuteTest's script, a viewer PathUtilsTest opened)
+# keep their working directory in the old checkout, which then cannot be removed: end every java and every process
+# whose executable or command line lies in the checkout, with all their children. No '!' or '%' in here: cmd.
+.windows-end-test-processes: &windows_end_test_processes >-
+  powershell -NoProfile -NonInteractive -Command "
+  $dir = Join-Path (Get-Location).Path 'PF-CORE'; $all = @(Get-CimInstance Win32_Process);
+  <# protect this shell and its ancestors #> $ancestors = @{}; $p = $PID;
+  while ($p -and -not $ancestors.ContainsKey([int]$p)) {
+  $ancestors[[int]$p] = 1; $p = ($all | Where-Object ProcessId -eq $p).ParentProcessId };
+  <# select every java and every process whose executable or command line lies in the checkout #>
+  $targets = @($all | Where-Object { -not $ancestors.ContainsKey([int]$_.ProcessId) -and ($_.Name -eq 'java.exe' -or
+  ('' + $_.ExecutablePath + ' ' + $_.CommandLine).IndexOf($dir, [StringComparison]::OrdinalIgnoreCase) -ge 0) });
+  <# add their children, created after their parent (no reused process ids) #>
+  $seen = @{}; foreach ($proc in $targets) { $seen[[int]$proc.ProcessId] = 1 };
+  for ($i = 0; $i -lt $targets.Count; $i++) { $proc = $targets[$i];
+  $targets += @($all | Where-Object { $_.ParentProcessId -eq $proc.ProcessId -and
+  $_.CreationDate -ge $proc.CreationDate -and -not $seen.ContainsKey([int]$_.ProcessId) } |
+  ForEach-Object { $seen[[int]$_.ProcessId] = 1; $_ }) };
+  foreach ($proc in $targets) { Write-Host ('Ending ' + $proc.Name + ' ' + $proc.ProcessId + ': ' + $proc.CommandLine);
+  Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue };
+  if ($targets.Count) { Start-Sleep -Seconds 2 }; exit 0"
+
+# Removes the old checkout with a few attempts; robocopy /MIR empties it first (rmdir fails on paths over 260 chars).
+# Still in use: fails naming the processes started between that checkout and this job - a folder that is the working
+# directory of a process can neither be removed nor moved aside.
+.windows-remove-checkout: &windows_remove_checkout >-
+  powershell -NoProfile -NonInteractive -Command "
+  $dir = Join-Path (Get-Location).Path 'PF-CORE'; $empty = Join-Path $env:TEMP 'pf-ci-empty';
+  New-Item -ItemType Directory -Force $empty | Out-Null;
+  for ($i = 1; $i -le 5 -and (Test-Path -LiteralPath $dir); $i++) { if ($i -gt 1) { Start-Sleep -Seconds 3 };
+  robocopy $empty $dir /MIR /R:0 /W:0 /NFL /NDL /NJH /NJS /NP | Out-Null; cmd /c rmdir /s /q $dir 2>$null };
+  if (Test-Path -LiteralPath $dir) { $since = (Get-Item -LiteralPath $dir).CreationTime; $all = @(Get-CimInstance
+  Win32_Process); $job = ($all | Where-Object ProcessId -eq (($all | Where-Object ProcessId -eq $PID).ParentProcessId));
+  Write-Host ($dir + ': still in use after 5 attempts. Processes started since its checkout at ' + $since + ':');
+  $all | Where-Object { $_.CreationDate -ge $since -and (-not $job -or $_.CreationDate -lt $job.CreationDate) } |
+  ForEach-Object { Write-Host ('  ' + $_.Name + ' ' + $_.ProcessId + ' parent ' + $_.ParentProcessId + ': ' +
+  $_.CommandLine) }; exit 1 }; exit 0"
+
 test-Windows:
   stage: test
   extends: .rules-test
   resource_group: tests-Windows
-  # As in PF-PRO the job clones PF-CORE itself, after the old test JVMs are gone: a checkout a hanging JVM still
-  # locked failed the runner's own clone before the script, and with it every later run. robocopy /MIR empties the
-  # folder first (rmdir fails on paths over 260 chars); /R:1 /W:1 so a locked file fails the job in seconds.
+  # As in PF-PRO the job clones PF-CORE itself. It does so after the old test processes are gone: a checkout a hanging
+  # JVM still locked failed the runner's own clone before the script, and with it every later run.
   variables:
     GIT_STRATEGY: none
   cache:
@@ -173,18 +210,19 @@ test-Windows:
     - Windows
     - Tests
   script:
-    - powershell -Command "Get-Process java -ErrorAction SilentlyContinue | Stop-Process -Force; Write-Host 'Old Java processes killed (if any)'"
+    - *windows_end_test_processes
     # The restored toolchain downloads lie in the old checkout: keep them out of the wipe
     - if exist toolchain-dl rmdir toolchain-dl /s /q
     - if exist PF-CORE\.toolchain\dl move PF-CORE\.toolchain\dl toolchain-dl >nul
-    - md "%TEMP%\empty" 2>nul || ver >nul
-    - if exist PF-CORE robocopy "%TEMP%\empty" PF-CORE /MIR /R:1 /W:1 /NFL /NDL /NJH /NJS /NP >nul || ver >nul
-    - if exist PF-CORE rmdir PF-CORE /s /q
+    - *windows_remove_checkout
     - git clone https://gitlab-ci-token:%CI_JOB_TOKEN%@git.powerfolder.net/powerfolder/PF-CORE.git --branch %CI_COMMIT_REF_NAME% --depth=1
     - if exist toolchain-dl (md PF-CORE\.toolchain && move toolchain-dl PF-CORE\.toolchain\dl >nul)
     - cd PF-CORE
     # 'ant' is ant.bat: without 'call' the cmd shell never returns from it (PFS-5561)
     - call ant run-tests
+  # The next run finds the checkout free. Artifacts are uploaded after this, so nothing is deleted here.
+  after_script:
+    - *windows_end_test_processes
   artifacts:
     reports:
       junit: PF-CORE/test-reports/raw/TEST-*.xml
