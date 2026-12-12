@@ -1004,6 +1004,7 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
         public void run() {
             byte[] sizeArr = new byte[4];
             int refusedMessages = 0;
+            int invalidObjects = 0;
             while (started) {
                 // check connection status
                 if (!isConnected()) {
@@ -1132,11 +1133,12 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
                     break;
                 } catch (InvalidClassException e) {
                     logFiner("InvalidClassException", e);
-                    String from = getMember() != null
-                        ? getMember().getNick()
-                        : this.toString();
-                    if (identity == null) {
-                        // Before the identity nobody sends stray classes: close, so the allow-list can't be probed.
+                    Member node = getMember();
+                    String remote = ConnectionHandler.remoteOf(AbstractSocketConnectionHandler.this);
+                    String from = node != null ? node.getNick() + " (" + remote + ")" : remote;
+                    if (node == null) {
+                        // Before the identity (no node associated, see ConnectionHandler#closesOnInvalidObject) nobody
+                        // sends stray classes: close, so the allow-list can't be probed.
                         logWarning(from + ": Connection closed, refused packet/class before identity: "
                             + e.getMessage());
                         break;
@@ -1151,12 +1153,12 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
                     }
                 } catch (InvalidObjectException e) {
                     logFiner("InvalidObjectException", e);
-                    String from = getMember() != null
-                        ? getMember().getNick()
-                        : toString();
-                    logWarning("Received invalid object: " + e.getMessage()
-                        + " from " + from);
-                    // do not break connection
+                    // Message was read completely, the stream stays in sync: dropped, closed only if suspicious
+                    if (ConnectionHandler.closesOnInvalidObject(AbstractSocketConnectionHandler.this, e,
+                        ++invalidObjects))
+                    {
+                        break;
+                    }
                 } catch (IOException e) {
                     logFiner("IOException", e);
                     logConnectionClose(e);

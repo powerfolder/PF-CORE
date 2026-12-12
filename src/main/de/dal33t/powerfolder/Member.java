@@ -137,6 +137,14 @@ public class Member extends PFComponent implements Comparable<Member> {
         .createConcurrentHashMap();
 
     /**
+     * PFS-6146: The connection whose folder messages were dropped (warned once per connection), and the folders whose
+     * file lists it dropped: requested again once the node may send them.
+     */
+    private volatile ConnectionHandler folderMessagesRefusedOn;
+    private volatile boolean folderMessagesRefused;
+    private final Set<FolderInfo> fileListsRefused = ConcurrentHashMap.newKeySet();
+
+    /**
      * The last message indicating that the handshake was completed
      */
     private volatile HandshakeCompleted lastHandshakeCompleted;
@@ -1484,6 +1492,9 @@ public class Member extends PFComponent implements Comparable<Member> {
                 targetedFolderInfo = null;
                 targetFolder = null;
             }
+            if (targetFolder != null && refusesFolderMessage(targetFolder, message)) {
+                return;
+            }
 
             // do all the message processing
             // Processing of message also should take only
@@ -2038,6 +2049,55 @@ public class Member extends PFComponent implements Comparable<Member> {
                 logWarning("Handling took " + (took/1000) + "s: " + message);
             }
         }
+    }
+
+    /**
+     * PFS-6146: A server takes folder messages only from a member of the folder, a server or a node with read
+     * permission (e.g. logged in, its join still pending). Others - like a node without account that only declares
+     * itself a supernode - never join the folder here: their folder messages are dropped. Permission checked only for
+     * a non-member.
+     * <p>
+     * A dropped file list is requested again once the node may send it (e.g. a new server of the cluster, marked as
+     * server only after its first file list): its changes are ignored without the full list.
+     *
+     * @return true if the message is to be dropped
+     */
+    boolean refusesFolderMessage(Folder folder, Message message) {
+        ConnectionHandler thisPeer = peer;
+        if (!getMySelf().isServer() || isServer() || folder.hasMember(this)
+            || getController().getOSClient().isClusterServer(this) || folder.hasReadPermission(this))
+        {
+            if (!fileListsRefused.isEmpty() && fileListsRefused.remove(folder.getInfo())
+                && folderMessagesRefusedOn == thisPeer && !(message instanceof FileList))
+            {
+                logInfo(getNick() + ": Requesting file list of " + folder + " again, dropped before");
+                sendMessageAsynchron(new FileListRequest(folder.getInfo()));
+            }
+            return false;
+        }
+        String msg = getNick() + " (" + (thisPeer != null ? ConnectionHandler.remoteOf(thisPeer) : "-")
+            + "): Dropped " + message.getClass().getSimpleName() + " of " + folder
+            + ", neither member of the folder, server nor permitted";
+        if (folderMessagesRefused && folderMessagesRefusedOn == thisPeer) {
+            logFine(msg);
+        } else {
+            folderMessagesRefused = true;
+            folderMessagesRefusedOn = thisPeer;
+            fileListsRefused.clear();
+            logWarning(msg + ". Further ones on this connection at FINE");
+        }
+        if (message instanceof FileList || message instanceof FolderFilesChanged) {
+            fileListsRefused.add(folder.getInfo());
+        }
+        return true;
+    }
+
+    /**
+     * PFS-6146: Whether this node is, seen from a server, neither a server nor logged in with an account.
+     */
+    public boolean isUnauthenticatedAtServer() {
+        return getMySelf().isServer() && !isServer() && !getController().getOSClient().isClusterServer(this)
+            && getAccountInfo() == null;
     }
 
     public void processFolderList(FolderList fList, ConnectionHandler fromPeer) {
