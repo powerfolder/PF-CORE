@@ -157,30 +157,56 @@ test-macOS:
     when: always
 
 # Test processes that outlive their JVM (the console of ScriptExecuteTest's script, a viewer PathUtilsTest opened)
-# keep their working directory in the old checkout, which then cannot be removed: end every java and every process
-# whose executable or command line lies in the checkout, with all their children. No '!' or '%' in here: cmd.
+# keep their working directory in the old checkout, which then cannot be removed. Ended with all their children:
+# every java, every process whose executable or command line lies in the checkout, and - created between the checkout
+# and this job, in this session, no service, no ancestor of this shell - cmd /c start consoles and orphaned
+# cmd/conhost (a relative path on their command line is all they name). Other such orphans are only logged.
+# Heuristic matches are logged without command line. No '!' or '%' in here: cmd.
 .windows-end-test-processes: &windows_end_test_processes >-
   powershell -NoProfile -NonInteractive -Command "
   $dir = Join-Path (Get-Location).Path 'PF-CORE'; $all = @(Get-CimInstance Win32_Process);
-  <# protect this shell and its ancestors #> $ancestors = @{}; $p = $PID;
-  while ($p -and -not $ancestors.ContainsKey([int]$p)) {
-  $ancestors[[int]$p] = 1; $p = ($all | Where-Object ProcessId -eq $p).ParentProcessId };
-  <# select every java and every process whose executable or command line lies in the checkout #>
-  $targets = @($all | Where-Object { -not $ancestors.ContainsKey([int]$_.ProcessId) -and ($_.Name -eq 'java.exe' -or
-  ('' + $_.ExecutablePath + ' ' + $_.CommandLine).IndexOf($dir, [StringComparison]::OrdinalIgnoreCase) -ge 0) });
+  $byId = @{}; foreach ($proc in $all) { $byId[[int]$proc.ProcessId] = $proc };
+  <# protect this shell and its ancestors #> $ancestors = @{}; $p = [int]$PID;
+  while ($byId.ContainsKey($p) -and -not $ancestors.ContainsKey($p)) {
+  $ancestors[$p] = 1; $p = [int]$byId[$p].ParentProcessId };
+  $me = $byId[[int]$PID]; $jobStart = $me.CreationDate; $shell = $byId[[int]$me.ParentProcessId];
+  if ($shell) { $jobStart = $shell.CreationDate };
+  $targets = New-Object System.Collections.ArrayList; $rule = @{};
+  $add = { param($x, $why) if (-not $rule.ContainsKey([int]$x.ProcessId)) {
+  $rule[[int]$x.ProcessId] = $why; [void]$targets.Add($x) } };
+  <# every java and every process whose executable or command line lies in the checkout #>
+  foreach ($proc in $all) { if (-not $ancestors.ContainsKey([int]$proc.ProcessId)) {
+  if ($proc.Name -eq 'java.exe') { & $add $proc 'java' }
+  elseif (('' + $proc.ExecutablePath + ' ' + $proc.CommandLine).IndexOf($dir,
+  [StringComparison]::OrdinalIgnoreCase) -ge 0) { & $add $proc 'checkout' } } };
+  <# leftovers naming no absolute path: cmd /c start consoles and orphans (parent gone or younger = reused id) #>
+  $since = $null; if (Test-Path -LiteralPath $dir) { $since = (Get-Item -LiteralPath $dir).CreationTime };
+  $services = @{}; foreach ($svc in @(Get-CimInstance Win32_Service)) { $services[[int]$svc.ProcessId] = 1 };
+  $isCandidate = { param($x) $since -and $x.CreationDate -ge $since -and $x.CreationDate -lt $jobStart -and
+  $x.SessionId -eq $me.SessionId -and -not $rule.ContainsKey([int]$x.ProcessId) -and
+  -not $ancestors.ContainsKey([int]$x.ProcessId) -and -not $services.ContainsKey([int]$x.ProcessId) };
+  $isStartConsole = { param($x) $x.Name -eq 'cmd.exe' -and $x.CommandLine -match ' /c +start ' };
+  $isOrphan = { param($x) -not $byId.ContainsKey([int]$x.ParentProcessId) -or
+  $byId[[int]$x.ParentProcessId].CreationDate -gt $x.CreationDate };
+  foreach ($proc in @($all | Where-Object { (& $isCandidate $_) -and ((& $isStartConsole $_) -or
+  (& $isOrphan $_)) })) { if (& $isStartConsole $proc) { & $add $proc 'start-console' }
+  elseif ($proc.Name -eq 'cmd.exe' -or $proc.Name -eq 'conhost.exe') { & $add $proc 'orphan' }
+  else { Write-Host ('Would end (orphan) ' + $proc.Name + ' ' + $proc.ProcessId + ' ' + $proc.ExecutablePath) } };
   <# add their children, created after their parent (no reused process ids) #>
-  $seen = @{}; foreach ($proc in $targets) { $seen[[int]$proc.ProcessId] = 1 };
-  for ($i = 0; $i -lt $targets.Count; $i++) { $proc = $targets[$i];
-  $targets += @($all | Where-Object { $_.ParentProcessId -eq $proc.ProcessId -and
-  $_.CreationDate -ge $proc.CreationDate -and -not $seen.ContainsKey([int]$_.ProcessId) } |
-  ForEach-Object { $seen[[int]$_.ProcessId] = 1; $_ }) };
-  foreach ($proc in $targets) { Write-Host ('Ending ' + $proc.Name + ' ' + $proc.ProcessId + ': ' + $proc.CommandLine);
+  for ($i = 0; $i -lt $targets.Count; $i++) { $parent = $targets[$i];
+  foreach ($proc in @($all | Where-Object { $_.ParentProcessId -eq $parent.ProcessId -and
+  $_.CreationDate -ge $parent.CreationDate -and -not $ancestors.ContainsKey([int]$_.ProcessId) })) {
+  & $add $proc 'child' } };
+  foreach ($proc in $targets) { $why = $rule[[int]$proc.ProcessId]; $what = $proc.ExecutablePath;
+  if ($why -eq 'java' -or $why -eq 'checkout') { $what = $proc.CommandLine };
+  Write-Host ('Ending (' + $why + ') ' + $proc.Name + ' ' + $proc.ProcessId + ': ' + $what);
   Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue };
   if ($targets.Count) { Start-Sleep -Seconds 2 }; exit 0"
 
 # Removes the old checkout with a few attempts; robocopy /MIR empties it first (rmdir fails on paths over 260 chars).
 # Still in use: fails naming the processes started between that checkout and this job - a folder that is the working
-# directory of a process can neither be removed nor moved aside.
+# directory of a process can neither be removed nor moved aside. Executable only; the command line (first 200 chars)
+# only where it names the checkout.
 .windows-remove-checkout: &windows_remove_checkout >-
   powershell -NoProfile -NonInteractive -Command "
   $dir = Join-Path (Get-Location).Path 'PF-CORE'; $empty = Join-Path $env:TEMP 'pf-ci-empty';
@@ -191,8 +217,10 @@ test-macOS:
   Win32_Process); $job = ($all | Where-Object ProcessId -eq (($all | Where-Object ProcessId -eq $PID).ParentProcessId));
   Write-Host ($dir + ': still in use after 5 attempts. Processes started since its checkout at ' + $since + ':');
   $all | Where-Object { $_.CreationDate -ge $since -and (-not $job -or $_.CreationDate -lt $job.CreationDate) } |
-  ForEach-Object { Write-Host ('  ' + $_.Name + ' ' + $_.ProcessId + ' parent ' + $_.ParentProcessId + ': ' +
-  $_.CommandLine) }; exit 1 }; exit 0"
+  ForEach-Object { $what = $_.ExecutablePath; $line = '' + $_.CommandLine;
+  if (($what + ' ' + $line).IndexOf($dir, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+  $what = $line.Substring(0, [Math]::Min(200, $line.Length)) };
+  Write-Host ('  ' + $_.Name + ' ' + $_.ProcessId + ' parent ' + $_.ParentProcessId + ': ' + $what) }; exit 1 }; exit 0"
 
 test-Windows:
   stage: test
