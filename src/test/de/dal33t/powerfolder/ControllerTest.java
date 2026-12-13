@@ -23,6 +23,7 @@ package de.dal33t.powerfolder;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import java.awt.event.ActionEvent;
+import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ScheduledFuture;
@@ -89,6 +90,25 @@ public final class ControllerTest extends ControllerTestCase {
     public void testRestart() {
         getController().shutdown();
         Debug.dumpThreadStacks();
+    }
+
+    @Test
+    public void testExitInJUnitModeKeepsTheFirstFailure() {
+        assertTrue(Feature.EXIT_ON_SHUTDOWN.isDisabled(), "exit() would end the test JVM");
+        Controller controller = Controller.createController();
+        controller.exit(0);
+        assertNull(controller.getExitCause());
+
+        controller.exit(1);
+        controller.exit(2, new IllegalStateException("later"));
+        assertEquals("exit(1)", controller.getExitCause().getMessage());
+        assertNull(controller.getExitCause().getCause());
+
+        Controller other = Controller.createController();
+        IOException cause = new IOException("port in use");
+        other.exit(2, cause);
+        assertEquals("exit(2): " + cause, other.getExitCause().getMessage());
+        assertSame(cause, other.getExitCause().getCause());
     }
 
     @Test
