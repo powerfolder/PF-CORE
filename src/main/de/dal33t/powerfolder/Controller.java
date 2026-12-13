@@ -2056,8 +2056,8 @@ public class Controller extends PFComponent {
     }
 
     /**
-     * Shuts down controller and exits to system with the given status. A failed start uses
-     * {@link #exit(int, Throwable)}, so its tests fail at once.
+     * Shuts down controller and exits to system with the given status. A failed start should name its cause via
+     * {@link #exit(int, Throwable)}.
      *
      * @param status
      *            the status to exit with.
@@ -2067,15 +2067,17 @@ public class Controller extends PFComponent {
     }
 
     /**
-     * @param cause why the controller exits, already logged. In JUnit mode the controller keeps running, the first
-     *              cause stays as {@link #getExitCause()} so the test fails at once instead of running on half started.
+     * @param cause why the controller exits, already logged, may be {@code null}. In JUnit mode the controller keeps
+     *              running, the first non-zero exit stays as {@link #getExitCause()} so the test fails at once instead
+     *              of running on half started.
      */
     public void exit(int status, Throwable cause) {
         if (Feature.EXIT_ON_SHUTDOWN.isDisabled()) {
             System.err.println("Running in JUnit testmode, no system.exit(" + status + ") called");
             new StackDump().printStackTrace();
-            if (cause != null && exitCause == null) {
-                exitCause = new IllegalStateException("exit(" + status + "): " + cause, cause);
+            if (status != 0 && exitCause == null) {
+                exitCause = new IllegalStateException("exit(" + status + ")" + (cause != null ? ": " + cause : ""),
+                    cause);
             }
             return;
         }
@@ -2084,7 +2086,7 @@ public class Controller extends PFComponent {
     }
 
     /**
-     * @return JUnit mode only: the cause of the first {@link #exit(int, Throwable)}, {@code null} if none
+     * @return JUnit mode only: the first non-zero {@link #exit(int, Throwable)}, {@code null} if none
      */
     public Throwable getExitCause() {
         return exitCause;

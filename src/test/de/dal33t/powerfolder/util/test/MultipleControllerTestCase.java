@@ -122,13 +122,13 @@ public abstract class MultipleControllerTestCase {
             "Already got controller with id '" + id + "'");
         Controller controller = Controller.createController();
         controller.startConfig(config);
+        // Before waitForStart: tearDown stops a controller whose start failed, too.
+        controllers.put(id, controller);
         waitForStart(controller);
         assertNotNull( controller.getConnectionListener(),"Connection listener for controller '" + id
             + "' could not be opened");
         ConfigurationEntry.SERVER_FEDERATION_ENABLED.setValue(controller, false);
         // triggerAndWaitForInitialMaitenenace(controller);
-        // Clean up on completion.
-        controllers.put(id, controller);
         return controller;
     }
 
