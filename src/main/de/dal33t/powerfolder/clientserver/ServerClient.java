@@ -72,6 +72,8 @@ import static de.dal33t.powerfolder.util.StringUtils.isNotBlank;
 
 /**
  * Client to a server.
+ * <p>
+ * INT-2071: Automatic connect/login paths check {@link #isConnectEnabled()}, an explicit login() does not.
  *
  * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
  * @version $Revision: 1.5 $
@@ -131,6 +133,8 @@ public class ServerClient extends PFComponent {
     private final AtomicBoolean lastLoginSuccessful = new AtomicBoolean(true);
     /** PFC-3665: the server refused the last login's credentials - not a connection error */
     private final AtomicBoolean loginRefused = new AtomicBoolean(false);
+    /** INT-2071: last seen value of server.connect.enabled */
+    private final AtomicBoolean lastSeenConnectEnabled = new AtomicBoolean(true);
 
     /**
      * ONLY FOR TESTS: If this client should connect to the server where it is
@@ -313,6 +317,58 @@ public class ServerClient extends PFComponent {
 
     public boolean isKeepLoggedIn() {
         return PreferencesEntry.SERVER_REMEMBER_PASSWORD.getValueBoolean(getController());
+    }
+
+    /**
+     * INT-2071: server.connect.enabled=false keeps this client offline at runtime: no connect, no automatic login.
+     * Logs a change once.
+     */
+    boolean isConnectEnabled() {
+        boolean enabled = ConfigurationEntry.SERVER_CONNECT.getValueBoolean(getController());
+        if (lastSeenConnectEnabled.getAndSet(enabled) != enabled) {
+            logInfo(getServerString() + ": Connect " + (enabled ? "enabled" : "disabled, no automatic login"));
+        }
+        return enabled;
+    }
+
+    /**
+     * INT-2071: Credentials known and server connect enabled - an automatic re-login may run.
+     */
+    private boolean mayLoginAutomatically() {
+        return hasUsername() && hasCredentials() && isConnectEnabled();
+    }
+
+    /**
+     * Tests only: uses this server node and security service as they are, no connect, no folder update at login.
+     */
+    void setServerForTests(Member serverNode, SecurityService service) {
+        server = serverNode;
+        securityService = service;
+        updateFolders = false;
+    }
+
+    /**
+     * INT-2071: This controller runs as server. At start its login comes before the server plugin marks myself.
+     */
+    private boolean isOnServer() {
+        return getMySelf().isServer() || ProUtil.isServerConfig(getController());
+    }
+
+    /**
+     * INT-2071: With connect disabled a server keeps no login token in its config. Desktop clients keep theirs.
+     */
+    private void removeStoredTokens() {
+        if (!isOnServer() || (!ConfigurationEntry.SERVER_CONNECT_TOKEN.hasValue(config)
+                && !ConfigurationEntry.SERVER_CONNECT_TOKEN_WEBDAV.hasValue(config))) {
+            return;
+        }
+        ConfigurationEntry.SERVER_CONNECT_TOKEN.removeValue(config);
+        ConfigurationEntry.SERVER_CONNECT_TOKEN_WEBDAV.removeValue(config);
+        logInfo(getServerString()
+                + ": Removed stored login token, connect disabled - log in again in the Migration tab to reconnect");
+        if (config == getController().getConfig()) {
+            getController().saveConfig();
+        }
     }
 
     // Basics *****************************************************************
@@ -924,6 +980,10 @@ public class ServerClient extends PFComponent {
      * login failed.
      */
     public Account loginWithLastKnown() {
+        if (!isConnectEnabled()) {
+            removeStoredTokens();
+            return accountDetails.getAccount();
+        }
         String un = null;
         char[] pw = null;
         String token = null;
@@ -2863,7 +2923,7 @@ public class ServerClient extends PFComponent {
 
         listenerSupport.serverConnected(new ServerClientEvent(this, newNode));
 
-        if (hasUsername() && hasCredentials()) {
+        if (mayLoginAutomatically()) {
             try {
                 login0(username, passwordObf, tokenSecret);
                 scheduleConnectHostingServers();
@@ -3029,7 +3089,7 @@ public class ServerClient extends PFComponent {
             if (!getController().isStarted()) {
                 return;
             }
-            if (!ConfigurationEntry.SERVER_CONNECT.getValueBoolean(getController())) {
+            if (!isConnectEnabled()) {
                 return;
             }
             connectHostingServers(true);
@@ -3041,10 +3101,10 @@ public class ServerClient extends PFComponent {
         }
     }
 
-    private class ServerConnectTask extends TimerTask {
+    class ServerConnectTask extends TimerTask {
         @Override
         public void run() {
-            if (isConnected()) {
+            if (isConnected() || !isConnectEnabled()) {
                 return;
             }
             if (server.isMySelf()) {
@@ -3076,7 +3136,7 @@ public class ServerClient extends PFComponent {
         }
     }
 
-    private class AutoLoginTask extends TimerTask {
+    class AutoLoginTask extends TimerTask {
         @Override
         public void run() {
             if (!isConnected()) {
@@ -3089,7 +3149,7 @@ public class ServerClient extends PFComponent {
                 return;
             }
             try {
-                if (hasUsername() && hasCredentials()) {
+                if (mayLoginAutomatically()) {
                     // PFC-2368: Verify login by server too.
                     if (isLoggedIn() && securityService.isLoggedIn()) {
                         return;
@@ -3110,6 +3170,9 @@ public class ServerClient extends PFComponent {
     private class HostingServersConnector extends TimerTask {
         @Override
         public void run() {
+            if (!isConnectEnabled()) {
+                return;
+            }
             connectHostingServers(false);
         }
     }
@@ -3130,7 +3193,7 @@ public class ServerClient extends PFComponent {
         }
 
         private void autoLogin(Throwable t) {
-            if (!hasUsername() || !hasCredentials() || !isConnected()) {
+            if (!mayLoginAutomatically() || !isConnected()) {
                 return;
             }
             loginProblems++;
