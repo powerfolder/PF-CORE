@@ -26,9 +26,12 @@ import de.dal33t.powerfolder.light.FolderInfoFactory;
 import de.dal33t.powerfolder.util.test.ControllerTestCase;
 import de.dal33t.powerfolder.util.test.TestHelper;
 
+import java.lang.reflect.Field;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
@@ -87,6 +90,45 @@ public class FolderRepositorySearchTest extends ControllerTestCase {
     public void testEveryFolderIsSearched() {
         List<FileInfo> hits = getController().getFolderRepository().searchFiles(folders, criteria());
         assertEquals(FOLDERS * FILES_PER_FOLDER, hits.size(), "Every folder answers, none is left out");
+    }
+
+    /** PFS-6163: A complete search leaves no folder out */
+    @Test
+    public void testACompleteSearchLeavesNothingOut() {
+        AtomicInteger leftOut = new AtomicInteger();
+        List<FileInfo> hits = getController().getFolderRepository().searchFiles(folders, criteria(), leftOut);
+        assertEquals(FOLDERS * FILES_PER_FOLDER, hits.size());
+        assertEquals(0, leftOut.get());
+    }
+
+    /** PFS-6163: Past the time budget the folders not searched are counted, the caller can say so */
+    @Test
+    public void testFoldersPastTheBudgetAreCounted() {
+        ConfigurationEntry.SEARCH_TIMEOUT_SECONDS.setValue(getController(), 0);
+        AtomicInteger leftOut = new AtomicInteger();
+        List<FileInfo> hits = getController().getFolderRepository().searchFiles(folders, criteria(), leftOut);
+        assertTrue(hits.isEmpty(), "No time, no hits: " + hits.size());
+        assertEquals(FOLDERS, leftOut.get(), "Every folder is left out");
+    }
+
+    /** PFS-6163: Without a free permit the search is refused, and every folder is counted as left out */
+    @Test
+    public void testARefusedSearchLeavesEveryFolderOut() throws Exception {
+        FolderRepository repository = getController().getFolderRepository();
+        repository.searchFiles(folders, criteria());
+        // A turn is waited for a third of the timeout: one second
+        ConfigurationEntry.SEARCH_TIMEOUT_SECONDS.setValue(getController(), 3);
+        Field field = FolderRepository.class.getDeclaredField("globalSearches");
+        field.setAccessible(true);
+        Semaphore searches = (Semaphore) field.get(null);
+        int held = searches.drainPermits();
+        try {
+            AtomicInteger leftOut = new AtomicInteger();
+            assertTrue(repository.searchFiles(folders, criteria(), leftOut).isEmpty(), "Refused, no hits");
+            assertEquals(FOLDERS, leftOut.get(), "Every folder is left out");
+        } finally {
+            searches.release(held);
+        }
     }
 
     /** Two runs of one search must answer the same, or page 2 of a result does not continue page 1. */

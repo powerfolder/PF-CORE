@@ -1164,6 +1164,16 @@ public class FolderRepository extends PFComponent implements Runnable {
 
     public List<FileInfo> searchFiles(Collection<Folder> folders,
                                       FileInfoCriteria criteria) {
+        return searchFiles(folders, criteria, null);
+    }
+
+    /**
+     * PFS-6163: {@link #searchFiles(Collection, FileInfoCriteria)}, telling how many folders it left out.
+     *
+     * @param leftOut counts the folders not searched: all of them without a free permit, the ones past the time budget
+     *                otherwise. May be null.
+     */
+    public List<FileInfo> searchFiles(Collection<Folder> folders, FileInfoCriteria criteria, AtomicInteger leftOut) {
         Reject.ifNull(folders, "Folders");
         Reject.ifNull(criteria, "Criteria");
 
@@ -1177,14 +1187,16 @@ public class FolderRepository extends PFComponent implements Runnable {
                 logWarning("File search refused: none of the " + searches.availablePermits()
                     + " permits free within " + queueWaitMS + "ms, " + searches.getQueueLength()
                     + " waiting. keywords=" + criteria.getKeyWords());
+                addLeftOut(leftOut, folders.size());
                 return Collections.emptyList();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            addLeftOut(leftOut, folders.size());
             return Collections.emptyList();
         }
         try {
-            return searchFilesWithinBudget(folders, criteria);
+            return searchFilesWithinBudget(folders, criteria, leftOut);
         } finally {
             searches.release();
         }
@@ -1231,9 +1243,15 @@ public class FolderRepository extends PFComponent implements Runnable {
         }
     }
 
+    private static void addLeftOut(AtomicInteger leftOut, int folders) {
+        if (leftOut != null) {
+            leftOut.addAndGet(folders);
+        }
+    }
+
     /** The search itself, with its permit held - see {@link #searchFiles}. */
     private List<FileInfo> searchFilesWithinBudget(Collection<Folder> folders,
-                                                   FileInfoCriteria criteria) {
+                                                   FileInfoCriteria criteria, AtomicInteger leftOut) {
         /* Cap the number of folder searches running at once so the searches never flood the shared IO
          * pool. Each task holds a permit until it finished. PFS-5863: a folder search waits on its index
          * far more than it computes, so the count is a configured one and no longer a multiple of the
@@ -1299,6 +1317,7 @@ public class FolderRepository extends PFComponent implements Runnable {
                 answered++;
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
+                skipped += futures.size() - i;
                 break;
             } catch (TimeoutException e) {
                 /* PFS-5856: the budget is spent. Everything still outstanding is cancelled - a task
@@ -1313,6 +1332,7 @@ public class FolderRepository extends PFComponent implements Runnable {
                 logWarning("Unable to search folder: " + e.getCause(), e);
             }
         }
+        addLeftOut(leftOut, skipped);
         if (skipped > 0) {
             logWarning("File search gave up after " + (System.currentTimeMillis() - started) + "ms: "
                 + answered + " of " + folders.size() + " folder(s) answered, " + skipped
