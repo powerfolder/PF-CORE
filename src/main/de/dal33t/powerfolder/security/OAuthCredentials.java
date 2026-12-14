@@ -28,8 +28,11 @@ import javax.persistence.Id;
 
 /**
  * PFS-1645: Pojo that holds a OAuth2 client-ID and secret.
+ *
+ * @deprecated PFS-5683: superseded by the OAuth 2.1 layer of the MCP connector ({@link OAuth2Client}), which adds
+ *             PKCE, persisted single-use auth codes and audience-bound tokens. Kept for existing integrations.
  */
-
+@Deprecated
 @Entity(name = "OAuth")
 @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
 public class OAuthCredentials {

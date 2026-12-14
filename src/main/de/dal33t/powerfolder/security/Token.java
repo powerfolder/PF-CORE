@@ -102,6 +102,14 @@ public class Token implements Serializable {
     /** Length of the notes column. */
     public static final int NOTES_MAX_LENGTH = 1024;
 
+    /** PFC-3577: Second notes line of an MCP token, followed by the OAuth2 client ID. */
+    public static final String NOTES_MCP_PREFIX = "mcp:";
+
+    /** Kind (first notes line) of an OAuth access token, legacy and MCP. */
+    public static final String NOTES_ACCESS_TOKEN = "access_token";
+    /** Kind (first notes line) of an OAuth refresh token, legacy and MCP. */
+    public static final String NOTES_REFRESH_TOKEN = "refresh_token";
+
     @Id
     private String id;
     private String secrect;
@@ -281,7 +289,7 @@ public class Token implements Serializable {
     public static Token newOAuthAccessToken(AccountInfo aInfo) {
 
         Token token = newAccessToken(OAUTH_ACCESS_TOKEN_VALIDITY, aInfo);
-        token.setNotes("access_token");
+        token.setNotes(NOTES_ACCESS_TOKEN);
         return token;
     }
 
@@ -294,7 +302,27 @@ public class Token implements Serializable {
     public static Token newOAuthRefreshToken(AccountInfo aInfo) {
 
         Token token = newAccessToken(OAUTH_REFRESH_TOKEN_VALIDITY, aInfo);
-        token.setNotes("refresh_token");
+        token.setNotes(NOTES_REFRESH_TOKEN);
+        return token;
+    }
+
+    public static Token newMCPAccessToken(long validMS, AccountInfo aInfo, String clientId) {
+        return newMCPToken(validMS, aInfo, clientId, NOTES_ACCESS_TOKEN);
+    }
+
+    public static Token newMCPRefreshToken(long validMS, AccountInfo aInfo, String clientId) {
+        return newMCPToken(validMS, aInfo, clientId, NOTES_REFRESH_TOKEN);
+    }
+
+    /**
+     * PFC-3577: Notes of an MCP token are two lines: the kind ({@link #NOTES_ACCESS_TOKEN} or
+     * {@link #NOTES_REFRESH_TOKEN}), then {@link #NOTES_MCP_PREFIX} + client ID. Further lines (e.g.
+     * {@link #addNotesWithDate}) are informational only.
+     */
+    private static Token newMCPToken(long validMS, AccountInfo aInfo, String clientId, String kind) {
+        Reject.ifBlank(clientId, "Client ID");
+        Token token = newAccessToken(validMS, aInfo);
+        token.setNotes(kind + "\n" + NOTES_MCP_PREFIX + clientId);
         return token;
     }
 
@@ -411,9 +439,8 @@ public class Token implements Serializable {
     public String generateSecret() {
         Reject.ifTrue(hasSecret(), "Token secret already generated");
         Reject.ifTrue(isRevoked(), "Token already revoked");
-        String token = generate(validTo);
-        Reject.ifTrue(isExpired(token), "Token already expired");
-        String clientSecret = id + SEPARATOR + token;
+        String clientSecret = newSecret(id, validTo);
+        Reject.ifTrue(isExpired(clientSecret), "Token already expired");
         String hasedSalted = LoginUtil.hashAndSalt(clientSecret);
         // Permanently known to the server:
         secrect = hasedSalted;
@@ -428,17 +455,7 @@ public class Token implements Serializable {
      * @return true if the given candidate secret matches this token.
      */
     public boolean matches(String secretCandiate) {
-        if (StringUtils.isBlank(secretCandiate)) {
-            return false;
-        }
-        if (!hasSecret()) {
-            return false;
-        }
-        String id = extractId(secretCandiate);
-        if (!getId().equals(id)) {
-            return false;
-        }
-        return LoginUtil.matches(secretCandiate.toCharArray(), secrect);
+        return matchesSecret(id, secrect, secretCandiate);
     }
 
     /**
@@ -565,7 +582,55 @@ public class Token implements Serializable {
         notes = "android";
     }
 
+    public boolean isMCP() {
+        return getMCPClientId() != null;
+    }
+
+    public String getMCPClientId() {
+        if (StringUtils.isBlank(notes)) {
+            return null;
+        }
+        for (String line : notes.split("\n")) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith(NOTES_MCP_PREFIX)) {
+                String clientId = trimmed.substring(NOTES_MCP_PREFIX.length()).trim();
+                return StringUtils.isBlank(clientId) ? null : clientId;
+            }
+        }
+        return null;
+    }
+
+    /** @return true if this is an MCP token whose kind (first notes line) is {@link #NOTES_REFRESH_TOKEN}. */
+    public boolean isMCPRefreshToken() {
+        if (!isMCP()) {
+            return false;
+        }
+        int eol = notes.indexOf('\n');
+        return NOTES_REFRESH_TOKEN.equals((eol < 0 ? notes : notes.substring(0, eol)).trim());
+    }
+
     // Static helper **********************************************************
+
+    /**
+     * PFC-3577: Plain secret of a token or OAuth2 auth code: the entity ID, {@link #SEPARATOR} and a random part
+     * encoding validTo. Only its salted hash is stored.
+     */
+    static String newSecret(String id, Date validTo) {
+        return id + SEPARATOR + generate(validTo);
+    }
+
+    /**
+     * PFC-3577: Whether the candidate carries this ID and matches the stored salted hash. Does NOT check expiry.
+     */
+    static boolean matchesSecret(String id, String hash, String candidate) {
+        if (StringUtils.isBlank(candidate) || StringUtils.isBlank(hash)) {
+            return false;
+        }
+        if (!id.equals(extractId(candidate))) {
+            return false;
+        }
+        return LoginUtil.matches(candidate.toCharArray(), hash);
+    }
 
     public static String extractId(String secret) {
         if (StringUtils.isBlank(secret)) {
