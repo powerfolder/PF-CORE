@@ -341,6 +341,18 @@ public class OSUtil {
         return false;
     }
 
+    private static volatile SSLContext sslContext;
+
+    /**
+     * PFC-3687: For HTTP clients that do not use {@link HttpsURLConnection}.
+     *
+     * @return trusts the certificates of the JDK and of the operating system, null without
+     *         {@link #configureTruststore()}
+     */
+    public static SSLContext getSSLContext() {
+        return sslContext;
+    }
+
     public static boolean configureTruststore() {
         Logger log = Logger.getLogger(OSUtil.class.getName());
         try {
@@ -402,6 +414,7 @@ public class OSUtil {
 
             // 6. Global setzen
             HttpsURLConnection.setDefaultSSLSocketFactory(ctx.getSocketFactory());
+            sslContext = ctx;
             return true;
 
         } catch (Exception e) {
