@@ -24,16 +24,22 @@ security-java-scan:
   variables:
     GIT_STRATEGY: clone
     CVSS_FAIL_THRESHOLD: "7"
+    # Minutes to wait before each further attempt of a scan without report: 4 pauses = 5 attempts
+    SCAN_RETRY_MINUTES: "2 5 10 20"
+  # 37 minutes of pauses plus 5 attempts of up to 40 minutes. The runner's own maximum timeout must allow it.
+  timeout: 4h
   # The fresh clone wipes tools/, so without a cache every run re-downloads the whole NVD (400k+ records,
   # 40+ min without SECURITY_SCAN_NVD_API_KEY) and is that long exposed to NVD hiccups and to stray kills on the
   # shared runner.
   # Keyed by the dependency-check version: a new version may change the database schema.
+  # Saved also by a red job: a finding must not cost the next scan on this runner the NVD data.
   cache:
     key: dependency-check-12.1.0
+    when: always
     paths:
       - tools/dependency-check/dependency-check/
-  # No retry on script_failure: a finding must fail once, not scan twice. A scan without report (NVD hiccup) is
-  # retried inside the script instead.
+  # No retry on script_failure: a finding must fail once, not scan twice. A scan without report (NVD outage) is
+  # repeated inside the script instead.
   retry:
     max: 1
     when:
@@ -50,21 +56,32 @@ security-java-scan:
   script:
     # The Ant target fails on findings and lists them in a text file (XSLT over the XML report, no jq needed).
     - |
+      set -o pipefail
       REPORT=reports/dependency-check-report.xml
       FINDINGS_FILE=reports/dependency-check-findings.txt
+      LOG=dependency-check.log
       banner() { C=$1; M=$2; shift 2; L=$(printf "$M%.0s" $(seq 100))
         { echo "$L"; echo "$M$M"; printf "$M$M  %s\n" "$@"; echo "$M$M"; echo "$L"; } \
           | sed "s/.*/\x1b[${C};1m&\x1b[0m/"; }
       scan() { rm -f "$REPORT" "$FINDINGS_FILE"
-        ant -f security-scan.xml dependency-check -Dcvss.fail.threshold=$CVSS_FAIL_THRESHOLD; }
-      scan && RC=0 || RC=$?
-      if [ $RC -ne 0 ] && [ ! -f "$REPORT" ]; then
-        echo "dependency-check wrote no report (NVD update or tool error) - retrying once"
+        ant -f security-scan.xml dependency-check -Dcvss.fail.threshold=$CVSS_FAIL_THRESHOLD \
+          2>&1 | tee "$LOG"; }
+      # The cause (e.g. NVD status 524), not a CVE the database rejects; else Ant's own message
+      last_error() { grep -o 'Caused by: .*' "$LOG" | grep -v 'org\.h2\.' | tail -n 1 | grep . \
+        || grep -A 1 'BUILD FAILED' "$LOG" | tail -n 1; }
+      ATTEMPT=1; ATTEMPTS=$(($(echo $SCAN_RETRY_MINUTES | wc -w) + 1))
+      for PAUSE in $SCAN_RETRY_MINUTES end; do
+        echo "Security scan: attempt $ATTEMPT of $ATTEMPTS"
         scan && RC=0 || RC=$?
-      fi
+        if [ -f "$REPORT" ] || [ $PAUSE = end ]; then break; fi
+        echo "Security scan: attempt $ATTEMPT wrote no report (exit $RC), next one in $PAUSE minutes. $(last_error)"
+        # An unreadable database fails every attempt, and the cache would carry it to the next night
+        if grep -q 'corrupt database' "$LOG"; then rm -rf tools/dependency-check/dependency-check/data; fi
+        sleep $((PAUSE * 60)); ATTEMPT=$((ATTEMPT + 1))
+      done
       if [ ! -f "$REPORT" ]; then
         banner 31 '!' "ERROR: SECURITY SCAN FAILED - dependency-check wrote no report (exit $RC)" '' \
-          "See the log above."
+          "Attempts: $ATTEMPTS" "Last error: $(last_error)" "See the log above."
         exit 1
       fi
       # No findings: grep exits 1, which would end the script under the runner's set -eo pipefail
