@@ -43,9 +43,9 @@ public class FolderInfoInternalizer implements Internalizer<FolderInfo> {
         if (folderInfo == null || folderInfo.getId() == null) {
             return folderInfo;
         }
-        FolderInfo held = instances.get(folderInfo.getId());
-        if (held != null) {
-            return held;
+        FolderInfo current = instances.get(folderInfo.getId());
+        if (current != null) {
+            return current;
         }
         if (folderInfo.isLookupInstance()) {
             Logger.getLogger(this.getClass().getName()).log(
@@ -55,8 +55,8 @@ public class FolderInfoInternalizer implements Internalizer<FolderInfo> {
         if (StringUtils.isBlank(folderInfo.getName())) {
             return folderInfo;
         }
-        held = instances.putIfAbsent(folderInfo.getId(), folderInfo);
-        return held != null ? held : folderInfo;
+        current = instances.putIfAbsent(folderInfo.getId(), folderInfo);
+        return current != null ? current : folderInfo;
     }
 
     /**
@@ -76,18 +76,15 @@ public class FolderInfoInternalizer implements Internalizer<FolderInfo> {
             return foInfo;
         }
         if (foInfo.isLookupInstance()) {
-            FolderInfo held = peek(foInfo);
-            if (held == foInfo || !hasSameNameAndVersion(held, foInfo)) {
-                Logger.getLogger(this.getClass().getName()).log(
-                        Level.WARNING, foInfo + ": Renaming from lookup instance", new StackDump());
-            }
-            return held;
+            Logger.getLogger(this.getClass().getName()).log(
+                    Level.WARNING, foInfo + ": Not renaming from lookup instance", new StackDump());
+            return peek(foInfo);
         }
         return instances.compute(foInfo.getId(),
-            (id, held) -> held != null && hasSameNameAndVersion(held, foInfo) ? held : foInfo);
+            (id, current) -> current != null && hasSameNameAndVersion(current, foInfo) ? current : foInfo);
     }
 
-    private static boolean hasSameNameAndVersion(FolderInfo held, FolderInfo foInfo) {
-        return Objects.equals(held.getName(), foInfo.getName()) && held.getVersion() == foInfo.getVersion();
+    private static boolean hasSameNameAndVersion(FolderInfo current, FolderInfo foInfo) {
+        return Objects.equals(current.getName(), foInfo.getName()) && current.getVersion() == foInfo.getVersion();
     }
 }
