@@ -50,9 +50,6 @@ import java.io.Serializable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -130,10 +127,10 @@ public class Account implements Serializable, D2DObject, Auditable {
     private String oid;
     @Column(nullable = false, unique = true)
     private String username;
-    private String password;
+    String password;
     // PFS-862: One time token password
     @Column(length = 127)
-    private String otp;
+    String otp;
 
     // PFC-2455: Tokens for federation services
     @ElementCollection(targetClass = String.class)
@@ -266,7 +263,7 @@ public class Account implements Serializable, D2DObject, Auditable {
      * on purpose: a copy left behind by a lost broadcast grants a permission twice and fails the login. */
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
     @LazyCollection(LazyCollectionOption.FALSE)
-    private Collection<Permission> permissions;
+    Collection<Permission> permissions;
 
     @ManyToMany
     @JoinTable(name = "Account_Groups", joinColumns = @JoinColumn(name = "Account_oid"), inverseJoinColumns = @JoinColumn(name = "AGroup_oid"))
@@ -277,7 +274,7 @@ public class Account implements Serializable, D2DObject, Auditable {
     @BatchSize(size = 1337)
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
     @LazyCollection(LazyCollectionOption.FALSE)
-    private Collection<Group> groups;
+    Collection<Group> groups;
 
     /**
      * The possible email address of this account.
@@ -306,24 +303,8 @@ public class Account implements Serializable, D2DObject, Auditable {
     @Fetch(FetchMode.JOIN)
     public AuditFields auditFields = new AuditFields();
 
-    /**
-     * PFS-6202: The permissions, groups and login secrets as this copy read or stored them last - what it changed
-     * itself is the difference to them. {@code null} for an account that did not come from the database, e.g. a new one.
-     */
-    private transient List<Permission> loadedPermissions;
-    private transient List<Group> loadedGroups;
-    /**
-     * The folders whose permission was set or revoked on this copy since, and how often: also set to what it was is the
-     * last word, whatever another copy stored meanwhile.
-     */
-    private transient Map<String, Integer> changedFolders;
-    private transient String loadedPassword;
-    private transient String loadedOTP;
-    /** The thread that stores this copy, until it knows the outcome. */
-    private transient Thread storing;
-    /** This copy was deleted: it is never stored again. */
-    private transient boolean deleted;
-    private static final long MAX_WAIT_FOR_OTHER_STORE_MS = 10_000;
+    /** PFS-6202: What this copy read and changed since, null until it is read, stored or deleted. */
+    private transient AccountChanges changes;
 
     Account() {
         // Generate unique id
@@ -379,7 +360,9 @@ public class Account implements Serializable, D2DObject, Auditable {
                 revokeAllFolderPermission(((FolderPermission) p).getFolder());
             }
             permissions.add(p);
-            markChanged(p);
+            if (changes != null) {
+                changes.changed(p);
+            }
         }
 
         LOG.fine("Granted permission to " + this + ": " + Arrays.asList(newPermissions));
@@ -389,7 +372,9 @@ public class Account implements Serializable, D2DObject, Auditable {
         Reject.ifNull(revokePermissions, "Permission is null");
         for (Permission p : revokePermissions) {
             Reject.ifNull(p, "Permission is null");
-            markChanged(p);
+            if (changes != null) {
+                changes.changed(p);
+            }
             if (permissions.remove(p)) {
                 LOG.fine("Revoked permission from " + this + ": " + p);
             }
@@ -2166,203 +2151,47 @@ public class Account implements Serializable, D2DObject, Auditable {
 
     // PFS-6202: changes of this copy ******************************************
 
-    private void markChanged(Permission permission) {
-        if (loadedPermissions != null && permission instanceof FolderPermission) {
-            if (changedFolders == null) {
-                changedFolders = new HashMap<>();
-            }
-            changedFolders.merge(target(permission), 1, Integer::sum);
-        }
-    }
-
-    private Map<String, Integer> changedFolders() {
-        return changedFolders != null ? new HashMap<>(changedFolders) : Collections.emptyMap();
-    }
-
     /** Called once this copy is read from the database. */
     public synchronized void markLoaded() {
         convertCollections();
-        if (loadedPermissions == null) {
-            loadedPermissions = nonNull(permissions);
-            loadedGroups = nonNull(groups);
-            loadedPassword = password;
-            loadedOTP = otp;
-        }
+        changes().loaded();
     }
 
     /** The one time password was stored on its own. */
     public synchronized void markOTPStored() {
-        loadedOTP = otp;
+        changes().otpStored();
     }
 
     /** @return whether this copy was read from the database or stored in it */
     public synchronized boolean isLoaded() {
-        return loadedPermissions != null;
+        return changes != null && changes.isLoaded();
     }
 
     /** The account was deleted on purpose - this copy is never stored again, only a fresh one creates it anew. */
     public synchronized void markDeleted() {
-        loadedPermissions = null;
-        loadedGroups = null;
-        changedFolders = null;
-        deleted = true;
+        changes().deleted();
     }
 
     /** @return whether the account was deleted by this copy */
     public synchronized boolean isDeleted() {
-        return deleted;
+        return changes != null && changes.isDeleted();
     }
 
-    /**
-     * Takes over the permissions and groups as stored by now and keeps only what this copy added or removed itself. The
-     * permissions on one folder belong together: if this copy changed them, its own ones count. The same for the
-     * password and the one time password - an old copy never makes a replaced or used one valid again. A copy that was
-     * never loaded stays as it is.
-     *
-     * @param stored the account as stored now, {@code null} if it is new
-     * @return to be told once the transaction has ended, whether it was committed
-     */
-    public synchronized Consumer<Boolean> mergeWithStored(Account stored) {
-        awaitOtherStore();
-        List<Permission> permissionsNow = stored != null ? nonNull(stored.permissions) : new ArrayList<>();
-        List<Group> groupsNow = stored != null ? nonNull(stored.groups) : new ArrayList<>();
-        Map<String, Integer> foldersStored = changedFolders();
-        if (loadedPermissions != null) {
-            permissions = new CopyOnWriteArrayList<>(withChanges(permissionsNow, permissions, loadedPermissions,
-                foldersStored.keySet(), Account::target, Permission::getId));
-            groups = new CopyOnWriteArrayList<>(
-                withChanges(groupsNow, groups, loadedGroups, Set.of(), Group::getOID, Group::getOID));
-            loadedPermissions = permissionsNow;
-            loadedGroups = groupsNow;
-            if (stored != null) {
-                takeOverSecrets(stored);
-            }
-        }
-        List<Permission> permissionsStored = new ArrayList<>(permissions);
-        List<Group> groupsStored = new ArrayList<>(groups);
-        String passwordStored = password;
-        String otpStored = otp;
-        return committed -> {
-            synchronized (this) {
-                if (committed) {
-                    committed(permissionsNow, permissionsStored, groupsNow, groupsStored);
-                    loadedPassword = passwordStored;
-                    loadedOTP = otpStored;
-                    if (changedFolders != null) {
-                        // Not those changed again since
-                        foldersStored.forEach(changedFolders::remove);
-                    }
-                }
-                storing = null;
-                notifyAll();
-            }
-        };
+    /** @see AccountChanges#mergeWithStored(Account) */
+    public synchronized AccountChanges.Outcome mergeWithStored(Account stored) {
+        return changes().mergeWithStored(stored);
     }
 
-    /**
-     * Requests share one copy. The other store of it has ended for the database, or its row would still be locked - but
-     * this copy may not know yet what it stored.
-     */
-    private void awaitOtherStore() {
-        long end = System.currentTimeMillis() + MAX_WAIT_FOR_OTHER_STORE_MS;
-        long remaining = MAX_WAIT_FOR_OTHER_STORE_MS;
-        while (storing != null && storing != Thread.currentThread() && remaining > 0) {
-            try {
-                wait(remaining);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(this + ": Interrupted while waiting for another store", e);
-            }
-            remaining = end - System.currentTimeMillis();
-        }
-        storing = Thread.currentThread();
+    /** @see AccountChanges#applyTo(Account) */
+    public synchronized AccountChanges.Outcome applyChangesTo(Account current) {
+        return changes().applyTo(current);
     }
 
-    private void takeOverSecrets(Account stored) {
-        if (Objects.equals(password, loadedPassword) && !Objects.equals(password, stored.password)) {
-            password = stored.password;
-            setPasswordChangeRequired(stored.isPasswordChangeRequired());
+    private AccountChanges changes() {
+        if (changes == null) {
+            changes = new AccountChanges(this);
         }
-        if (Objects.equals(otp, loadedOTP)) {
-            otp = stored.otp;
-        }
-        loadedPassword = stored.password;
-        loadedOTP = stored.otp;
-    }
-
-    /** Only the difference: a parallel store of this copy may have been committed first. */
-    private void committed(List<Permission> permissionsBefore, List<Permission> permissionsStored,
-        List<Group> groupsBefore, List<Group> groupsStored)
-    {
-        loadedPermissions = loadedPermissions == null ? permissionsStored
-            : withChanges(loadedPermissions, permissionsStored, permissionsBefore, Set.of(), Permission::getId,
-                Permission::getId);
-        loadedGroups = loadedGroups == null ? groupsStored
-            : withChanges(loadedGroups, groupsStored, groupsBefore, Set.of(), Group::getOID, Group::getOID);
-        groups.forEach(Group::convertCollections);
-    }
-
-    /**
-     * Does to another copy what this one changed on its permissions and groups since it was loaded - and takes over
-     * the others, as {@link #mergeWithStored(Account)}.
-     *
-     * @return to be told once the other copy is stored, whether it was committed
-     */
-    public synchronized Consumer<Boolean> applyChangesTo(Account current) {
-        Reject.ifFalse(isLoaded(), this + ": Not loaded, its changes are unknown");
-        Consumer<Boolean> stored = mergeWithStored(current);
-        current.permissions = new CopyOnWriteArrayList<>(permissions);
-        current.groups = new CopyOnWriteArrayList<>(groups);
-        return stored;
-    }
-
-    /** What a permission is about: the folder, or the permission itself. */
-    private static String target(Permission permission) {
-        return permission instanceof FolderPermission ? ((FolderPermission) permission).folder.id : permission.getId();
-    }
-
-    private static <T> List<T> nonNull(Collection<T> items) {
-        List<T> list = new ArrayList<>(items);
-        list.removeIf(Objects::isNull);
-        return list;
-    }
-
-    /**
-     * @param current where the changes are applied to
-     * @param changed the items of the copy that was changed
-     * @param before  these items before the change
-     * @param touched the targets that were changed, also if back to what they were
-     * @param target  the items of one target are taken over together
-     */
-    private static <T> List<T> withChanges(List<T> current, Collection<T> changed, List<T> before, Set<String> touched,
-        Function<T, String> target, Function<T, String> id)
-    {
-        List<T> mine = nonNull(changed);
-        Map<String, Set<String>> idsMine = new HashMap<>();
-        Map<String, Set<String>> idsBefore = new HashMap<>();
-        Map<String, T> mineById = new HashMap<>();
-        for (T item : mine) {
-            idsMine.computeIfAbsent(target.apply(item), t -> new HashSet<>()).add(id.apply(item));
-            mineById.put(id.apply(item), item);
-        }
-        for (T item : before) {
-            idsBefore.computeIfAbsent(target.apply(item), t -> new HashSet<>()).add(id.apply(item));
-        }
-        Predicate<T> isChanged = item -> touched.contains(target.apply(item))
-            || !Objects.equals(idsMine.get(target.apply(item)), idsBefore.get(target.apply(item)));
-        List<T> result = new ArrayList<>(current.size());
-        Set<String> added = new HashSet<>();
-        for (T item : current) {
-            if (!isChanged.test(item) && added.add(id.apply(item))) {
-                result.add(mineById.getOrDefault(id.apply(item), item));
-            }
-        }
-        for (T item : mine) {
-            if (isChanged.test(item) && added.add(id.apply(item))) {
-                result.add(item);
-            }
-        }
-        return result;
+        return changes;
     }
 
     public synchronized void convertCollections() {

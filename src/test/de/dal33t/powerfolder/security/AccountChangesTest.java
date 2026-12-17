@@ -25,7 +25,6 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Collection;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,7 +49,7 @@ public class AccountChangesTest {
         mine.grant(FolderPermission.owner(three));
         Account stored = copy(FolderPermission.read(one), AdminPermission.INSTANCE);
 
-        mine.mergeWithStored(stored).accept(true);
+        mine.mergeWithStored(stored).ended(true);
 
         assertPermissions(mine, FolderPermission.owner(three), AdminPermission.INSTANCE);
     }
@@ -63,11 +62,11 @@ public class AccountChangesTest {
                 Account mine = loaded(FolderPermission.read(one));
                 mine.revokeAllFolderPermission(one);
                 mine.grant(last);
-                mine.mergeWithStored(copy(first)).accept(true);
+                mine.mergeWithStored(copy(first)).ended(true);
                 assertPermissions(mine, last);
 
                 Account unchanged = loaded(FolderPermission.read(one));
-                unchanged.mergeWithStored(copy(first)).accept(true);
+                unchanged.mergeWithStored(copy(first)).ended(true);
                 assertPermissions(unchanged, first);
             }
         }
@@ -78,11 +77,11 @@ public class AccountChangesTest {
     public void aRevocationCountsForAPermissionGrantedSince() {
         Account mine = loaded(AdminPermission.INSTANCE);
         mine.revokeAllFolderPermission(one);
-        mine.mergeWithStored(copy(FolderPermission.owner(one), AdminPermission.INSTANCE)).accept(true);
+        mine.mergeWithStored(copy(FolderPermission.owner(one), AdminPermission.INSTANCE)).ended(true);
         assertPermissions(mine, AdminPermission.INSTANCE);
 
         // Told once, not with every later store
-        mine.mergeWithStored(copy(FolderPermission.read(one))).accept(true);
+        mine.mergeWithStored(copy(FolderPermission.read(one))).ended(true);
         assertPermissions(mine, FolderPermission.read(one));
     }
 
@@ -92,7 +91,7 @@ public class AccountChangesTest {
         mine.revokeAllFolderPermission();
 
         mine.mergeWithStored(copy(FolderPermission.read(one), FolderPermission.readWrite(two),
-            FolderPermission.read(three))).accept(true);
+            FolderPermission.read(three))).ended(true);
 
         assertPermissions(mine, FolderPermission.read(three));
     }
@@ -111,7 +110,7 @@ public class AccountChangesTest {
         Account stored = copy();
         stored.addGroup(left, joinedElsewhere);
 
-        mine.mergeWithStored(stored).accept(true);
+        mine.mergeWithStored(stored).ended(true);
 
         assertEquals(Set.of(joined.getOID(), joinedElsewhere.getOID()),
             mine.getGroups().stream().map(Group::getOID).collect(Collectors.toSet()));
@@ -122,13 +121,13 @@ public class AccountChangesTest {
     public void aRolledBackChangeIsStillOne() {
         Account mine = loaded();
         mine.grant(FolderPermission.read(one));
-        mine.mergeWithStored(copy(FolderPermission.read(two))).accept(false);
+        mine.mergeWithStored(copy(FolderPermission.read(two))).ended(false);
 
-        Consumer<Boolean> store = mine.mergeWithStored(copy(FolderPermission.read(two)));
+        AccountChanges.Outcome store = mine.mergeWithStored(copy(FolderPermission.read(two)));
         assertPermissions(mine, FolderPermission.read(one), FolderPermission.read(two));
-        store.accept(true);
+        store.ended(true);
 
-        mine.mergeWithStored(copy()).accept(true);
+        mine.mergeWithStored(copy()).ended(true);
         assertPermissions(mine);
     }
 
@@ -137,15 +136,15 @@ public class AccountChangesTest {
     public void overlappingStoresOfOneCopy() {
         Account shared = loaded();
         shared.grant(FolderPermission.read(one));
-        Consumer<Boolean> first = shared.mergeWithStored(copy());
+        AccountChanges.Outcome first = shared.mergeWithStored(copy());
         shared.grant(FolderPermission.read(two));
-        Consumer<Boolean> second = shared.mergeWithStored(copy(FolderPermission.read(one)));
-        second.accept(true);
-        first.accept(true);
+        AccountChanges.Outcome second = shared.mergeWithStored(copy(FolderPermission.read(one)));
+        second.ended(true);
+        first.ended(true);
         assertPermissions(shared, FolderPermission.read(one), FolderPermission.read(two));
 
         // Revoked elsewhere: not granted again by this copy
-        shared.mergeWithStored(copy()).accept(true);
+        shared.mergeWithStored(copy()).ended(true);
         assertPermissions(shared);
     }
 
@@ -155,19 +154,19 @@ public class AccountChangesTest {
         Account mine = loaded();
         mine.setPasswordPlain("", "old");
         mine.generateAndSetOTP();
-        mine.mergeWithStored(null).accept(true);
+        mine.mergeWithStored(null).ended(true);
         Account stored = copy();
         stored.setPasswordPlain("", "new");
         stored.setPasswordChangeRequired(true);
 
-        mine.mergeWithStored(stored).accept(true);
+        mine.mergeWithStored(stored).ended(true);
         assertEquals("new", mine.getPassword());
         assertTrue(mine.isPasswordChangeRequired());
         assertNull(mine.getOTP());
 
         mine.setPasswordPlain("", "mine");
         String otp = mine.generateAndSetOTP();
-        mine.mergeWithStored(stored).accept(true);
+        mine.mergeWithStored(stored).ended(true);
         assertEquals("mine", mine.getPassword());
         assertEquals(otp, mine.getOTP());
     }
@@ -177,7 +176,7 @@ public class AccountChangesTest {
     public void aCopyNeverLoadedStaysAsItIs() {
         Account mine = copy(FolderPermission.read(one));
         assertFalse(mine.isLoaded());
-        mine.mergeWithStored(copy(FolderPermission.read(two))).accept(true);
+        mine.mergeWithStored(copy(FolderPermission.read(two))).ended(true);
         assertPermissions(mine, FolderPermission.read(one));
         assertTrue(mine.isLoaded(), "Stored now");
     }
