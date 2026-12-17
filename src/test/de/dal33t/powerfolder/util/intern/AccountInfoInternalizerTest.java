@@ -146,6 +146,7 @@ public class AccountInfoInternalizerTest {
     }
 
     private volatile int renamedTo;
+    private volatile boolean finished;
 
     /** A rename is visible to every thread the moment it returned. */
     @Test
@@ -155,20 +156,25 @@ public class AccountInfoInternalizerTest {
         AccountInfo first = pool.intern(new AccountInfo("oid", "0"));
         inAllThreads(thread -> {
             if (thread == 0) {
-                for (int i = 1; i <= renames; i++) {
-                    AccountInfo renamed = new AccountInfo("oid", String.valueOf(i));
-                    assertSame(renamed, pool.rename(renamed));
-                    renamedTo = i;
+                try {
+                    for (int i = 1; i <= renames; i++) {
+                        AccountInfo renamed = new AccountInfo("oid", String.valueOf(i));
+                        assertSame(renamed, pool.rename(renamed));
+                        renamedTo = i;
+                    }
+                } finally {
+                    finished = true;
                 }
                 return null;
             }
-            int before;
+            boolean last;
             do {
-                before = renamedTo;
+                last = finished;
+                int before = renamedTo;
                 assertTrue(number(pool.intern(first)) >= before);
                 assertTrue(number(pool.intern(new AccountInfo("oid", "0"))) >= before);
                 assertSame(other, pool.intern(new AccountInfo("other", "other")));
-            } while (before < renames);
+            } while (!last);
             return null;
         });
         assertEquals(String.valueOf(renames), pool.intern(first).getUsername());

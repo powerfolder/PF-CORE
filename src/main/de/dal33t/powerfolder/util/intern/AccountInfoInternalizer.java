@@ -59,10 +59,12 @@ public class AccountInfoInternalizer implements Internalizer<AccountInfo> {
             return accountInfo;
         }
         return instances.compute(accountInfo.getOID(),
-            (oid, current) -> current != null && hasSameName(current, accountInfo) ? current : accountInfo);
+            (oid, current) -> current != null && hasSameUsernameOrDisplayName(current, accountInfo)
+                ? current : accountInfo);
     }
 
-    private static boolean hasSameName(AccountInfo current, AccountInfo accountInfo) {
+    /** Only a new username together with a new display name replaces the instance, as before. */
+    private static boolean hasSameUsernameOrDisplayName(AccountInfo current, AccountInfo accountInfo) {
         return Objects.equals(current.getUsername(), accountInfo.getUsername())
             || Objects.equals(current.getDisplayName(), accountInfo.getDisplayName());
     }
