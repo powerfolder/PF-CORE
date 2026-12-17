@@ -24,10 +24,10 @@ security-java-scan:
   variables:
     GIT_STRATEGY: clone
     CVSS_FAIL_THRESHOLD: "7"
-    # Minutes to wait before each further attempt of a scan without report: 4 pauses = 5 attempts
+    # Minutes to wait before each further attempt of a scan without result: 4 pauses = 5 attempts
     SCAN_RETRY_MINUTES: "2 5 10 20"
-  # 37 minutes of pauses plus 5 attempts of up to 40 minutes. The runner's own maximum timeout must allow it.
-  timeout: 4h
+  # 37 minutes of pauses, 5 attempts of up to 40 minutes and a reserve. The runner's maximum timeout must allow it.
+  timeout: 5h
   # The fresh clone wipes tools/, so without a cache every run re-downloads the whole NVD (400k+ records,
   # 40+ min without SECURITY_SCAN_NVD_API_KEY) and is that long exposed to NVD hiccups and to stray kills on the
   # shared runner.
@@ -38,7 +38,7 @@ security-java-scan:
     when: always
     paths:
       - tools/dependency-check/dependency-check/
-  # No retry on script_failure: a finding must fail once, not scan twice. A scan without report (NVD outage) is
+  # No retry on script_failure: a finding must fail once, not scan twice. A scan without result (NVD outage) is
   # repeated inside the script instead.
   retry:
     max: 1
@@ -69,19 +69,24 @@ security-java-scan:
       # The cause (e.g. NVD status 524), not a CVE the database rejects; else Ant's own message
       last_error() { grep -o 'Caused by: .*' "$LOG" | grep -v 'org\.h2\.' | tail -n 1 | grep . \
         || grep -A 1 'BUILD FAILED' "$LOG" | tail -n 1; }
-      ATTEMPT=1; ATTEMPTS=$(($(echo $SCAN_RETRY_MINUTES | wc -w) + 1))
-      for PAUSE in $SCAN_RETRY_MINUTES end; do
-        echo "Security scan: attempt $ATTEMPT of $ATTEMPTS"
+      TOOL=tools/dependency-check/dependency-check
+      ATTEMPT=0; ATTEMPTS=$(($(echo $SCAN_RETRY_MINUTES | wc -w) + 1))
+      for PAUSE in 0 $SCAN_RETRY_MINUTES; do
+        ATTEMPT=$((ATTEMPT + 1))
+        echo "Security scan: attempt $ATTEMPT of $ATTEMPTS starts in $PAUSE minutes"
+        sleep $((PAUSE * 60))
         scan && RC=0 || RC=$?
-        if [ -f "$REPORT" ] || [ $PAUSE = end ]; then break; fi
-        echo "Security scan: attempt $ATTEMPT wrote no report (exit $RC), next one in $PAUSE minutes. $(last_error)"
-        # An unreadable database fails every attempt, and the cache would carry it to the next night
-        if grep -q 'corrupt database' "$LOG"; then rm -rf tools/dependency-check/dependency-check/data; fi
-        sleep $((PAUSE * 60)); ATTEMPT=$((ATTEMPT + 1))
+        # A finding is a result too: listed, or only reported as exit 15 (a CVE with a severity but no score)
+        if [ $RC -eq 0 ] || grep -qs '[^[:space:]]' "$FINDINGS_FILE" || grep -q 'dependency-check exit 15:' "$LOG"
+        then break; fi
+        echo "Security scan: attempt $ATTEMPT has no result (exit $RC). $(last_error)"
+        # Neither may stay in the cache: a half extracted tool (Ant makes it executable last), an unreadable database
+        if [ ! -x $TOOL/bin/dependency-check.sh ]; then rm -rf $TOOL; fi
+        if grep -q 'corrupt database' "$LOG"; then rm -rf $TOOL/data; fi
       done
       if [ ! -f "$REPORT" ]; then
         banner 31 '!' "ERROR: SECURITY SCAN FAILED - dependency-check wrote no report (exit $RC)" '' \
-          "Attempts: $ATTEMPTS" "Last error: $(last_error)" "See the log above."
+          "Attempts: $ATTEMPT" "Last error: $(last_error)" "See the log above."
         exit 1
       fi
       # No findings: grep exits 1, which would end the script under the runner's set -eo pipefail
@@ -98,6 +103,7 @@ security-java-scan:
       fi
       if [ $RC -ne 0 ]; then
         banner 31 '!' "ERROR: SECURITY SCAN FAILED - dependency-check exit $RC" '' \
+          "Attempts: $ATTEMPT" "Last error: $(last_error)" \
           "See the log above and the job artifact reports/dependency-check-report.html"
         exit 1
       fi
