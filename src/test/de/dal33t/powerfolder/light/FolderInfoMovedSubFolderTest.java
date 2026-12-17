@@ -1,6 +1,9 @@
 package de.dal33t.powerfolder.light;
 
 
+import de.dal33t.powerfolder.security.FolderPermission;
+
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 
 
@@ -28,6 +31,27 @@ public class FolderInfoMovedSubFolderTest {
         assertNotNull(governing, "The permission still encloses the moved subfolder");
         assertEquals(id, governing.getId());
         assertEquals("new/S", governing.locationPath());
+        assertSame(moved, governing);
+    }
+
+    /** PFS-6192: the replaced instance is gone and nobody but the pool has the moved folder - a permission follows. */
+    @Test
+    public void testAPermissionFollowsTheMoveAfterGarbageCollection() throws InterruptedException {
+        FolderInfo top = FolderInfoFactory.newTopFolderForTest("Top");
+        String id = "pfs6192-moved-" + System.nanoTime();
+        FolderPermission copy = FolderPermission.read(
+            new FolderInfo("S", id, 1, FileInfoFactory.lookupDirectory(top, "old")));
+        WeakReference<FolderInfo> replaced = new WeakReference<>(
+            new FolderInfo("S", id, 1, FileInfoFactory.lookupDirectory(top, "old")).intern());
+        assertEquals("old/S", copy.getFolder().locationPath());
+        new FolderInfo("S", id, 2, FileInfoFactory.lookupDirectory(top, "new")).intern(true);
+        for (int i = 0; i < 300 && replaced.get() != null; i++) {
+            System.gc();
+            Thread.sleep(100);
+        }
+        assertNull(replaced.get(), "The replaced instance is collected");
+
+        assertEquals("new/S", copy.getFolder().locationPath());
     }
 
     /** A folder nobody mounted is not in the pool - its copy is all there is, and it is not put there. */

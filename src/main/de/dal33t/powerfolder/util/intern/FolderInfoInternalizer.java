@@ -20,51 +20,43 @@
 package de.dal33t.powerfolder.util.intern;
 
 import de.dal33t.powerfolder.light.FolderInfo;
-import de.dal33t.powerfolder.light.FolderInfoFactory;
 import de.dal33t.powerfolder.util.StackDump;
 import de.dal33t.powerfolder.util.StringUtils;
 
-import java.util.Map;
-import java.util.WeakHashMap;
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * To internalize {@link FolderInfo}s into a weak hash map.
+ * To internalize {@link FolderInfo}s: one current instance per folder ID. PFS-6192: every permission check asks here, so
+ * reading takes no lock.
  *
  * @author sprajc
  */
 public class FolderInfoInternalizer implements Internalizer<FolderInfo> {
-    private final Map<FolderInfo, FolderInfo> INSTANCES = new WeakHashMap<>();
+    /** Strong: an entry stays until restart, as before - a permission check must never depend on garbage collection. */
+    private final ConcurrentMap<String, FolderInfo> instances = new ConcurrentHashMap<>();
 
     public FolderInfo intern(FolderInfo folderInfo) {
-        if (folderInfo == null) {
-            return null;
+        if (folderInfo == null || folderInfo.getId() == null) {
+            return folderInfo;
         }
-        FolderInfo internInstance;
-        synchronized (INSTANCES) {
-            internInstance = INSTANCES.get(folderInfo);
-        }
-        if (internInstance != null) {
-            return internInstance;
+        FolderInfo held = instances.get(folderInfo.getId());
+        if (held != null) {
+            return held;
         }
         if (folderInfo.isLookupInstance()) {
             Logger.getLogger(this.getClass().getName()).log(
                     Level.WARNING, folderInfo + ": Not internalizing lookup instance", new StackDump());
             return folderInfo;
         }
-        // New Intern
-        synchronized (INSTANCES) {
-            internInstance = INSTANCES.get(folderInfo);
-            if (internInstance == null) {
-                if (StringUtils.isBlank(folderInfo.getName())) {
-                    return folderInfo;
-                }
-                INSTANCES.put(folderInfo, folderInfo);
-                internInstance = folderInfo;
-            }
+        if (StringUtils.isBlank(folderInfo.getName())) {
+            return folderInfo;
         }
-        return internInstance;
+        held = instances.putIfAbsent(folderInfo.getId(), folderInfo);
+        return held != null ? held : folderInfo;
     }
 
     /**
@@ -73,49 +65,29 @@ public class FolderInfoInternalizer implements Internalizer<FolderInfo> {
      * @return the held instance, or {@code foInfo} itself when none is held
      */
     public FolderInfo peek(FolderInfo foInfo) {
-        if (foInfo == null) {
-            return null;
+        if (foInfo == null || foInfo.getId() == null) {
+            return foInfo;
         }
-        FolderInfo held;
-        synchronized (INSTANCES) {
-            held = INSTANCES.get(foInfo);
-        }
-        return held != null ? held : foInfo;
+        return instances.getOrDefault(foInfo.getId(), foInfo);
     }
 
     public FolderInfo rename(FolderInfo foInfo) {
-        if (foInfo == null) {
-            return null;
+        if (foInfo == null || foInfo.getId() == null) {
+            return foInfo;
         }
-
-        FolderInfo oldInstance;
-        synchronized (INSTANCES) {
-            oldInstance = INSTANCES.get(foInfo);
-
-            if (oldInstance == foInfo) {
-                return foInfo;
-            }
-
-            if (oldInstance != null
-                    && oldInstance.getName().equals(foInfo.getName())
-                    && oldInstance.getVersion() == foInfo.getVersion())
-            {
-                return oldInstance;
-            }
-
-            if (foInfo.isLookupInstance()) {
+        if (foInfo.isLookupInstance()) {
+            FolderInfo held = peek(foInfo);
+            if (held == foInfo || !hasSameNameAndVersion(held, foInfo)) {
                 Logger.getLogger(this.getClass().getName()).log(
                         Level.WARNING, foInfo + ": Renaming from lookup instance", new StackDump());
-                foInfo = FolderInfoFactory.unmarshallExistingFolder(
-                        oldInstance.getId(),
-                        foInfo.getName(),
-                        oldInstance.getVersion(),
-                        oldInstance.getParent());
             }
-
-            INSTANCES.put(foInfo, foInfo);
+            return held;
         }
+        return instances.compute(foInfo.getId(),
+            (id, held) -> held != null && hasSameNameAndVersion(held, foInfo) ? held : foInfo);
+    }
 
-        return foInfo;
+    private static boolean hasSameNameAndVersion(FolderInfo held, FolderInfo foInfo) {
+        return Objects.equals(held.getName(), foInfo.getName()) && held.getVersion() == foInfo.getVersion();
     }
 }
