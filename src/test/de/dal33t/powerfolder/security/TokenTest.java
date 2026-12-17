@@ -157,6 +157,19 @@ public class TokenTest {
         assertTrue(token.isMCPRefreshToken());
     }
 
+    /** INT-2077: the given end is kept to the millisecond, in the token and in its secret */
+    @Test
+    public void testMCPRefreshTokenWithFixedEnd() {
+        Date end = new Date(System.currentTimeMillis() + 150000L);
+
+        Token token = Token.newMCPRefreshToken(end, testAccount(), "client-abc");
+
+        assertTrue(token.isMCPRefreshToken());
+        assertEquals("client-abc", token.getMCPClientId());
+        assertEquals(end, token.getValidTo());
+        assertEquals(end.getTime(), Token.getValidTo(token.generateSecret()));
+    }
+
     @Test
     public void testNonMCPTokensAreNotMCP() {
         Token plain = Token.newAccessToken(150000L, testAccount());

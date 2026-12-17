@@ -314,14 +314,24 @@ public class Token implements Serializable {
         return newMCPToken(validMS, aInfo, clientId, NOTES_REFRESH_TOKEN);
     }
 
+    /** INT-2077: With a fixed end - a duration counts from the creation of the token, a little later each time. */
+    public static Token newMCPRefreshToken(Date validTo, AccountInfo aInfo, String clientId) {
+        Reject.ifNull(validTo, "ValidTo");
+        Reject.ifNull(aInfo, "Account info null");
+        return asMCPToken(new Token(new Date(validTo.getTime()), null, aInfo, null), clientId, NOTES_REFRESH_TOKEN);
+    }
+
     /**
      * PFC-3577: Notes of an MCP token are two lines: the kind ({@link #NOTES_ACCESS_TOKEN} or
      * {@link #NOTES_REFRESH_TOKEN}), then {@link #NOTES_MCP_PREFIX} + client ID. Further lines (e.g.
      * {@link #addNotesWithDate}) are informational only.
      */
     private static Token newMCPToken(long validMS, AccountInfo aInfo, String clientId, String kind) {
+        return asMCPToken(newAccessToken(validMS, aInfo), clientId, kind);
+    }
+
+    private static Token asMCPToken(Token token, String clientId, String kind) {
         Reject.ifBlank(clientId, "Client ID");
-        Token token = newAccessToken(validMS, aInfo);
         token.setNotes(kind + "\n" + NOTES_MCP_PREFIX + clientId);
         return token;
     }
