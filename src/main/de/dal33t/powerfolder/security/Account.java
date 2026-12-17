@@ -321,6 +321,8 @@ public class Account implements Serializable, D2DObject, Auditable {
     private transient String loadedOTP;
     /** The thread that stores this copy, until it knows the outcome. */
     private transient Thread storing;
+    /** This copy was deleted: it is never stored again. */
+    private transient boolean deleted;
     private static final long MAX_WAIT_FOR_OTHER_STORE_MS = 10_000;
 
     Account() {
@@ -2198,11 +2200,17 @@ public class Account implements Serializable, D2DObject, Auditable {
         return loadedPermissions != null;
     }
 
-    /** The account was deleted on purpose - storing this copy again creates it anew. */
+    /** The account was deleted on purpose - this copy is never stored again, only a fresh one creates it anew. */
     public synchronized void markDeleted() {
         loadedPermissions = null;
         loadedGroups = null;
         changedFolders = null;
+        deleted = true;
+    }
+
+    /** @return whether the account was deleted by this copy */
+    public synchronized boolean isDeleted() {
+        return deleted;
     }
 
     /**
@@ -2294,13 +2302,18 @@ public class Account implements Serializable, D2DObject, Auditable {
         groups.forEach(Group::convertCollections);
     }
 
-    /** Does to another copy what this one changed on its permissions and groups since it was loaded. */
-    public synchronized void applyChangesTo(Account current) {
+    /**
+     * Does to another copy what this one changed on its permissions and groups since it was loaded - and takes over
+     * the others, as {@link #mergeWithStored(Account)}.
+     *
+     * @return to be told once the other copy is stored, whether it was committed
+     */
+    public synchronized Consumer<Boolean> applyChangesTo(Account current) {
         Reject.ifFalse(isLoaded(), this + ": Not loaded, its changes are unknown");
-        current.permissions = new CopyOnWriteArrayList<>(withChanges(nonNull(current.permissions), permissions,
-            loadedPermissions, changedFolders().keySet(), Account::target, Permission::getId));
-        current.groups = new CopyOnWriteArrayList<>(withChanges(nonNull(current.groups), groups, loadedGroups,
-            Set.of(), Group::getOID, Group::getOID));
+        Consumer<Boolean> stored = mergeWithStored(current);
+        current.permissions = new CopyOnWriteArrayList<>(permissions);
+        current.groups = new CopyOnWriteArrayList<>(groups);
+        return stored;
     }
 
     /** What a permission is about: the folder, or the permission itself. */
