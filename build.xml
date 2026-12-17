@@ -744,6 +744,7 @@ For creation of the installer:
 				<local name="attempt.crashed"/>
 				<delete dir="${workdir}" quiet="true"/>
 				<mkdir dir="${workdir}/build/test"/>
+				<touch file="${workdir}/attempt-started" verbose="false"/>
 				<copy todir="${workdir}/src/test-resources">
 					<fileset dir="${basedir}/src/test-resources"/>
 				</copy>
@@ -778,6 +779,16 @@ For creation of the installer:
 				</trycatch>
 				<strip-report-properties includes="TEST-${testclass}.xml"/>
 				<if><or><isset property="attempt.failed"/><isset property="attempt.crashed"/></or><then>
+				  <!-- PFS-6189: the next attempt overwrites the report, so the log names the failed tests of every attempt.
+				       A killed JVM leaves the report of the attempt before, that one is older than this attempt -->
+				  <if><uptodate targetfile="${build.reports.dir}/raw/TEST-${testclass}.xml" srcfile="${workdir}/attempt-started"/><then>
+				    <local name="failed.tests"/>
+				    <xslt in="${build.reports.dir}/raw/TEST-${testclass}.xml" out="${workdir}/failed-tests.txt" style="${basedir}/test-failures.xsl" force="true" failonerror="false"/>
+				    <loadfile property="failed.tests" srcfile="${workdir}/failed-tests.txt" encoding="UTF-8" failonerror="false" quiet="true"/>
+				    <if><isset property="failed.tests"/><then>
+				      <echo level="warning">${testclass}: failed tests of attempt @{attempt}:${line.separator}${failed.tests}</echo>
+				    </then></if>
+				  </then></if>
 				  <if><equals arg1="@{attempt}" arg2="${test.attempts.last}"/><then>
 				    <property name="class.done" value="true"/>
 				    <if><isset property="attempt.crashed"/><then>
