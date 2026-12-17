@@ -103,7 +103,9 @@ test-Windows:
     - Windows
     - Tests
   script:
-    - powershell -Command "Get-Process java -ErrorAction SilentlyContinue | Stop-Process -Force; Write-Host 'Old Java processes killed (if any)'"
+    - |
+      Get-Process java -ErrorAction SilentlyContinue | Stop-Process -Force
+      Write-Host 'Old Java processes killed (if any)'
     - ant run-tests
   artifacts:
     reports:
