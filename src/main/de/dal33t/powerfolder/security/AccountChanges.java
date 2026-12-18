@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -78,15 +77,15 @@ public final class AccountChanges {
 
     void loaded() {
         if (loadedPermissions == null) {
-            loadedPermissions = nonNull(account.permissions);
-            loadedGroups = nonNull(account.groups);
-            loadedPassword = account.password;
-            loadedOTP = account.otp;
+            loadedPermissions = nonNull(account.getPermissions());
+            loadedGroups = nonNull(account.getGroups());
+            loadedPassword = account.getPassword();
+            loadedOTP = account.getOTP();
         }
     }
 
     void otpStored() {
-        loadedOTP = account.otp;
+        loadedOTP = account.getOTP();
     }
 
     boolean isLoaded() {
@@ -114,24 +113,23 @@ public final class AccountChanges {
      */
     Outcome mergeWithStored(Account stored) {
         awaitOtherStore();
-        List<Permission> permissionsNow = stored != null ? nonNull(stored.permissions) : new ArrayList<>();
-        List<Group> groupsNow = stored != null ? nonNull(stored.groups) : new ArrayList<>();
+        List<Permission> permissionsNow = stored != null ? nonNull(stored.getPermissions()) : new ArrayList<>();
+        List<Group> groupsNow = stored != null ? nonNull(stored.getGroups()) : new ArrayList<>();
         Map<String, Integer> foldersStored = changedFolders();
         if (loadedPermissions != null) {
-            account.permissions = new CopyOnWriteArrayList<>(withChanges(permissionsNow, account.permissions,
-                loadedPermissions, foldersStored.keySet(), AccountChanges::target, Permission::getId));
-            account.groups = new CopyOnWriteArrayList<>(
-                withChanges(groupsNow, account.groups, loadedGroups, Set.of(), Group::getOID, Group::getOID));
+            account.setPermissionsAndGroups(withChanges(permissionsNow, account.getPermissions(), loadedPermissions,
+                foldersStored.keySet(), AccountChanges::target, Permission::getId),
+                withChanges(groupsNow, account.getGroups(), loadedGroups, Set.of(), Group::getOID, Group::getOID));
             loadedPermissions = permissionsNow;
             loadedGroups = groupsNow;
             if (stored != null) {
                 takeOverSecrets(stored);
             }
         }
-        List<Permission> permissionsStored = new ArrayList<>(account.permissions);
-        List<Group> groupsStored = new ArrayList<>(account.groups);
-        String passwordStored = account.password;
-        String otpStored = account.otp;
+        List<Permission> permissionsStored = new ArrayList<>(account.getPermissions());
+        List<Group> groupsStored = new ArrayList<>(account.getGroups());
+        String passwordStored = account.getPassword();
+        String otpStored = account.getOTP();
         return committed -> {
             synchronized (account) {
                 if (committed) {
@@ -158,8 +156,7 @@ public final class AccountChanges {
     Outcome applyTo(Account current) {
         Reject.ifFalse(isLoaded(), account + ": Not loaded, its changes are unknown");
         Outcome outcome = mergeWithStored(current);
-        current.permissions = new CopyOnWriteArrayList<>(account.permissions);
-        current.groups = new CopyOnWriteArrayList<>(account.groups);
+        current.setPermissionsAndGroups(account.getPermissions(), account.getGroups());
         return outcome;
     }
 
@@ -183,15 +180,14 @@ public final class AccountChanges {
     }
 
     private void takeOverSecrets(Account stored) {
-        if (Objects.equals(account.password, loadedPassword) && !Objects.equals(account.password, stored.password)) {
-            account.password = stored.password;
+        String password = account.getPassword();
+        if (Objects.equals(password, loadedPassword) && !Objects.equals(password, stored.getPassword())) {
+            password = stored.getPassword();
             account.setPasswordChangeRequired(stored.isPasswordChangeRequired());
         }
-        if (Objects.equals(account.otp, loadedOTP)) {
-            account.otp = stored.otp;
-        }
-        loadedPassword = stored.password;
-        loadedOTP = stored.otp;
+        account.setSecrets(password, Objects.equals(account.getOTP(), loadedOTP) ? stored.getOTP() : account.getOTP());
+        loadedPassword = stored.getPassword();
+        loadedOTP = stored.getOTP();
     }
 
     /** Only the difference: a parallel store of this copy may have been committed first. */
@@ -203,7 +199,7 @@ public final class AccountChanges {
                 Permission::getId);
         loadedGroups = loadedGroups == null ? groupsStored
             : withChanges(loadedGroups, groupsStored, groupsBefore, Set.of(), Group::getOID, Group::getOID);
-        account.groups.forEach(Group::convertCollections);
+        account.getGroups().forEach(Group::convertCollections);
     }
 
     private Map<String, Integer> changedFolders() {

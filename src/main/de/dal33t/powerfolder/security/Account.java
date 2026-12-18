@@ -127,10 +127,10 @@ public class Account implements Serializable, D2DObject, Auditable {
     private String oid;
     @Column(nullable = false, unique = true)
     private String username;
-    String password;
+    private String password;
     // PFS-862: One time token password
     @Column(length = 127)
-    String otp;
+    private String otp;
 
     // PFC-2455: Tokens for federation services
     @ElementCollection(targetClass = String.class)
@@ -263,7 +263,7 @@ public class Account implements Serializable, D2DObject, Auditable {
      * on purpose: a copy left behind by a lost broadcast grants a permission twice and fails the login. */
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
     @LazyCollection(LazyCollectionOption.FALSE)
-    Collection<Permission> permissions;
+    private Collection<Permission> permissions;
 
     @ManyToMany
     @JoinTable(name = "Account_Groups", joinColumns = @JoinColumn(name = "Account_oid"), inverseJoinColumns = @JoinColumn(name = "AGroup_oid"))
@@ -274,7 +274,7 @@ public class Account implements Serializable, D2DObject, Auditable {
     @BatchSize(size = 1337)
     @Cache(usage = CacheConcurrencyStrategy.READ_WRITE)
     @LazyCollection(LazyCollectionOption.FALSE)
-    Collection<Group> groups;
+    private Collection<Group> groups;
 
     /**
      * The possible email address of this account.
@@ -2185,6 +2185,18 @@ public class Account implements Serializable, D2DObject, Auditable {
     /** @see AccountChanges#applyTo(Account) */
     public synchronized AccountChanges.Outcome applyChangesTo(Account current) {
         return changes().applyTo(current);
+    }
+
+    /** PFS-6202: For {@link AccountChanges} only. */
+    void setPermissionsAndGroups(Collection<Permission> permissions, Collection<Group> groups) {
+        this.permissions = new CopyOnWriteArrayList<>(permissions);
+        this.groups = new CopyOnWriteArrayList<>(groups);
+    }
+
+    /** PFS-6202: For {@link AccountChanges} only - the stored hash, not a new password. */
+    void setSecrets(String password, String otp) {
+        this.password = password;
+        this.otp = otp;
     }
 
     private AccountChanges changes() {
