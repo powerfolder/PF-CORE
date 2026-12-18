@@ -119,3 +119,24 @@ test-Windows:
       junit: test-reports/raw/TEST-*.xml
     paths:
       - test-reports/*
+
+# INT-2085: after every scheduled pipeline post the test result to Slack #dev-qa.
+# Needs the masked, protected CI/CD variables REPORTER_API_TOKEN (read_api) and SLACK_WEBHOOK_DEV_QA.
+report-dev-qa:
+  stage: .post
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+      when: always            # also when tests failed or single jobs were cancelled
+    - when: never
+  # no "needs:" on purpose - with needs: [] the job would start at once instead of after the tests
+  variables:
+    GIT_STRATEGY: clone       # this job needs ci/report_dev_qa.py from the repository
+    GIT_DEPTH: "1"
+  before_script: []           # do not inherit global/default scripts (Windows/toolchain steps)
+  after_script: []
+  cache: []
+  tags:
+    - Linux
+  timeout: 20m
+  script:
+    - python3 ci/report_dev_qa.py
