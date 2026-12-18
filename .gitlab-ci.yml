@@ -99,11 +99,18 @@ test-Windows:
   # INT-1946: fresh clone - a stale .git/index.lock of a cancelled job broke the fetch
   variables:
     GIT_STRATEGY: clone
+    # The Windows runner runs the PowerShell (5.1) shell now (gitlab-runner 17+ dropped cmd). Windows
+    # PowerShell turns a native program's stderr into a terminating error under the runner's
+    # $ErrorActionPreference='Stop', so GitLab's own clone (GIT_STRATEGY: clone) would fail on git's
+    # progress. Git for Windows folds its stderr into stdout when GIT_REDIRECT_STDERR is set; Linux/macOS
+    # git ignores the variable.
+    GIT_REDIRECT_STDERR: "2>&1"
   tags:
     - Windows
     - Tests
   script:
     - |
+      $ErrorActionPreference = 'Continue'
       Get-Process java -ErrorAction SilentlyContinue | Stop-Process -Force
       Write-Host 'Old Java processes killed (if any)'
     - ant run-tests
