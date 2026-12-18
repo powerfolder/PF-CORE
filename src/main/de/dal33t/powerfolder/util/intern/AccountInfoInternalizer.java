@@ -19,47 +19,38 @@
  */
 package de.dal33t.powerfolder.util.intern;
 
-import java.util.Map;
-import java.util.WeakHashMap;
-
 import de.dal33t.powerfolder.light.AccountInfo;
 import de.dal33t.powerfolder.util.StringUtils;
 
+import java.util.Objects;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+
 /**
- * To internalize {@link AccountInfo}s into a weak hash map.
+ * To internalize {@link AccountInfo}s: one current instance per account OID. PFC-3689: safe for parallel use, reading
+ * takes no lock.
  *
  * @author sprajc
  */
 public class AccountInfoInternalizer implements Internalizer<AccountInfo> {
-    private final Map<AccountInfo, AccountInfo> INSTANCES = new WeakHashMap<>();
-    
+    /** Strong: an entry stays until restart, as before. */
+    private final ConcurrentMap<String, AccountInfo> instances = new ConcurrentHashMap<>();
+
     @Override
     public AccountInfo intern(AccountInfo accountInfo) {
         // INT-1994: Accounts without oid equal each other - the account of a server, one a member names - never share
         if (accountInfo == null || StringUtils.isBlank(accountInfo.getOID())) {
             return accountInfo;
         }
-        AccountInfo internInstance = INSTANCES.get(accountInfo);
-        if (internInstance != null) {
-            return internInstance;
+        AccountInfo current = instances.get(accountInfo.getOID());
+        if (current != null) {
+            return current;
         }
-
-        // New Intern
-        synchronized (INSTANCES) {
-            internInstance = INSTANCES.get(accountInfo);
-            if (internInstance == null) {
-                if (StringUtils.isBlank(accountInfo.getUsername())) {
-                    // Not interned folder info without name.
-                    // System.err.println("INTERN FAILED: " + folderInfo + " / "
-                    // + folderInfo.getId());
-                    // new RuntimeException().printStackTrace();
-                    return accountInfo;
-                }
-                INSTANCES.put(accountInfo, accountInfo);
-                internInstance = accountInfo;
-            }
+        if (StringUtils.isBlank(accountInfo.getUsername())) {
+            return accountInfo;
         }
-        return internInstance;
+        current = instances.putIfAbsent(accountInfo.getOID(), accountInfo);
+        return current != null ? current : accountInfo;
     }
 
     @Override
@@ -67,25 +58,14 @@ public class AccountInfoInternalizer implements Internalizer<AccountInfo> {
         if (accountInfo == null || StringUtils.isBlank(accountInfo.getOID())) {
             return accountInfo;
         }
-
-        AccountInfo oldInstance = INSTANCES.get(accountInfo);
-
-        if (oldInstance != null
-            && oldInstance.getUsername().equals(accountInfo.getUsername()))
-        {
-            return oldInstance;
-        }
-        if (oldInstance != null
-            && oldInstance.getDisplayName() != null
-            && oldInstance.getDisplayName()
-                .equals(accountInfo.getDisplayName()))
-        {
-            return oldInstance;
-        }
-
-        INSTANCES.put(accountInfo, accountInfo);
-
-        return accountInfo;
+        return instances.compute(accountInfo.getOID(),
+            (oid, current) -> current != null && hasSameUsernameOrDisplayName(current, accountInfo)
+                ? current : accountInfo);
     }
 
+    /** Only a new username together with a new display name replaces the instance, as before. */
+    private static boolean hasSameUsernameOrDisplayName(AccountInfo current, AccountInfo accountInfo) {
+        return Objects.equals(current.getUsername(), accountInfo.getUsername())
+            || Objects.equals(current.getDisplayName(), accountInfo.getDisplayName());
+    }
 }

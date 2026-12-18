@@ -303,6 +303,9 @@ public class Account implements Serializable, D2DObject, Auditable {
     @Fetch(FetchMode.JOIN)
     public AuditFields auditFields = new AuditFields();
 
+    /** PFS-6202: What this copy read and changed since, null until it is read, stored or deleted. */
+    private transient AccountChanges changes;
+
     Account() {
         // Generate unique id
         this(IdGenerator.makeId());
@@ -357,6 +360,9 @@ public class Account implements Serializable, D2DObject, Auditable {
                 revokeAllFolderPermission(((FolderPermission) p).getFolder());
             }
             permissions.add(p);
+            if (changes != null) {
+                changes.changed(p);
+            }
         }
 
         LOG.fine("Granted permission to " + this + ": " + Arrays.asList(newPermissions));
@@ -366,6 +372,9 @@ public class Account implements Serializable, D2DObject, Auditable {
         Reject.ifNull(revokePermissions, "Permission is null");
         for (Permission p : revokePermissions) {
             Reject.ifNull(p, "Permission is null");
+            if (changes != null) {
+                changes.changed(p);
+            }
             if (permissions.remove(p)) {
                 LOG.fine("Revoked permission from " + this + ": " + p);
             }
@@ -744,7 +753,7 @@ public class Account implements Serializable, D2DObject, Auditable {
         }
     }
 
-    public void addGroup(Group... group) {
+    public synchronized void addGroup(Group... group) {
         Reject.ifNull(group, "Group is null");
         for (Group g : group) {
             if (!groups.contains(g)) {
@@ -753,7 +762,7 @@ public class Account implements Serializable, D2DObject, Auditable {
         }
     }
 
-    public void removeGroup(Group... group) {
+    public synchronized void removeGroup(Group... group) {
         Reject.ifNull(group, "Group is null");
         for (Group g : group) {
             groups.remove(g);
@@ -2138,6 +2147,63 @@ public class Account implements Serializable, D2DObject, Auditable {
     @Override
     public int hashCode() {
         return oid.hashCode();
+    }
+
+    // PFS-6202: changes of this copy ******************************************
+
+    /** Called once this copy is read from the database. */
+    public synchronized void markLoaded() {
+        convertCollections();
+        changes().loaded();
+    }
+
+    /** The one time password was stored on its own. */
+    public synchronized void markOTPStored() {
+        changes().otpStored();
+    }
+
+    /** @return whether this copy was read from the database or stored in it */
+    public synchronized boolean isLoaded() {
+        return changes != null && changes.isLoaded();
+    }
+
+    /** The account was deleted on purpose - this copy is never stored again, only a fresh one creates it anew. */
+    public synchronized void markDeleted() {
+        changes().deleted();
+    }
+
+    /** @return whether the account was deleted by this copy */
+    public synchronized boolean isDeleted() {
+        return changes != null && changes.isDeleted();
+    }
+
+    /** @see AccountChanges#mergeWithStored(Account) */
+    public synchronized AccountChanges.Outcome mergeWithStored(Account stored) {
+        return changes().mergeWithStored(stored);
+    }
+
+    /** @see AccountChanges#applyTo(Account) */
+    public synchronized AccountChanges.Outcome applyChangesTo(Account current) {
+        return changes().applyTo(current);
+    }
+
+    /** PFS-6202: For {@link AccountChanges} only. */
+    void setPermissionsAndGroups(Collection<Permission> permissions, Collection<Group> groups) {
+        this.permissions = new CopyOnWriteArrayList<>(permissions);
+        this.groups = new CopyOnWriteArrayList<>(groups);
+    }
+
+    /** PFS-6202: For {@link AccountChanges} only - the stored hash, not a new password. */
+    void setSecrets(String password, String otp) {
+        this.password = password;
+        this.otp = otp;
+    }
+
+    private AccountChanges changes() {
+        if (changes == null) {
+            changes = new AccountChanges(this);
+        }
+        return changes;
     }
 
     public synchronized void convertCollections() {

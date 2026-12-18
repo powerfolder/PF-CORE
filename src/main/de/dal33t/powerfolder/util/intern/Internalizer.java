@@ -19,11 +19,9 @@
  */
 package de.dal33t.powerfolder.util.intern;
 
-import java.util.WeakHashMap;
-
 /**
  * A general class that is able to internalize a given object to save memory
- * resources. The internalization is usually realized via {@link WeakHashMap}
+ * resources. Called by many threads at once.
  *
  * @author sprajc
  * @param <T>
