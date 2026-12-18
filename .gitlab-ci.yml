@@ -3,6 +3,11 @@ stages:
 
 variables:
   GIT_DEPTH: "1"
+  # The Windows runner runs the PowerShell (5.1) shell now (gitlab-runner 17+ dropped the cmd shell). Windows
+  # PowerShell turns a native program's stderr into a terminating error under the runner's $ErrorActionPreference='Stop',
+  # so git's own progress on stderr could fail a clone. Git for Windows folds its stderr into stdout when
+  # GIT_REDIRECT_STDERR is set; Linux/macOS git ignores the variable. test-Windows self-clones (GIT_STRATEGY: none).
+  GIT_REDIRECT_STDERR: "2>&1"
 
 # The PF-CORE tests are heavy, so they run ONLY on the nightly scheduled pipeline
 # (set the schedule under the project's pipeline schedules: 04:00 on develop_30).
@@ -186,7 +191,7 @@ test-macOS:
 # cmd/conhost (a relative path on their command line is all they name). Other such orphans are only logged.
 # Heuristic matches are logged without command line. No '!' or '%' in here: cmd.
 .windows-end-test-processes: &windows_end_test_processes >-
-  powershell -NoProfile -NonInteractive -Command "
+  $ErrorActionPreference = 'Continue';
   $dir = Join-Path (Get-Location).Path 'PF-CORE'; $all = @(Get-CimInstance Win32_Process);
   $byId = @{}; foreach ($proc in $all) { $byId[[int]$proc.ProcessId] = $proc };
   <# protect this shell and its ancestors #> $ancestors = @{}; $p = [int]$PID;
@@ -224,14 +229,14 @@ test-macOS:
   if ($why -eq 'java' -or $why -eq 'checkout') { $what = $proc.CommandLine };
   Write-Host ('Ending (' + $why + ') ' + $proc.Name + ' ' + $proc.ProcessId + ': ' + $what);
   Stop-Process -Id $proc.ProcessId -Force -ErrorAction SilentlyContinue };
-  if ($targets.Count) { Start-Sleep -Seconds 2 }; exit 0"
+  if ($targets.Count) { Start-Sleep -Seconds 2 }
 
 # Removes the old checkout with a few attempts; robocopy /MIR empties it first (rmdir fails on paths over 260 chars).
 # Still in use: fails naming the processes started between that checkout and this job - a folder that is the working
 # directory of a process can neither be removed nor moved aside. Executable only; the command line (first 200 chars)
 # only where it names the checkout.
 .windows-remove-checkout: &windows_remove_checkout >-
-  powershell -NoProfile -NonInteractive -Command "
+  $ErrorActionPreference = 'Continue';
   $dir = Join-Path (Get-Location).Path 'PF-CORE'; $empty = Join-Path $env:TEMP 'pf-ci-empty';
   New-Item -ItemType Directory -Force $empty | Out-Null;
   for ($i = 1; $i -le 5 -and (Test-Path -LiteralPath $dir); $i++) { if ($i -gt 1) { Start-Sleep -Seconds 3 };
@@ -243,7 +248,7 @@ test-macOS:
   ForEach-Object { $what = $_.ExecutablePath; $line = '' + $_.CommandLine;
   if (($what + ' ' + $line).IndexOf($dir, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
   $what = $line.Substring(0, [Math]::Min(200, $line.Length)) };
-  Write-Host ('  ' + $_.Name + ' ' + $_.ProcessId + ' parent ' + $_.ParentProcessId + ': ' + $what) }; exit 1 }; exit 0"
+  Write-Host ('  ' + $_.Name + ' ' + $_.ProcessId + ' parent ' + $_.ParentProcessId + ': ' + $what) }; exit 1 }
 
 test-Windows:
   stage: test
@@ -263,14 +268,15 @@ test-Windows:
   script:
     - *windows_end_test_processes
     # The restored toolchain downloads lie in the old checkout: keep them out of the wipe
-    - if exist toolchain-dl rmdir toolchain-dl /s /q
-    - if exist PF-CORE\.toolchain\dl move PF-CORE\.toolchain\dl toolchain-dl >nul
+    - if (Test-Path toolchain-dl) { Remove-Item -Recurse -Force toolchain-dl }
+    - if (Test-Path PF-CORE\.toolchain\dl) { Move-Item PF-CORE\.toolchain\dl toolchain-dl }
     - *windows_remove_checkout
-    - git clone https://gitlab-ci-token:%CI_JOB_TOKEN%@git.powerfolder.net/powerfolder/PF-CORE.git --branch %CI_COMMIT_REF_NAME% --depth=1
-    - if exist toolchain-dl (md PF-CORE\.toolchain && move toolchain-dl PF-CORE\.toolchain\dl >nul)
+    - git clone "https://gitlab-ci-token:$env:CI_JOB_TOKEN@git.powerfolder.net/powerfolder/PF-CORE.git" --branch $env:CI_COMMIT_REF_NAME --depth=1
+    - if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    - if (Test-Path toolchain-dl) { New-Item -ItemType Directory -Force PF-CORE\.toolchain | Out-Null; Move-Item toolchain-dl PF-CORE\.toolchain\dl }
     - cd PF-CORE
-    # 'ant' is ant.bat: without 'call' the cmd shell never returns from it (PFS-5561)
-    - call ant run-tests
+    # In PowerShell a .bat (ant.bat) returns normally, so no 'call' prefix is needed (was PFS-5561 on the cmd shell).
+    - ant run-tests
   # The next run finds the checkout free. Artifacts are uploaded after this, so nothing is deleted here.
   after_script:
     - *windows_end_test_processes
