@@ -77,9 +77,9 @@ test-Windows:
 report-dev-qa:
   stage: .post
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "schedule"'
-      when: always            # also when tests failed or single jobs were cancelled
-    - when: never
+    # On this branch the test jobs are not schedule-gated (no .rules-test), so report after EVERY
+    # pipeline that runs them - scheduled or not. when: always also reports failed/cancelled test jobs.
+    - when: always
   # no "needs:" on purpose - with needs: [] the job would start at once instead of after the tests
   variables:
     GIT_STRATEGY: clone       # this job needs ci/report_dev_qa.py from the repository
