@@ -54,10 +54,17 @@ test-macOS:
 test-Windows:
   stage: test
   resource_group: tests-Windows
+  variables:
+    # The Windows runner runs the PowerShell (5.1) shell now (gitlab-runner 17+ dropped cmd). Git for Windows
+    # folds its stderr into stdout when GIT_REDIRECT_STDERR is set; Linux/macOS git ignores the variable.
+    GIT_REDIRECT_STDERR: "2>&1"
   tags:
     - Windows
   script:
-    - powershell -Command "Get-Process java -ErrorAction SilentlyContinue | Stop-Process -Force; Write-Host 'Old Java processes killed (if any)'"
+    - |
+      $ErrorActionPreference = 'Continue'
+      Get-Process java -ErrorAction SilentlyContinue | Stop-Process -Force
+      Write-Host 'Old Java processes killed (if any)'
     - ant run-tests
   artifacts:
     reports:
