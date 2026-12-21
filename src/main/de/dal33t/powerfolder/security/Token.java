@@ -597,6 +597,11 @@ public class Token implements Serializable {
     }
 
     public String getMCPClientId() {
+        return mcpClientIdOf(notes);
+    }
+
+    /** PFS-6231: The MCP client ID in the notes of a token, null if none - also for a query of the notes only. */
+    public static String mcpClientIdOf(String notes) {
         if (StringUtils.isBlank(notes)) {
             return null;
         }
