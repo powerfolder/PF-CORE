@@ -503,6 +503,7 @@ public class NetworkUtil {
      * PFC-2670: Installs a <code>TrustManager</code> which does not validate SSL
      * certificates, thus also accepting self-signed certificates. ATTENTION:
      * Potential security hole, use it only if you know what you are doing.
+     * Leaves SNI on (PFS-6230).
      */
     public static final void installAllTrustingSSLManager() {
         try {
@@ -519,8 +520,6 @@ public class NetworkUtil {
             // Install the all-trusting trust manager
             HttpsURLConnection
                 .setDefaultSSLSocketFactory(sc.getSocketFactory());
-            // PFS-6230: SNI stays on, jsse.enableSNIExtension=false would drop it for every connection of this JVM
-
             // Fixes:
             // "java.security.cert.CertificateException: No subject alternative
             // DNS name matching <hostname> found.
