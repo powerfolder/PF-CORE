@@ -18,6 +18,7 @@
 package de.dal33t.powerfolder.util.net;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,13 +32,18 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
+import javax.net.ssl.ExtendedSSLSession;
 import javax.net.ssl.HostnameVerifier;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SNIHostName;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLHandshakeException;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManagerFactory;
 
@@ -48,6 +54,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpsConfigurator;
+import com.sun.net.httpserver.HttpsExchange;
 import com.sun.net.httpserver.HttpsServer;
 
 /**
@@ -83,6 +90,7 @@ public class NetworkUtilHttpsDownloadTest {
         server.createContext("/moved", ex -> respond(ex, 302, "/ok", ""));
         server.createContext("/to-http", ex -> respond(ex, 302, "http://127.0.0.1:" + port + "/ok", ""));
         server.createContext("/loop", ex -> respond(ex, 302, "/loop", ""));
+        server.createContext("/sni", ex -> respond(ex, 200, null, requestedServerNames(ex)));
         server.start();
     }
 
@@ -145,7 +153,6 @@ public class NetworkUtilHttpsDownloadTest {
 
         SSLSocketFactory defaultFactory = HttpsURLConnection.getDefaultSSLSocketFactory();
         HostnameVerifier defaultVerifier = HttpsURLConnection.getDefaultHostnameVerifier();
-        String sni = System.getProperty("jsse.enableSNIExtension");
         try {
             NetworkUtil.installAllTrustingSSLManager();
             HttpsURLConnection plain = (HttpsURLConnection) new URL(base + "/ok").openConnection();
@@ -156,12 +163,40 @@ public class NetworkUtilHttpsDownloadTest {
         } finally {
             HttpsURLConnection.setDefaultSSLSocketFactory(defaultFactory);
             HttpsURLConnection.setDefaultHostnameVerifier(defaultVerifier);
-            if (sni == null) {
-                System.clearProperty("jsse.enableSNIExtension");
-            } else {
-                System.setProperty("jsse.enableSNIExtension", sni);
-            }
         }
+    }
+
+    /** PFS-6230: Hosts like OpenAI's file CDN require the server name (SNI), also with "trust any certificate" */
+    @Test
+    public void serverNameSentAlsoWithTrustAny() throws Exception {
+        SSLSocketFactory defaultFactory = HttpsURLConnection.getDefaultSSLSocketFactory();
+        HostnameVerifier defaultVerifier = HttpsURLConnection.getDefaultHostnameVerifier();
+        try {
+            NetworkUtil.installAllTrustingSSLManager();
+            // Read once per JVM by the JDK: "false" would drop SNI for every later connection
+            assertNotEquals("false", System.getProperty("jsse.enableSNIExtension"));
+            SSLSocketFactory factory = HttpsURLConnection.getDefaultSSLSocketFactory();
+            try (SSLSocket socket = (SSLSocket) factory.createSocket("127.0.0.1", server.getAddress().getPort())) {
+                socket.setSoTimeout(10 * 1000);
+                SSLParameters params = socket.getSSLParameters();
+                params.setServerNames(List.of(new SNIHostName("files.example.test")));
+                socket.setSSLParameters(params);
+                socket.getOutputStream().write(("GET /sni HTTP/1.1\r\nHost: files.example.test\r\n"
+                    + "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+                String response = new String(socket.getInputStream().readAllBytes(), StandardCharsets.US_ASCII);
+                assertTrue(response.endsWith("[files.example.test]"), response);
+            }
+        } finally {
+            HttpsURLConnection.setDefaultSSLSocketFactory(defaultFactory);
+            HttpsURLConnection.setDefaultHostnameVerifier(defaultVerifier);
+        }
+    }
+
+    /** The server names the client asked for in the TLS handshake */
+    private static String requestedServerNames(HttpExchange exchange) {
+        ExtendedSSLSession session = (ExtendedSSLSession) ((HttpsExchange) exchange).getSSLSession();
+        return session.getRequestedServerNames().stream().map(name -> ((SNIHostName) name).getAsciiName()).toList()
+            .toString();
     }
 
     private static void respond(HttpExchange exchange, int code, String location, String body) throws IOException {

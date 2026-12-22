@@ -519,13 +519,7 @@ public class NetworkUtil {
             // Install the all-trusting trust manager
             HttpsURLConnection
                 .setDefaultSSLSocketFactory(sc.getSocketFactory());
-
-            // Disables SNI. Fixes:
-            // javax.net.ssl.SSLProtocolException: handshake alert:
-            // unrecognized_name
-            // Source:
-            // http://stackoverflow.com/questions/7615645/ssl-handshake-alert-unrecognized-name-error-since-upgrade-to-java-1-7-0
-            System.setProperty("jsse.enableSNIExtension", "false");
+            // PFS-6230: SNI stays on, jsse.enableSNIExtension=false would drop it for every connection of this JVM
 
             // Fixes:
             // "java.security.cert.CertificateException: No subject alternative
