@@ -1,5 +1,5 @@
 /*
- * Copyright 2004 - 2015 Christian Sprajc. All rights reserved.
+ * Copyright 2004 - 2027 dal33t GmbH. All rights reserved.
  *
  * This file is part of PowerFolder.
  *

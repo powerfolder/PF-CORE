@@ -1,6 +1,5 @@
 /*
- * Copyright 2004 - 2024 Christian Sprajc. All rights reserved.
- * Copyright 2024 - 2026 EINBERG UG (haftungsbeschränkt). All rights reserved.
+ * Copyright 2004 - 2027 dal33t GmbH. All rights reserved.
  *
  * This file is part of PowerFolder.
  *
@@ -23,8 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /*
- * Copyright 2004 - 2024 Christian Sprajc. All rights reserved.
- * Copyright 2024 - 2026 EINBERG UG (haftungsbeschränkt). All rights reserved.
+ * Copyright 2004 - 2027 dal33t GmbH. All rights reserved.
  *
  * This file is part of PowerFolder.
  *

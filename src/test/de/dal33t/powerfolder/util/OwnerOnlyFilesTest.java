@@ -1,5 +1,5 @@
 /*
- * Copyright 2026 EINBERG UG (haftungsbeschränkt). All rights reserved.
+ * Copyright 2026 - 2027 dal33t GmbH. All rights reserved.
  *
  * This file is part of PowerFolder.
  *
