@@ -14,7 +14,8 @@ Unchecked=-unchecked
 #Give Fallthrough warnings (no break in switch/case) (-fallthrough/fallthrough)
 Fallthrough=fallthrough
 
-BuildBy=<your name> (aka <your nick>)
+# BuildBy defaults to vendor.name of build.xml (dal33t GmbH)
+#BuildBy=
 KeystoreLocation=<directory to my keystore>
 SignPassword=<your keystore password>
 SignAlias=<sign alias>

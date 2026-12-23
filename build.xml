@@ -60,6 +60,9 @@ For creation of the installer:
 					File 'build-local.properties' not found. Please create one. Copy the sample file 'build-local.properties.sample' and adapt values to your system configuration
 		</fail>-->
 		<property file="build-local.properties" />
+		<!-- Vendor name (PF-1992): one place, also the default of BuildBy -->
+		<property name="vendor.name" value="dal33t GmbH" />
+		<property name="BuildBy" value="${vendor.name}" />
 		<condition property="outputdirset">
 			<isset property="output.dir" />
 		</condition>
