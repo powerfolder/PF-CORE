@@ -47,7 +47,7 @@ import de.dal33t.powerfolder.util.Translation;
  * Factory for fileselector.
  * <p/>
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.19 $
  */
 public class FileSelectorFactory {

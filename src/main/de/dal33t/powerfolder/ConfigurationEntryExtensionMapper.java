@@ -23,7 +23,7 @@ import java.lang.reflect.Field;
 import java.util.HashMap;
 
 /**
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public final class ConfigurationEntryExtensionMapper {
 

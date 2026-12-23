@@ -51,7 +51,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Class to do folder creation for an optional specified folderInfo.
  *
- * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 1.11 $
  */
 public class FolderSetupPanel extends PFWizardPanel {

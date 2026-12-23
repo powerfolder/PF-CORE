@@ -45,7 +45,7 @@ import java.io.IOException;
 /**
  * Panel displayed when wanting to remove a folder
  *
- * @author <a href="mailto:hglasgow@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 2.00 $
  */
 public class FolderRemoveDialog extends BaseDialog {

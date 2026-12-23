@@ -21,7 +21,7 @@ package de.dal33t.powerfolder.event;
 /**
  * Implement this class to receive events from the NodeManagerModel.
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom </A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.2 $
  */
 public interface NodeManagerModelListener {

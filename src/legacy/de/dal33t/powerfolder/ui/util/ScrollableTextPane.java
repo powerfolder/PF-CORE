@@ -37,7 +37,7 @@ import java.util.logging.Logger;
 /**
  * A text pane that automatic scrolls the text, starts after a delay.
  * 
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.5 $
  */
 public class ScrollableTextPane extends JScrollPane {

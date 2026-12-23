@@ -61,7 +61,7 @@ import static de.dal33t.powerfolder.ui.wizard.WizardContextAttributes.*;
 /**
  * A wizard panel for choosing a disk location for a single folder, like when processing a join invite.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.9 $
  */
 @SuppressWarnings("serial")

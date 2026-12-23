@@ -56,7 +56,7 @@ import static de.dal33t.powerfolder.util.StringUtils.isNotBlank;
 /**
  * A Folder hash info
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.9 $
  */
 @Entity
@@ -162,7 +162,7 @@ public class FolderInfo implements Serializable, Cloneable, D2DObject {
 
     /** FolderInfo
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -978,7 +978,7 @@ public class FolderInfo implements Serializable, Cloneable, D2DObject {
 
     /** initFromD2DMessage
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -1007,7 +1007,7 @@ public class FolderInfo implements Serializable, Cloneable, D2DObject {
 
     /** toD2D
      * Convert to D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @return Converted D2D message
      **/
 

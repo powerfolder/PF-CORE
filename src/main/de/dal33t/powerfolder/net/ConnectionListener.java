@@ -49,7 +49,7 @@ import java.util.List;
 /**
  * Listens on a local port for incoming connections
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.41 $
  */
 public class ConnectionListener extends PFComponent implements Runnable {
@@ -76,7 +76,7 @@ public class ConnectionListener extends PFComponent implements Runnable {
 
     /** ConnectionListener
      * Init connection listener
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  controller       The {@link Controller}
      * @param  port             Port to listen on
      * @param  bindToInterface  Interface to bind to
@@ -93,7 +93,7 @@ public class ConnectionListener extends PFComponent implements Runnable {
 
     /** ConnectionListener
      * Init connection listener
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  controller       The {@link Controller}
      * @param  port             Port to listen on
      * @param  bindToInterface  Interface to bind to

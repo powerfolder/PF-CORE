@@ -51,7 +51,7 @@ import de.dal33t.powerfolder.util.Waiter;
 /**
  * Splash screen
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.16 $
  */
 @SuppressWarnings("serial")
@@ -157,7 +157,7 @@ public class SplashScreen extends JWindow {
     /**
      * Updates the bar and intercalculate completion percentage
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+     * @author Christian Sprajc
      */
     private class BarUpdater extends TimerTask {
         @Override

@@ -26,7 +26,7 @@ import de.dal33t.powerfolder.util.logging.Loggable;
 /**
  * Comparator for FileInfoVersionTypeHolder
  *
- * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 4.0 $
  */
 public class FileInfoVersionTypeComparator extends Loggable implements

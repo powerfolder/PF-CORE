@@ -48,7 +48,7 @@ import de.dal33t.powerfolder.util.*;
 /**
  * Helper to set/load the general HTTP proxy settings of this VM.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.14 $
  */
 public class HTTPProxySettings {

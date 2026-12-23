@@ -39,7 +39,7 @@ import de.dal33t.powerfolder.util.Reject;
  * number of {@link MouseEvent}s, but updating the location of the
  * window in constant intervals, and only if the position actually differs.
  *
- * @author <a href="mailto:radig@powerfolder.com">Matthias Radig</a>
+ * @author Matthias Radig
  *
  */
 public class WindowDragManager {

@@ -28,7 +28,7 @@ import de.dal33t.powerfolder.ui.wizard.PFWizard;
 /**
  * Open the restore wizard to show the version history of a file.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 class VersionHistoryAction extends PFContextMenuAction {
 

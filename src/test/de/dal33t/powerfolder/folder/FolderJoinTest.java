@@ -38,7 +38,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Tests if both instance join the same folder by folder id
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public class FolderJoinTest extends TwoControllerTestCase {

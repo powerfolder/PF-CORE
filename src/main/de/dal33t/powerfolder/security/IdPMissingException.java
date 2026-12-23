@@ -20,7 +20,7 @@ package de.dal33t.powerfolder.security;
 /**
  * PFC-3230: Exception thrown when the Identity provider information is missing
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class IdPMissingException extends SecurityException {

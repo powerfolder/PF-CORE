@@ -43,7 +43,7 @@ import de.dal33t.powerfolder.disk.Folder;
 /**
  * Move an existing folder to another base dir.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class MoveExistingFolderAction extends PFContextMenuAction {
 

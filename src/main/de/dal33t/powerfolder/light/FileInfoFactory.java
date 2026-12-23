@@ -36,7 +36,7 @@ import java.util.logging.Logger;
 /**
  * Factory to create {@link FileInfo} and {@link DirectoryInfo} objects.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  */
 public final class FileInfoFactory {
     private static final Logger LOG = Logger.getLogger(FileInfoFactory.class

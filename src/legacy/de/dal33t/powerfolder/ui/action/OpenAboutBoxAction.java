@@ -27,7 +27,7 @@ import java.awt.event.ActionEvent;
  * Creates an Action event that displays the About Box dialog.
  * 
  * @author <a href=mailto:xsj@users.sourceforge.net">Daniel Harabor</a>
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version 1.0 Last Modified: 10/04/05
  */
 public class OpenAboutBoxAction extends BaseAction {

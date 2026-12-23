@@ -27,7 +27,7 @@ import java.util.Collection;
 /**
  * EXT version of: List of available folders
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.9 $
  */
 public class FolderListExt extends FolderList implements Externalizable {

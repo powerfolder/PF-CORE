@@ -23,7 +23,7 @@ import de.dal33t.powerfolder.util.Reject;
 /**
  * Representation of a windows shell link file.
  *
- * @author <A HREF="mailto:bytekeeper@powerfolder.com">Dennis Waldherr</A>
+ * @author Dennis Waldherr
  * @version $Revision$
  *
  */

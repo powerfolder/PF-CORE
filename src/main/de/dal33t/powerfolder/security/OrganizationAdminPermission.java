@@ -30,7 +30,7 @@ import de.dal33t.powerfolder.util.Util;
 import java.util.logging.Logger;
 
 /**
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.75 $
  */
 public class OrganizationAdminPermission implements Permission, D2DObject {

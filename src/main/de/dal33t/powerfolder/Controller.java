@@ -398,7 +398,7 @@ public class Controller extends PFComponent {
 
     /** initTranslation
      * Init translation bundles
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
 
     public void initTranslation() {
@@ -453,7 +453,7 @@ public class Controller extends PFComponent {
 
     /** start
      * Starts controller and all other components of PowerFolder
-     * @author Christoph <kappel@powerfolder.com>
+     * @author Christoph
      **/
 
     public void start() {
@@ -2500,7 +2500,7 @@ public class Controller extends PFComponent {
 
     /**
      * Connects to a remote peer, with ip and port
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  address  Address to connect to
      * @throws ConnectionException Raised when something is wrong
      * @return The connected {@link Member}
@@ -2512,7 +2512,7 @@ public class Controller extends PFComponent {
 
     /** connect
      * Connects to a remote peer, with ip and port
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  address  Address to connect to
      * @param  useD2D   Whether to use D2D proto
      * @throws ConnectionException Raised when something is wrong
@@ -2655,7 +2655,7 @@ public class Controller extends PFComponent {
      * @param  bindAddress      Address to bind listener to
      * @param  useD2D           Whether to use D2D proto (FIXME: Might be a bit
      *                          pointless this way but allows to use this proto
-     *                          on any port later <kappel@powerfolder.com>)
+     *                          on any port later)
      *
      * @return if succeeded
      */
@@ -2707,7 +2707,7 @@ public class Controller extends PFComponent {
 
     /** getAdditionalConnectionListeners
      * Gets a list of registered connection listeners
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @return List of {@link ConnectionListener}
      **/
 

@@ -30,7 +30,7 @@ import de.dal33t.powerfolder.light.FileInfo;
 /**
  * Set file to be "in use for edit" to display a message to the user.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 class LockAction extends PFContextMenuAction {
 

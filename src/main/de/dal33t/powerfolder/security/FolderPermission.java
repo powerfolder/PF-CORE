@@ -33,7 +33,7 @@ import java.util.logging.Logger;
 /**
  * A generic subclass for all permissions that are related to a certain folder.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public abstract class FolderPermission
@@ -350,7 +350,7 @@ public abstract class FolderPermission
 
     /** initFromD2DMessage
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
     @Override
@@ -375,7 +375,7 @@ public abstract class FolderPermission
 
     /** toD2D
      * Convert to D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @return Converted D2D message
      **/
     @Override

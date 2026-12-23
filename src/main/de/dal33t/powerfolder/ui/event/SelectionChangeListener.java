@@ -23,7 +23,7 @@ import java.util.EventListener;
 /**
  * To recieve events from the SelectionModel implement this interface.
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.3 $
  */
 public interface SelectionChangeListener extends EventListener {

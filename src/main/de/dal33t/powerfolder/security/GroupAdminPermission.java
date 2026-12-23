@@ -33,7 +33,7 @@ import java.io.ObjectOutputStream;
 import java.util.logging.Logger;
 
 /**
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class GroupAdminPermission implements Permission, D2DObject {
 
@@ -135,7 +135,7 @@ public class GroupAdminPermission implements Permission, D2DObject {
 
     /** toD2D
      * Convert to D2D message
-     * @author Christian Oberdörfer <oberdoerfer@powerfolder.com>
+     * @author Christian Oberdörfer
      * @return Converted D2D message
      **/
     

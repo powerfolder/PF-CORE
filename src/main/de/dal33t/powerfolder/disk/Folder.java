@@ -67,7 +67,7 @@ import static de.dal33t.powerfolder.disk.FolderSettings.PREFIX_V4;
 /**
  * The main class representing a folder. Scans for new files automatically.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.114 $
  */
 public class Folder extends PFComponent {

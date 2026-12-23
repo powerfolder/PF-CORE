@@ -50,7 +50,7 @@ import java.util.logging.Logger;
 /**
  * Member information class. contains all important informations about a member
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.13 $
  */
 @TypeDef(name = "socketAddressType", typeClass = InetSocketAddressUserType.class)
@@ -136,7 +136,7 @@ public class MemberInfo implements Serializable, D2DObject {
 
     /** MemberInfo
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -444,7 +444,7 @@ public class MemberInfo implements Serializable, D2DObject {
      * Init from D2D message
      *
      * @param mesg Message to use data from
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
     @Override
     public void
@@ -464,7 +464,7 @@ public class MemberInfo implements Serializable, D2DObject {
      * Convert to D2D message
      *
      * @return Converted D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
     @Override
     public AbstractMessage

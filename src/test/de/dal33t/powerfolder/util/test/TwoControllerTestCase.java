@@ -68,7 +68,7 @@ import java.util.prefs.Preferences;
  * It is possible to access both controllers and do manipulating/testing stuff
  * on them.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public abstract class TwoControllerTestCase {

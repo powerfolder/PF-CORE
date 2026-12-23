@@ -29,7 +29,7 @@ import java.io.Serializable;
  * <P>
  * ATTENTION: All extending classes have to define a serialVersionUID.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.3 $
  */
 public class Message implements Serializable {

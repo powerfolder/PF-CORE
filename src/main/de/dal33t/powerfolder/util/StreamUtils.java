@@ -30,7 +30,7 @@ import java.util.logging.Logger;
 /**
  * Class containing utility methods for working with streams.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class StreamUtils {

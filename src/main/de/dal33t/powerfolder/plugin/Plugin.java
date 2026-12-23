@@ -34,7 +34,7 @@ import de.dal33t.powerfolder.ui.preferences.PreferencesDialog;
  * <code>Properties config = getController().getConfig();</code>
  *
  * @author Christian Sprajc
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  */
 public interface Plugin {
     /**

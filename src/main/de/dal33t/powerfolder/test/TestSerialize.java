@@ -35,7 +35,7 @@ import de.dal33t.powerfolder.util.IdGenerator;
 /**
  * Tests the serializing perfomance
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public class TestSerialize {

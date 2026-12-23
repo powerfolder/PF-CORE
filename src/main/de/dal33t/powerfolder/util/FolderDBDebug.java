@@ -29,7 +29,7 @@ import java.util.*;
 /**
  * Reads a folder database file and writes it to a debug file (human readable).
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public class FolderDBDebug {

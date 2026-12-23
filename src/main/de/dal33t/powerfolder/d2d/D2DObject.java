@@ -32,7 +32,7 @@
  * You should have received a copy of the GNU General Public License
  * along with PowerFolder. If not, see <http://www.gnu.org/licenses/>.
  *
- * @author Christoph Kappel <kappel@powerfolder.com>
+ * @author Christoph Kappel
  */
 
 package de.dal33t.powerfolder.d2d;

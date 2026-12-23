@@ -40,7 +40,7 @@ import de.dal33t.powerfolder.ui.widget.AntialiasedLabel;
 /**
  * Simple factory for creating PowerFolder ui elements
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.11 $
  */
 public class SimpleComponentFactory {

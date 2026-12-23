@@ -64,7 +64,7 @@ import de.dal33t.powerfolder.util.Translation;
  * deserialized. Use getFieldList() to transfer. This implements Serializable
  * ONLY for compliance with old Invitations.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  * @see Invitation
  */

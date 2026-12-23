@@ -27,7 +27,7 @@ import java.io.Serializable;
 /**
  * Capsulates a identity and adding additional information.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class AccountDetails extends Message implements Serializable {

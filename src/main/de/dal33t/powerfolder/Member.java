@@ -56,7 +56,7 @@ import java.util.logging.Level;
  * A full quailfied member, can have a connection to interact with remote
  * member/friend/peer.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.115 $
  */
 public class Member extends PFComponent implements Comparable<Member> {

@@ -24,7 +24,7 @@ import java.net.InetSocketAddress;
 import java.net.SocketAddress;
 
 /**
- * @author <a href="mailto:sprajc@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  */
 public class UDPSyslogHandler extends AbstractSyslogHandler {
 

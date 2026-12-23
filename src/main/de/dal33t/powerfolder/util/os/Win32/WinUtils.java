@@ -45,7 +45,7 @@ import static de.dal33t.powerfolder.util.StringUtils.isNotBlank;
 /**
  * Utilities for windows. http://vbnet.mvps.org/index.html?code/browse/csidl.htm
  *
- * @author <A HREF="mailto:bytekeeper@powerfolder.com">Dennis Waldherr</A>
+ * @author Dennis Waldherr
  * @version $Revision$
  */
 public class WinUtils extends Loggable {

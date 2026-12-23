@@ -29,7 +29,7 @@ import de.dal33t.powerfolder.util.StringUtils;
 /**
  * Open the file to colaborate in a web colaboration tool.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 class OpenColaborateAction extends PFContextMenuAction {
 

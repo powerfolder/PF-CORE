@@ -65,7 +65,7 @@ import java.util.logging.Logger;
 /**
  * Class to do sync profile configuration for OS joins.
  * 
- * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 1.11 $
  */
 public class MultiOnlineStorageSetupPanel extends PFWizardPanel {

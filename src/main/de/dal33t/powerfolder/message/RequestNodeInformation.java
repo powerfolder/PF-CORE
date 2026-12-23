@@ -21,7 +21,7 @@ package de.dal33t.powerfolder.message;
 /**
  * Node information request
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.3 $
  */
 public class RequestNodeInformation extends Message {

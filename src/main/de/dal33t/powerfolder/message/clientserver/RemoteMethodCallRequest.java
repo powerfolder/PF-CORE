@@ -33,7 +33,7 @@ import de.dal33t.powerfolder.util.Reject;
  * Request to execute a method on a service registred in the
  * <code>ServiceRegistry</code>
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class RemoteMethodCallRequest extends Request {

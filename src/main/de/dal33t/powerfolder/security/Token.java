@@ -36,7 +36,7 @@ import java.util.Date;
 /**
  * PFC-2548: Device token/keys for authentication.
  *
- * @author <a href="mailto:sprajc@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  */
 @Entity
 @Table(name = "Token", indexes = {

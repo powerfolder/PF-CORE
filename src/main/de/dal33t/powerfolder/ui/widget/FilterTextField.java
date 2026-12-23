@@ -56,7 +56,7 @@ import de.dal33t.powerfolder.util.Translation;
  * external one is what the public accessor sees. External value does not expose
  * 'hint' text.
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  */
 public class FilterTextField {
     private int columns;

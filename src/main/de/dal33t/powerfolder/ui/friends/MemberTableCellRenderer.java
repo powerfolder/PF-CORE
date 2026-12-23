@@ -36,7 +36,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Helper class which renders the search results
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  */
 class MemberTableCellRenderer extends DefaultTableCellRenderer {
 

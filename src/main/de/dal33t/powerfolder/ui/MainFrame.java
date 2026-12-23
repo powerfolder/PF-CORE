@@ -80,7 +80,7 @@ import static de.dal33t.powerfolder.util.StringUtils.isNotBlank;
 /**
  * Powerfolder gui mainframe
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.44 $
  */
 public class MainFrame extends PFUIComponent {

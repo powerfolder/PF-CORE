@@ -27,7 +27,7 @@ import de.dal33t.powerfolder.light.MemberInfo;
  * A security manager handles the access control to a powerfolder security
  * realm.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public interface SecurityManager {

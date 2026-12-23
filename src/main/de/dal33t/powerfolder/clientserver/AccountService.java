@@ -37,7 +37,7 @@ import java.util.List;
 /**
  * Contains all methods to modify/alter, create or notify Accounts.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public interface AccountService {

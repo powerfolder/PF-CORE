@@ -25,7 +25,7 @@ import de.dal33t.powerfolder.ui.model.ApplicationModel;
 /**
  * A element which is owned by a ui controller
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public abstract class PFUIComponent extends PFComponent {

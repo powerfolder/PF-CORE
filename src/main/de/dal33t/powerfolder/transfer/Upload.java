@@ -44,7 +44,7 @@ import java.util.logging.Level;
 /**
  * Simple class for a scheduled Upload
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.13 $
  */
 @SuppressWarnings("serial")

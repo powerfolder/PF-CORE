@@ -21,7 +21,7 @@ package de.dal33t.powerfolder.util;
 /**
  * Simple class for waiting some time.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.7 $
  */
 public class Waiter {

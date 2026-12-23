@@ -38,7 +38,7 @@ import de.dal33t.powerfolder.util.Util;
 /**
  * Set file to be "NOT in use for edit" to display a message to the user.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 class UnlockAction extends PFContextMenuAction {
 

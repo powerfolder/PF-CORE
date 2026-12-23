@@ -39,7 +39,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 /**
  * The filerequestor handles all stuff about requesting new downloads
  * 
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.18 $
  */
 public class FileRequestor extends PFComponent {
@@ -416,7 +416,7 @@ public class FileRequestor extends PFComponent {
     /**
      * Requests periodically new files from the folders
      * 
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      * @version $Revision: 1.18 $
      */
     private class Worker implements Runnable {

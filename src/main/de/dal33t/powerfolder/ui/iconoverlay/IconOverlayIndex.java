@@ -23,7 +23,7 @@ package de.dal33t.powerfolder.ui.iconoverlay;
  * "Label" is a name that gets shown if icons are unavailable.<br />
  * "Filename" is the name of the icon file within the App Bundle's Resources folder.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public enum IconOverlayIndex {
     NO_OVERLAY     (0, "None",    ""),

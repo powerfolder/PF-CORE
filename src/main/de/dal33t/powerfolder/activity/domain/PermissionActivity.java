@@ -30,7 +30,7 @@ import javax.persistence.*;
 import java.util.UUID;
 
 /**
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 @Entity
 public class PermissionActivity implements D2DObject {

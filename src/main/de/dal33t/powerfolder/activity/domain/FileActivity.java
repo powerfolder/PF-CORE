@@ -28,7 +28,7 @@ import java.util.Date;
 import java.util.UUID;
 
 /**
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 @Entity
 @Table(indexes = @Index(name = "IDX_REL_PATH", columnList = "relativePath"))

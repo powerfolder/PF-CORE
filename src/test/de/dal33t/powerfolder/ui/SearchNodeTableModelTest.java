@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Tests the node table model.
  *
  * @see de.dal33t.powerfolder.ui.model.NodeTableModel
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class SearchNodeTableModelTest extends ControllerTestCase {

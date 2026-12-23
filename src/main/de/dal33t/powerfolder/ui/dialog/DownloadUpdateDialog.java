@@ -46,7 +46,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Dialog opened, when an programm update is detected and downloading
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.4 $
  */
 public class DownloadUpdateDialog extends PFUIComponent {

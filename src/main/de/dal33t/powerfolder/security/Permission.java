@@ -24,7 +24,7 @@ import java.io.Serializable;
 /**
  * An abstract permission. Basically the right to do/view or perform something.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public interface Permission extends Serializable {

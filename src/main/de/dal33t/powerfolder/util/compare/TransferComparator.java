@@ -25,7 +25,7 @@ import de.dal33t.powerfolder.transfer.Transfer;
 /**
  * Comparator for FileInfo
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.15 $
  */
 public class TransferComparator implements Comparator<Transfer> {

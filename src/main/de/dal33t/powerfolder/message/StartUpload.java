@@ -54,7 +54,7 @@ public class StartUpload extends Message implements D2DObject, D2DEvent {
 
     /** initFromD2DMessage
      * Init from D2D message
-     * @author Christian Oberdörfer <oberdoerfer@powerfolder.com>
+     * @author Christian Oberdörfer
      * @param  mesg  Message to use data from
      **/
 
@@ -68,7 +68,7 @@ public class StartUpload extends Message implements D2DObject, D2DEvent {
 
     /** toD2D
      * Convert to D2D message
-     * @author Christian Oberdörfer <oberdoerfer@powerfolder.com>
+     * @author Christian Oberdörfer
      * @return Converted D2D message
      **/
 

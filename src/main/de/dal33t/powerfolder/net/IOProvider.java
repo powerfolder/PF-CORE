@@ -37,7 +37,7 @@ import java.util.logging.Logger;
 /**
  * Provides basic IO stuff.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class IOProvider extends PFComponent {

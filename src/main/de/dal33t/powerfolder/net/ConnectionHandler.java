@@ -35,7 +35,7 @@ import java.util.logging.Logger;
 /**
  * Base interface for all connection handlers doing basic I/O communication.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public interface ConnectionHandler {

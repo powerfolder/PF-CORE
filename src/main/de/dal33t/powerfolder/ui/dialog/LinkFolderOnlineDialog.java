@@ -54,7 +54,7 @@ import de.dal33t.powerfolder.util.Translation;
  * Panel displayed when wanting to link a synchronized directory to an online
  * folder.
  *
- * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 4.2 $
  */
 public class LinkFolderOnlineDialog extends BaseDialog {

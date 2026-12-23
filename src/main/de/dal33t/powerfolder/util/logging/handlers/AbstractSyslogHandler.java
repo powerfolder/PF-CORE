@@ -44,7 +44,7 @@ import java.util.regex.Pattern;
  * with an {@link ErrorManager} notification — they never block the caller
  * beyond the formatting cost.
  *
- * @author <a href="mailto:sprajc@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  */
 public abstract class AbstractSyslogHandler extends Handler {
 

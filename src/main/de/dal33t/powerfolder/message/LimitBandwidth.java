@@ -21,7 +21,7 @@ package de.dal33t.powerfolder.message;
 /**
  * A tagging interface for all messages on which the bandwidth should be limited
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  *
  * @version $Revision: 1.1 $
  */

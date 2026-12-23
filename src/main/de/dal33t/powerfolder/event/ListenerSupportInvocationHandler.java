@@ -34,7 +34,7 @@ import de.dal33t.powerfolder.util.ProfilingEntry;
  * The invocation handler, which delegates fire event method calls to the
  * listener. Maybe suspended, in this state it will not fire events.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  */
 class ListenerSupportInvocationHandler<T> implements InvocationHandler {
     private static final Logger LOG = Logger

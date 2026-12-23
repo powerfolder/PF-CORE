@@ -25,7 +25,7 @@ import java.util.Date;
 /**
  * Information about peers transfer status
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.7 $
  */
 public class TransferStatus extends Message {

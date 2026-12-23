@@ -21,7 +21,7 @@ package de.dal33t.powerfolder.event;
 /**
  * PFC-1962: for listening on new/released locks
  * 
- * @author <a href="mailto:sprajc@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.114 $
  */
 public interface LockingListener extends CoreListener {

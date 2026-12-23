@@ -45,11 +45,11 @@ import java.nio.file.Paths;
 /**
  * An invitation to a folder or an invitation of a user.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  *
  * Adapted the class to be stored to a database using hibernate.
  *
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 @Entity
 @Table(indexes = {

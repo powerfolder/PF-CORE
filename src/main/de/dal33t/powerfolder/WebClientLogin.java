@@ -31,7 +31,7 @@ import java.util.logging.Logger;
 /**
  * PFS-2871: Client authentication with HTTP web token.
  *
- * @author <a href="mailto:wiegmann@powerfolder.com>Jan Wiegmann</a>
+ * @author Jan Wiegmann
  */
 
 public class WebClientLogin extends PFComponent {

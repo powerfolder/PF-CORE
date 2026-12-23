@@ -51,7 +51,7 @@ import de.dal33t.powerfolder.util.compare.TransferComparator;
 /**
  * A Tablemodel adapter which acts upon a transfermanager.
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.5.2.1 $
  */
 public class UploadsTableModel extends PFComponent implements TableModel,
@@ -475,7 +475,7 @@ public class UploadsTableModel extends PFComponent implements TableModel,
      * Listener on Transfer manager with new event system. TODO: Consolidate
      * removing uploads on abort/complete/broken
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      */
     private class UploadTransferManagerListener extends TransferManagerAdapter {
 

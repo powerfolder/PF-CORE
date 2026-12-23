@@ -49,7 +49,7 @@ public class DirectoryInfo extends FileInfo {
 
     /** FileInfo
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 

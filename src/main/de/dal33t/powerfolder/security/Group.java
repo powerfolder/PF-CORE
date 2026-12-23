@@ -55,7 +55,7 @@ import java.util.logging.Logger;
 /**
  * A group of accounts.
  *
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  * @version $Revision: 1.5 $
  */
 @Entity(name = "AGroup")
@@ -767,7 +767,7 @@ public class Group implements Serializable, D2DObject, Auditable {
     /**
      * Convert to D2D message
      *
-     * @author Christian Oberdörfer <oberdoerfer@powerfolder.com>
+     * @author Christian Oberdörfer
      * @return Converted D2D message
      **/
     

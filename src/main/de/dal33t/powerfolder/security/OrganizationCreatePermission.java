@@ -28,7 +28,7 @@ import com.google.protobuf.AbstractMessage;
  * {@link OrganizationAdminPermission} to users of the organization he/she is
  * member of.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class OrganizationCreatePermission extends SingletonPermission {
 

@@ -78,7 +78,7 @@ public class AccountInfo implements Serializable, D2DObject, D2DEvent {
 
     /** AccountInfo
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -234,7 +234,7 @@ public class AccountInfo implements Serializable, D2DObject, D2DEvent {
 
     /** initFromD2DMessage
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -255,7 +255,7 @@ public class AccountInfo implements Serializable, D2DObject, D2DEvent {
 
     /** toD2D
      * Convert to D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @return Converted D2D message
      **/
 

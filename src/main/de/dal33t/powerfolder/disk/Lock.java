@@ -29,7 +29,7 @@ import de.dal33t.powerfolder.util.Reject;
 /**
  * PFC-1962: The main class representing a lock.
  * 
- * @author <a href="mailto:sprajc@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.114 $
  */
 public class Lock implements Serializable {

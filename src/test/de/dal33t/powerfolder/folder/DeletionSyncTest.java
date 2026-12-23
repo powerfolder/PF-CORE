@@ -45,8 +45,8 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Tests the correct synchronization of file deletions.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
- * @author <a href="mailto:schaatser@powerfolder.com">Jan van Oosterom</a>
+ * @author Christian Sprajc
+ * @author Jan van Oosterom
  * @version $Revision: 1.5 $
  */
 public class DeletionSyncTest extends TwoControllerTestCase {

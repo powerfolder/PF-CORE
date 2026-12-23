@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * Attention: All synchronized method are only allowed to be called by
  * DownloadManager
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.30 $
  */
 public class Download extends Transfer {

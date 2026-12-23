@@ -41,7 +41,7 @@ import de.dal33t.powerfolder.util.Translation;
  * other opens the invitation wizard (
  * {@link PFWizard#openSendInvitationWizard(Controller, FolderInfo)}).
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 class ShareFolderNotificationHandler extends NotificationHandlerBase {
 

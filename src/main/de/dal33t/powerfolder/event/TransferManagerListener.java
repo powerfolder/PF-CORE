@@ -22,7 +22,7 @@ package de.dal33t.powerfolder.event;
 /**
  * A Listener interface for the transfer manager.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.4 $
  */
 public interface TransferManagerListener extends CoreListener {

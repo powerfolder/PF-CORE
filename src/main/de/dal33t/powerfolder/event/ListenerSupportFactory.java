@@ -36,7 +36,7 @@ import de.dal33t.powerfolder.util.Util;
  * Just call the event method for the eventlistner interface on the
  * implementation returned by <code>createListenerSupport</code>
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.8 $
  */
 public class ListenerSupportFactory {

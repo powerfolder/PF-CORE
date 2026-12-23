@@ -43,7 +43,7 @@ import javax.net.ssl.HttpsURLConnection;
 /**
  * A Thread that checks for updates on powerfolder
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.27 $
  */
 public class Updater extends Thread {

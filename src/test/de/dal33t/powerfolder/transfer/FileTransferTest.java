@@ -62,7 +62,7 @@ import static de.dal33t.powerfolder.util.PathUtils.TRANSFERS_DIR_NAME;
 /**
  * Tests file transfer between nodes.
  *
- * @author <a href="mailto:sprajc@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public class FileTransferTest extends TwoControllerTestCase {

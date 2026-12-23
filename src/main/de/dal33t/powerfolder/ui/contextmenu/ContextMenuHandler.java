@@ -44,7 +44,7 @@ import de.dal33t.powerfolder.util.os.Win32.WinUtils;
  * Builds the Context Menu Items and applies the the correct
  * {@link ContextMenuAction}.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class ContextMenuHandler extends PFComponent implements
     ContextMenuControlCallback

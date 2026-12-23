@@ -32,7 +32,7 @@ import java.util.UUID;
 /**
  * Representation of an Activity (see {@link ActivityType}).
  *
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 @Entity
 @Table(indexes = @Index(name = "IDX_ACTIVITY_TYPE", columnList = ActivityItem.PROPERTY_TYPE))

@@ -42,7 +42,7 @@ public class PermissionRemoveRequest extends InvitationCreateRequest {
      * Convert to D2D message
      *
      * @return Converted D2D message
-     * @author Christian Oberdörfer <oberdoerfer@powerfolder.com>
+     * @author Christian Oberdörfer
      **/
     @Override
     public AbstractMessage toD2D() {

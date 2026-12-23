@@ -39,7 +39,7 @@ import java.util.List;
  * Ref: <A HREF="http://en.wikipedia.org/wiki/Filename">Wikepedia/Filename</A>
  * <p/>
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  */
 public class FileProblemHelper {
 

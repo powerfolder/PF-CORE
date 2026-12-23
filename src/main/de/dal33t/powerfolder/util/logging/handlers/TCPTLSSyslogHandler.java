@@ -45,7 +45,7 @@ import java.util.logging.Logger;
  * {@link AbstractSyslogHandler#ensureConnected()} with its built-in
  * rate limiting. The application thread never touches the network.
  *
- * @author <a href="mailto:sprajc@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  */
 public class TCPTLSSyslogHandler extends AbstractSyslogHandler {
 

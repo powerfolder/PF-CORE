@@ -37,7 +37,7 @@ import de.dal33t.powerfolder.ui.widget.ActivityVisualizationWorker;
  * <code>ActivityVisualizationWorker</code>
  *
  * @see de.dal33t.powerfolder.util.ui.ActivityVisualizationWorker
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class TestActivityVisualizationWorker {

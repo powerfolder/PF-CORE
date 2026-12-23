@@ -23,7 +23,7 @@ import de.dal33t.powerfolder.net.NodeManager;
 /**
  * Implement this class to receive events from the NodeManager.
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom </A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.2 $
  */
 public interface NodeManagerListener extends CoreListener {

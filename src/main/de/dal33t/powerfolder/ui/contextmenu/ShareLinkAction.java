@@ -37,7 +37,7 @@ import java.util.logging.Logger;
  * It remembers the previous clipboard entry, sets the file link as new
  * clipboard entry and shows a notification.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 class ShareLinkAction extends ContextMenuAction {
 

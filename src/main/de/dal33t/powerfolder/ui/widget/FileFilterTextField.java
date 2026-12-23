@@ -67,7 +67,7 @@ import de.dal33t.powerfolder.util.Translation;
  * external one is what the public accessor sees. External value does not expose
  * 'hint' text.
  *
- * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</A>
+ * @author Harry Glasgow
  */
 public class FileFilterTextField extends PFComponent {
 

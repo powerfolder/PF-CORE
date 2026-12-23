@@ -52,7 +52,7 @@ import de.dal33t.powerfolder.util.logging.LoggingManager;
  * <p>
  * You can access the controller and do manupulating/testing stuff on it
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public abstract class ControllerTestCase {

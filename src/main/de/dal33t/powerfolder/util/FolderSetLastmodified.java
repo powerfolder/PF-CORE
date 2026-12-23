@@ -34,7 +34,7 @@ import de.dal33t.powerfolder.light.FileInfo;
  * Reads a folder database and sets the last modified date of the files
  * according to the database IF the size of the file is completely identical.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public class FolderSetLastmodified {

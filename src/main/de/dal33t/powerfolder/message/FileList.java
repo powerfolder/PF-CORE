@@ -47,7 +47,7 @@ import java.util.logging.Logger;
  * TODO Improve splitting. Should act upon a List<FileInfo> instead of array
  *
  * @see de.dal33t.powerfolder.message.FolderFilesChanged
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class FileList extends FolderRelatedMessage

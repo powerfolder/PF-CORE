@@ -47,7 +47,7 @@ import static de.dal33t.powerfolder.ui.wizard.WizardContextAttributes.FOLDER_IS_
  * A general text panel, displays the given text and offers to finish wizard
  * process. No next panel
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.4 $
  */
 public class TextPanelPanel extends PFWizardPanel {

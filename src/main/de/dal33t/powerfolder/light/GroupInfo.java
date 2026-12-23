@@ -90,7 +90,7 @@ public class GroupInfo implements Serializable, D2DObject {
 
     /** toD2D
      * Convert to D2D message
-     * @author Christian Oberdörfer <oberdoerfer@powerfolder.com>
+     * @author Christian Oberdörfer
      * @return Converted D2D message
      **/
 

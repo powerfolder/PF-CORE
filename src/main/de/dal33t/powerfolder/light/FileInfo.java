@@ -52,7 +52,7 @@ import java.util.logging.Logger;
  * File information of a local or remote file. NEVER USE A CONSTRUCTOR OF THIS
  * CLASS. YOU ARE DOING IT WRONG!. Use {@link FileInfoFactory}
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.33 $
  */
 public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
@@ -237,7 +237,7 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
      * Init from D2D message
      *
      * @param mesg Message to use data from
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
 
     public FileInfo(AbstractMessage mesg) {
@@ -1335,7 +1335,7 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
      * Init from D2D message
      *
      * @param mesg Message to use data from
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
     @Override
     public void
@@ -1360,7 +1360,7 @@ public class FileInfo implements Serializable, DiskItem, Cloneable, D2DObject {
      * Convert to D2D message
      *
      * @return Converted D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
     @Override
     public AbstractMessage

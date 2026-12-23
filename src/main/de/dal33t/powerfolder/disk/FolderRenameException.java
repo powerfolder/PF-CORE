@@ -22,7 +22,7 @@ import java.nio.file.Path;
 import de.dal33t.powerfolder.light.FolderInfo;
 
 /**
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class FolderRenameException extends Exception {
 

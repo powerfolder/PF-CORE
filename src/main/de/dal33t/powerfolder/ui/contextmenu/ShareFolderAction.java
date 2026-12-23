@@ -73,7 +73,7 @@ import static de.dal33t.powerfolder.light.FolderInfoFactory.newTopFolder;
  * </li>
  * </ul>
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 class ShareFolderAction extends ContextMenuAction {
 

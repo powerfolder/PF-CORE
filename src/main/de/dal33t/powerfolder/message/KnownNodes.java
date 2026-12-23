@@ -33,7 +33,7 @@ import java.util.logging.Logger;
  *
  * @see de.dal33t.powerfolder.message.RequestNodeList
  * @see de.dal33t.powerfolder.message.SearchNodeRequest
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.11 $
  */
 public class KnownNodes extends Message

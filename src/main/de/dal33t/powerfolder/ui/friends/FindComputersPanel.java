@@ -69,7 +69,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Search for members, use to "make friends".
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.7 $
  */
 public class FindComputersPanel extends PFUIComponent {
@@ -355,7 +355,7 @@ public class FindComputersPanel extends PFUIComponent {
      * listens to keys in the search input updates the searchAction state if
      * enough chars are available and preforms a search on enter key
      *
-     * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+     * @author Jan van Oosterom
      */
     private class MySearchInputVMListener implements PropertyChangeListener {
 
@@ -368,7 +368,7 @@ public class FindComputersPanel extends PFUIComponent {
      * Helper class which tracks the selections int the search Results and
      * updates the actions to the correct state
      *
-     * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+     * @author Jan van Oosterom
      */
     private class SearchResultSelectionListener implements
         ListSelectionListener

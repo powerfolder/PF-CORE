@@ -46,7 +46,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Renderer for any transfer table
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.20 $
  */
 public class DownloadManagerTableCellRenderer extends DefaultTableCellRenderer {

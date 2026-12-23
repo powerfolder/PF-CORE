@@ -39,7 +39,7 @@ import java.security.NoSuchAlgorithmException;
 
 /**
  * Helper class for working with the encrypted FileSystem from Cryptomator.
- * @author <a href="mailto:wiegmann@powerfolder.com>Jan Wiegmann</a>
+ * @author Jan Wiegmann
  */
 
 public class EncryptedFileSystemUtils {

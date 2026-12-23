@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Test that members become known to nodes via the metafolder Members file
  *
- * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  */
 public class MetaFolderMembersTest extends FiveControllerTestCase {
 

@@ -39,7 +39,7 @@ import javax.swing.*;
  * Base class for wizard panels All subclasses have a title, optional picto and
  * a content area.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.4 $
  */
 public abstract class PFWizardPanel extends WizardPanel {

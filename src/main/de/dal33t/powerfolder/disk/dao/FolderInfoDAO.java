@@ -28,7 +28,7 @@ import java.util.List;
 /**
  * Data Access Object for FolderInfo objects.
  *
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public interface FolderInfoDAO extends GenericDAO<FolderInfo> {
     /**

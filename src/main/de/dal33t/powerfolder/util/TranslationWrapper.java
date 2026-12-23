@@ -19,7 +19,7 @@ package de.dal33t.powerfolder.util;
 
 /** TranslationWrapper
  * Wrapper to access static classes from Velocity templates.
- * @author <a href="mailto:kappel@powerfolder">Christoph Kappel</a>
+ * @author Christoph Kappel
  */
 
 public class TranslationWrapper {

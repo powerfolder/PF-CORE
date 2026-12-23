@@ -60,7 +60,7 @@ import java.util.logging.Level;
  * <p>
  * You can access all controllers and do manupulating/testing stuff on them
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public abstract class MultipleControllerTestCase {

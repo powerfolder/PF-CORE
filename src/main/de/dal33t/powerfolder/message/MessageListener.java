@@ -25,7 +25,7 @@ import de.dal33t.powerfolder.event.CoreListener;
  * A message listener, which can by added to a member.
  * <p>
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.1 $
  */
 public interface MessageListener extends CoreListener {

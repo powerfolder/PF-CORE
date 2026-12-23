@@ -27,7 +27,7 @@ import java.io.Serializable;
 /**
  * Adds custom fields to domain object
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 @Embeddable

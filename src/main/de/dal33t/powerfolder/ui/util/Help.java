@@ -34,7 +34,7 @@ import de.dal33t.powerfolder.util.Translation;
  * <p>
  * The general documentation strategy is to use online help in webbrowser.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public class Help {

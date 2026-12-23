@@ -62,7 +62,7 @@ import de.dal33t.powerfolder.util.os.OSUtil;
  * <p>
  *
  * @see Util
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class UIUtil {

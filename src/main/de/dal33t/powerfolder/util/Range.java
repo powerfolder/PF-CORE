@@ -70,7 +70,7 @@ public final class Range
 
     /** Range
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -163,7 +163,7 @@ public final class Range
 
     /** initFromD2DMessage
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -182,7 +182,7 @@ public final class Range
 
     /** toD2D
      * Convert to D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @return Converted D2D message
      **/
 

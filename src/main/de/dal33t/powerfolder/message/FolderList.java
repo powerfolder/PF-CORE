@@ -44,7 +44,7 @@ import java.util.logging.Logger;
 /**
  * List of available folders
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.9 $
  */
 public class FolderList extends Message implements D2DObject, D2DEvent
@@ -263,7 +263,7 @@ public class FolderList extends Message implements D2DObject, D2DEvent
      * Init from D2D message
      *
      * @param message Message to use data from
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
     @Override
     public void
@@ -282,7 +282,7 @@ public class FolderList extends Message implements D2DObject, D2DEvent
      * Convert to D2D message
      *
      * @return Converted D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
     @Override
     public AbstractMessage

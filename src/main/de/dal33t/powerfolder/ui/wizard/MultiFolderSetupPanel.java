@@ -61,7 +61,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Class to do folder creations for optional specified FolderCreateItems.
  *
- * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 1.11 $
  */
 public class MultiFolderSetupPanel extends PFWizardPanel {

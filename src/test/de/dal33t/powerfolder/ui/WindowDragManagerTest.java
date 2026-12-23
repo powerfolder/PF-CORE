@@ -26,7 +26,7 @@ import java.awt.event.MouseEvent;
 /**
  * Test for {@link WindowDragManager}.
  *
- * @author <a href="mailto:radig@powerfolder.com">Matthias Radig</a>
+ * @author Matthias Radig
  *
  */
 public class WindowDragManagerTest {

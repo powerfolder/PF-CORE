@@ -31,7 +31,7 @@ import de.dal33t.powerfolder.util.BrowserLauncher;
 /**
  * Open a folder, file or directory on the web
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 class OpenWebAction extends PFContextMenuAction {
 

@@ -27,7 +27,7 @@ import de.dal33t.powerfolder.util.os.Win32.RecycleDeleteImpl;
 /**
  * Access to native recycle bin, now only implemented for win32 platform
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.4 $
  */
 public class RecycleDelete {

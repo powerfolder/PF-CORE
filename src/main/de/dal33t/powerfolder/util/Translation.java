@@ -28,7 +28,7 @@ import java.util.prefs.Preferences;
 /**
  * Basic class which provides accessor to tranlation files
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.13 $
  */
 public class Translation {

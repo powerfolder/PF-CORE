@@ -48,7 +48,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * A Panel to display detail infos about a file
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.17 $
  */
 public class FileDetailsPanel extends PFUIComponent {

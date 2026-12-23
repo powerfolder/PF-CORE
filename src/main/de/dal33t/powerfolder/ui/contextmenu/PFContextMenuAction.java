@@ -35,7 +35,7 @@ import de.dal33t.powerfolder.light.FileInfoFactory;
  * Base class for actions executed when a context menu item is clicked adding
  * some convenience methods. {@link ContextMenuAction}
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 abstract class PFContextMenuAction extends ContextMenuAction {
 

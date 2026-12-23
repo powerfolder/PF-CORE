@@ -29,7 +29,7 @@ import de.dal33t.powerfolder.util.Format;
 /**
  * Answer to a ping message
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class Pong extends Message implements D2DObject, D2DEvent
@@ -81,7 +81,7 @@ public class Pong extends Message implements D2DObject, D2DEvent
 
     /** initFromD2DMessage
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -101,7 +101,7 @@ public class Pong extends Message implements D2DObject, D2DEvent
 
     /** toD2D
      * Convert to D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @return Converted D2D message
      **/
 

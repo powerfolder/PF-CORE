@@ -26,7 +26,7 @@ import de.dal33t.powerfolder.util.logging.Loggable;
 /**
  * Comparator which sorts folder infos.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.6 $
  */
 public class FolderInfoIdComparator extends Loggable implements

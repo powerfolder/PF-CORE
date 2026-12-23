@@ -55,7 +55,7 @@ import java.util.logging.Logger;
 /**
  * Utility class with methods for debugging
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.30 $
  */
 public class Debug {

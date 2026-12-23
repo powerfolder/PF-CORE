@@ -26,7 +26,7 @@ import de.dal33t.powerfolder.util.Translation;
  * Raised when there is not enough space on the file store of a folder to store
  * file(s).
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class NoSpaceOnFileStoreProblem extends ResolvableProblem {
 

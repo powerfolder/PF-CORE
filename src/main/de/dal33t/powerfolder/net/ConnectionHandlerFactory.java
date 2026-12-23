@@ -40,7 +40,7 @@ import java.net.Socket;
  * of the remote node. Fully relayed connections for exampled don't require a
  * physical TCP address, but require that logical peer address.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class ConnectionHandlerFactory extends PFComponent {
@@ -132,7 +132,7 @@ public class ConnectionHandlerFactory extends PFComponent {
 
     /** tryToConnect
      * Check address and try to connect via TCP
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  remoteAddress  {@link InetSocketAddress Remote address} to connect to
      * @param  useD2D         Whether to use D2D proto
      * @throw {@link ConnectionException} Raised when something is wrong
@@ -157,7 +157,7 @@ public class ConnectionHandlerFactory extends PFComponent {
     /** createAndInitSocketConnectionHandler
      * Creates a initialized connection handler for a socket based TCP/IP
      * connection.
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  socket  The TCP/IP {@link socket}
      * @param  useD2D  Whether to use D2D proto
      * @throw {@link ConnectionException} Raised when something is wrong
@@ -240,7 +240,7 @@ public class ConnectionHandlerFactory extends PFComponent {
 
     /**
      * Tries to establish a socket connection to that node.
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  remoteAddress  {@link InetSocketAddress Remote address} address to connect to
      * @throw {@link ConnectionException} Raised when something is wrong
      * @return An initialized {@link ConnectionHandler}
@@ -255,7 +255,7 @@ public class ConnectionHandlerFactory extends PFComponent {
 
     /** tryToConnectTCP
      * Tries to establish a socket connection to given remote address
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  remoteAddress  {@link InetSocketAddress Remote address} address to connect to
      * @param  useD2D         Whether to useD2D proto
      * @throw {@link ConnectionException} Raised when something is wrong

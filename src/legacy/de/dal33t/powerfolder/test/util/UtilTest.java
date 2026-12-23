@@ -35,7 +35,7 @@ import de.dal33t.powerfolder.util.ui.TimeEstimator;
  * Test for the Util class.
  * 
  * @see Util
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class UtilTest extends TestCase {

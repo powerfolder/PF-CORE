@@ -53,7 +53,7 @@ import de.dal33t.powerfolder.util.StringUtils;
 /**
  * Utility class for all low level networking stuff.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.4 $
  */
 public class NetworkUtil {

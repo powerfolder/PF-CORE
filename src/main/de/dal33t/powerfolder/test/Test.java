@@ -41,7 +41,7 @@ import de.dal33t.powerfolder.util.PathUtils;
 /**
  * A Testclass for testing bug conditions on serveral machines
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.7 $
  */
 public class Test {

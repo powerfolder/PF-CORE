@@ -330,7 +330,7 @@ public class Identity extends Message implements D2DObject, D2DEvent
      * Init from D2D message
      *
      * @param message Message to use data from
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
     @Override
     public void initFromD2D(AbstractMessage message) {
@@ -344,7 +344,7 @@ public class Identity extends Message implements D2DObject, D2DEvent
      * Convert to D2D message
      *
      * @return Converted D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
     @Override
     public AbstractMessage toD2D() {

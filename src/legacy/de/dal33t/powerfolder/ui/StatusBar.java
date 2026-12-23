@@ -63,7 +63,7 @@ import de.dal33t.powerfolder.ui.dialog.GenericDialogType;
 /**
  * The status bar on the lower side of the main window.
  * 
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class StatusBar extends PFUIComponent {

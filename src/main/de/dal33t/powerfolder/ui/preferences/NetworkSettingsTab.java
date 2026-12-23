@@ -412,7 +412,7 @@ public class NetworkSettingsTab extends PFComponent implements PreferenceTab {
     /**
      * Accepts oly digits and commas
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+     * @author Christian Sprajc
      */
     private static class NumberAndCommaDocument extends PlainDocument {
         public void insertString(int offs, String str, AttributeSet a)

@@ -56,7 +56,7 @@ import de.dal33t.powerfolder.util.Translation;
  * Dialog for creatigng or editing profile configuration. User can select a
  * default profile and then adjust the configuration.
  *
- * @author <a href="mailto:hglasgow@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 2.01 $
  */
 public class CreateEditSyncProfileDialog extends BaseDialog implements

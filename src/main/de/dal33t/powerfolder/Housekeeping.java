@@ -26,7 +26,7 @@ import org.quartz.SchedulerException;
 /**
  * Daily housekeeping. HAS TO BE A NON-INTERNAL CLASS AND PUBLIC!
  *
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class Housekeeping extends Loggable implements Job {
 

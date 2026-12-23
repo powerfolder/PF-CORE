@@ -789,7 +789,7 @@ public abstract class AbstractUDTSocketConnectionHandler extends PFComponent
     /**
      * The sender class, handles all asynchron messages
      * 
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      * @version $Revision: 1.72 $
      */
     class Sender implements Runnable {
@@ -870,7 +870,7 @@ public abstract class AbstractUDTSocketConnectionHandler extends PFComponent
     /**
      * Receiver, responsible to deserialize messages
      * 
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      * @version $Revision: 1.72 $
      */
     class Receiver implements Runnable {

@@ -47,7 +47,7 @@ import java.util.logging.Level;
  * <p>
  * TRAC #597
  * 
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public abstract class AbstractRelayedConnectionHandler extends PFComponent
@@ -866,7 +866,7 @@ public abstract class AbstractRelayedConnectionHandler extends PFComponent
     /**
      * The sender class, handles all asynchron messages
      * 
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      * @version $Revision: 1.72 $
      */
     class Sender implements Runnable {

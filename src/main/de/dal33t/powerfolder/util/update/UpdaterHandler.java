@@ -22,7 +22,7 @@ package de.dal33t.powerfolder.util.update;
 /**
  * Lister to receive infos
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.27 $
  */
 public interface UpdaterHandler {

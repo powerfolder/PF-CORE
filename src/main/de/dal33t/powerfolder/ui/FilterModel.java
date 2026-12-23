@@ -30,7 +30,7 @@ import de.dal33t.powerfolder.PFComponent;
 /**
  * abstract class with commons for filtering, holds a searchField (ValueModel)
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.3 $
  */
 public abstract class FilterModel extends PFComponent {

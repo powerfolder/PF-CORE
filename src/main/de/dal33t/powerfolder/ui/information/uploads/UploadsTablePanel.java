@@ -243,7 +243,7 @@ public class UploadsTablePanel extends PFUIComponent {
     /**
      * Listener on table header, takes care about the sorting of table
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      */
     private static class TableHeaderMouseListener extends MouseAdapter {
         public void mouseClicked(MouseEvent e) {

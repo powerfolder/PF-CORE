@@ -35,7 +35,7 @@ import java.util.logging.Logger;
 /**
  * Listener, which listens for incoming broadcast messages
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.19 $
  */
 public class BroadcastMananger extends PFComponent implements Runnable {
@@ -69,7 +69,7 @@ public class BroadcastMananger extends PFComponent implements Runnable {
 
     /** BroadcastManager
      * Builds a new broadcast listener
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  controller  Controller for this manager
      * @param  useD2D      Whether to use D2D proto
      * @throws ConnectionException Raised when something is wrong
@@ -313,7 +313,7 @@ public class BroadcastMananger extends PFComponent implements Runnable {
 
     /** isPowerFolderD2DBroadcast
      * Whether this packet is a D2D powerfolder broadcast message
-     * @author Christoph Kappel<kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  packet  Package to inspect
      * @return Either true when it is a D2D package; otherwise false
      **/

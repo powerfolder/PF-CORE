@@ -75,7 +75,7 @@ import java.util.regex.Pattern;
 /**
  * Util helper class.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.64 $
  */
 public class Util {

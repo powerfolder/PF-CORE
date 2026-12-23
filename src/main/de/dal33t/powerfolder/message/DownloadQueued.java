@@ -28,7 +28,7 @@ import de.dal33t.powerfolder.protocol.FileInfoProto;
 /**
  * Tells the peer, that the download of file was enqueued
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.3 $
  */
 public class DownloadQueued extends Message
@@ -57,7 +57,7 @@ public class DownloadQueued extends Message
 
     /** initFromD2DMessage
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -76,7 +76,7 @@ public class DownloadQueued extends Message
 
     /** toD2D
      * Convert to D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @return Converted D2D message
      **/
 

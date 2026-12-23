@@ -29,7 +29,7 @@ import java.beans.PropertyChangeSupport;
  * PowerFolder do).
  *
  * @see Controller
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.13 $
  */
 public abstract class PFComponent extends Loggable {

@@ -26,7 +26,7 @@ import de.dal33t.powerfolder.ui.friends.FindComputersDialog;
 /**
  * Action which opens search computer dialog.
  *
- * @author <a href="mailto:hglasgow@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 4.0 $
  */
 public class FindComputersAction extends BaseAction {

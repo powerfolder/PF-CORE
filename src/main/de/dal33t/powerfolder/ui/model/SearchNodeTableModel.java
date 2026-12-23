@@ -49,8 +49,8 @@ import de.dal33t.powerfolder.util.compare.ReverseComparator;
 /**
  * A table model which contains the search result.
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Jan van Oosterom
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public class SearchNodeTableModel extends PFUIComponent implements TableModel,

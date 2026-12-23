@@ -298,7 +298,7 @@ public class TransferManagerModel extends PFUIComponent {
     /**
      * Listens on transfermanager and fires change events on tree
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      */
     private class MyTransferManagerListener implements TransferManagerListener {
 

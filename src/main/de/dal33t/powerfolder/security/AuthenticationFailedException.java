@@ -20,7 +20,7 @@ package de.dal33t.powerfolder.security;
 /**
  * 
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class AuthenticationFailedException extends SecurityException {
 

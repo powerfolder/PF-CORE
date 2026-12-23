@@ -42,7 +42,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Displays some network statistics and file statistics.
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.8 $
  */
 public class NetworkStatisticsPanel extends PFUIComponent {

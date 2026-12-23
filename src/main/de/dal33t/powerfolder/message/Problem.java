@@ -21,7 +21,7 @@ package de.dal33t.powerfolder.message;
 /**
  * General problem response
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.6 $
  */
 public class Problem extends Message {

@@ -38,7 +38,7 @@ import java.nio.file.Paths;
 /**
  * Utilities for linux
  *
- * @author <a href="mailto:kappel@powerfolder">Christoph Kappel</a>
+ * @author Christoph Kappel
  */
 public class LinuxUtil {
 

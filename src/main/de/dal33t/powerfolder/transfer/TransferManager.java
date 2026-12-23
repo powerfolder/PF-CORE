@@ -62,7 +62,7 @@ import static de.dal33t.powerfolder.util.PathUtils.TRANSFERS_DIR_NAME;
 /**
  * Transfer manager for downloading/uploading files
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.92 $
  */
 public class TransferManager extends PFComponent {

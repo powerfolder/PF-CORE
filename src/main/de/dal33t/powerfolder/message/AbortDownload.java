@@ -29,7 +29,7 @@ import de.dal33t.powerfolder.protocol.FileInfoProto;
 /**
  * Message to indicate that the download was aborted. The remote side should stop the upload.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public class AbortDownload extends Message implements D2DObject, D2DEvent
@@ -49,7 +49,7 @@ public class AbortDownload extends Message implements D2DObject, D2DEvent
 
     /** initFromD2DMessage
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -67,7 +67,7 @@ public class AbortDownload extends Message implements D2DObject, D2DEvent
 
     /** toD2
      * Convert to D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @return Converted D2D message
      **/
 

@@ -24,7 +24,7 @@ import de.dal33t.powerfolder.ui.WikiLinks;
 import de.dal33t.powerfolder.util.Translation;
 
 /**
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class IllegalCharsFilenameProblem extends ResolvableProblem {
     private final String description;

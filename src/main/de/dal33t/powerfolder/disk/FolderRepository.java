@@ -76,7 +76,7 @@ import static de.dal33t.powerfolder.light.FolderInfoFactory.*;
 /**
  * Repository of all known power folders. Local and unjoined.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.75 $
  */
 public class FolderRepository extends PFComponent implements Runnable {
@@ -213,7 +213,7 @@ public class FolderRepository extends PFComponent implements Runnable {
      * present on the server any more and the spontaneous event of a
      * "disconnected device". Also mutex all folder creation processes.
      *
-     * @author krickl@powerfolder.com
+     * @author Maximilian Krickl
      * @see #scanBasedir()
      * @see #handleDeviceDisconnected(Folder)
      */

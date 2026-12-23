@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Responsible for reconnecting to remote nodes.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class ReconnectManager extends PFComponent {
@@ -419,7 +419,7 @@ public class ReconnectManager extends PFComponent {
      * reconnection queue. Automatically starts new child reconnector if work is
      * getting to hard (too much nodes)
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      */
     private class Reconnector extends Thread {
         private boolean reconStarted;

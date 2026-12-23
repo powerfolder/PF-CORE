@@ -77,7 +77,7 @@ import java.util.logging.Logger;
 /**
  * The ui controller.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.86 $
  */
 public class UIController extends PFComponent {

@@ -23,7 +23,7 @@ import static de.dal33t.powerfolder.util.StringUtils.isBlank;
 /**
  * Used to easily add guarding clauses.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public class Reject {

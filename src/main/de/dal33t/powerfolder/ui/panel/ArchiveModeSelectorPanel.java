@@ -46,7 +46,7 @@ import org.jetbrains.annotations.NotNull;
  * ValueModels that get notified of selection changes (One for mode, one for
  * version history).
  *
- * @author <a href="mailto:hglasgow@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  */
 public class ArchiveModeSelectorPanel extends PFUIComponent {
 

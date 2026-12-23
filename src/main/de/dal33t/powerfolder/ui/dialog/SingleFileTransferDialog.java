@@ -55,7 +55,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Dialog for offering a file to transfer to another computer..
  *
- * @author <a href="mailto:hglasgow@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 2.01 $
  */
 public class SingleFileTransferDialog extends BaseDialog {

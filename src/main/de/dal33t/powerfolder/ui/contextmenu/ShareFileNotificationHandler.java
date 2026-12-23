@@ -31,7 +31,7 @@ import java.awt.event.ActionEvent;
  * <br />
  * It offeres one button to undo the "share link" operation and restore the clipboard.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class ShareFileNotificationHandler extends NotificationHandlerBase {
 

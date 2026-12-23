@@ -2,7 +2,7 @@
 # Create jar from protobuf source files
 #
 # @file Build script
-# @author Christoph Kappel <kappel@powerfolder.com>
+# @author Christoph Kappel
 # @version $Id$
 #
 

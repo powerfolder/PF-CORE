@@ -32,7 +32,7 @@
  * You should have received a copy of the GNU General Public License
  * along with PowerFolder. If not, see <http://www.gnu.org/licenses/>.
  *
- * @author Christoph Kappel <kappel@powerfolder.com>
+ * @author Christoph Kappel
  */
 
 package de.dal33t.powerfolder.d2d;
@@ -371,7 +371,7 @@ public class D2DSocketConnectionHandler extends AbstractSocketConnectionHandler
     /**
      * Receiver, responsible to deserialize messages
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      * @version $Revision: 1.72 $
      */
     class Receiver implements Runnable {

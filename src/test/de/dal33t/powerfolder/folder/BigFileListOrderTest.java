@@ -48,7 +48,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Tests the transfer of big filelists. Especially check if the splitted list
  * come in the right order.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class BigFileListOrderTest extends TwoControllerTestCase {

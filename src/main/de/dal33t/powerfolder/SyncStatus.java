@@ -30,7 +30,7 @@ import java.util.Collection;
 /**
  * Identify the icon overlay by index and name.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public enum SyncStatus {
     SYNC_OK, SYNCING, IGNORED, WARNING, LOCKED, NONE;

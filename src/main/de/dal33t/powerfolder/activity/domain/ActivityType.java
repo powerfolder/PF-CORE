@@ -24,7 +24,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * All supported activity types.
  *
- * @author <a href="mailto:wiegmann@powerfolder.com>Jan Wiegmann</a>
+ * @author Jan Wiegmann
  */
 public enum ActivityType {
 

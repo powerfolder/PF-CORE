@@ -69,7 +69,7 @@ import static de.dal33t.powerfolder.ui.wizard.WizardContextAttributes.*;
 /**
  * A generally used wizard panel for choosing a disk location for a folder.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.9 $
  */
 public class ChooseMultiDiskLocationPanel extends PFWizardPanel {

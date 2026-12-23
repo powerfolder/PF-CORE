@@ -34,7 +34,7 @@ import de.dal33t.powerfolder.util.Reject;
 /**
  * Comparator for members
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.12 $
  */
 public class MemberComparator implements Comparator<Member> {

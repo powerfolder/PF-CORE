@@ -33,7 +33,7 @@ import java.util.logging.Logger;
 /**
  * Factory to create {@link FolderInfo} objects.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  */
 public class FolderInfoFactory {
     private static final Logger LOG = Logger.getLogger(FileInfoFactory.class

@@ -27,7 +27,7 @@ import java.util.List;
  * the addSelectionChangeListener method to recieve events if the selection has
  * changed.
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.5 $
  */
 public class SelectionModel {

@@ -35,8 +35,8 @@ import de.dal33t.powerfolder.util.os.OSUtil;
 /**
  * Utilities for Mac OS X
  *
- * @author <A HREF="mailto:bytekeeper@powerfolder.com">Dennis Waldherr</A>
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Dennis Waldherr
+ * @author Maximilian Krickl
  * @version $Revision$
  */
 public class MacUtils extends Loggable {

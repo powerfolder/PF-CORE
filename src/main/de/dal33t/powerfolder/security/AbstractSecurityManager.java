@@ -31,7 +31,7 @@ import de.dal33t.powerfolder.util.SimpleCache;
  * Base class for {@link SecurityManager} implementations: central, cached
  * read/write permission checks on folders.
  *
- * @author <a href="mailto:sprajc@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  */
 public abstract class AbstractSecurityManager extends PFComponent implements
     SecurityManager

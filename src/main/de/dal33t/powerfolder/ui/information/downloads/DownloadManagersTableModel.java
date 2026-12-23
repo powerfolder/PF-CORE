@@ -50,7 +50,7 @@ import de.dal33t.powerfolder.util.compare.TransferComparator;
 /**
  * A Tablemodel adapter which acts upon a transfermanager.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.11.2.1 $
  */
 public class DownloadManagersTableModel extends PFComponent implements
@@ -431,7 +431,7 @@ public class DownloadManagersTableModel extends PFComponent implements
     /**
      * Listener on Transfer manager with new event system
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      */
     private class MyTransferManagerListener extends TransferManagerAdapter {
         public void downloadRequested(TransferManagerEvent event) {
@@ -543,7 +543,7 @@ public class DownloadManagersTableModel extends PFComponent implements
     /**
      * Continously updates the UI
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      */
     private class MyTimerTask extends TimerTask {
 

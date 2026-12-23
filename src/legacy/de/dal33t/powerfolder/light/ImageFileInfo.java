@@ -21,7 +21,7 @@ package de.dal33t.powerfolder.light;
 /**
  * A fileinfo object with some extra meta info about the image
  * 
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  */
 @Deprecated
 public class ImageFileInfo extends FileInfo {

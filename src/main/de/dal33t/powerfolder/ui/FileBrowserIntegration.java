@@ -52,7 +52,7 @@ import de.dal33t.powerfolder.util.os.mac.MacUtils;
  * Enable Overlay Icons and context menu entries on the different platforms
  * using the library of Liferay Nativity.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class FileBrowserIntegration extends PFComponent {
 

@@ -33,7 +33,7 @@ import de.dal33t.powerfolder.ui.util.UIUtil;
 /**
  * Displays text
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.6 $
  */
 public class TextPanel {
@@ -93,7 +93,7 @@ public class TextPanel {
     /**
      * For scrolling the document automatically
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      */
     private class AutoScrollDocumentListner implements DocumentListener {
         public void changedUpdate(DocumentEvent e) {

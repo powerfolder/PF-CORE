@@ -49,7 +49,7 @@ import de.dal33t.powerfolder.util.UserDirectory;
 /**
  * Class to set up a 'Typical' folder. That is, a UserDirectories folder.
  *
- * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 1.11 $
  */
 public class TypicalFolderSetupPanel extends PFWizardPanel {

@@ -59,7 +59,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * A Panel to display version history about a file
  *
- * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 4.0 $
  */
 public class FileVersionsPanel extends PFUIComponent {

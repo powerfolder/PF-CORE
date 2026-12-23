@@ -24,7 +24,7 @@ import de.dal33t.powerfolder.light.MemberInfo;
 /**
  * Node information
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.4 $
  */
 public class NodeInformation extends Message {

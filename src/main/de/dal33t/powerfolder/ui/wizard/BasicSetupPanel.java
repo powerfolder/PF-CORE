@@ -54,7 +54,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Panel for basic setup like nick, networking mode, etc.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.8 $
  */
 public class BasicSetupPanel extends PFWizardPanel {

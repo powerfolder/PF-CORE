@@ -69,7 +69,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 /**
  * Contains all core models for the application.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class ApplicationModel extends PFUIComponent {

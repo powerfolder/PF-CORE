@@ -24,7 +24,7 @@ import de.dal33t.powerfolder.light.MemberInfo;
 /**
  * Tells that nick has changed
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.1 $
  */
 public class SettingsChange extends Message {

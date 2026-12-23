@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * <p>
  * TRAC #597.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class RelayedConnectionTest extends FiveControllerTestCase {

@@ -40,8 +40,8 @@ import de.dal33t.powerfolder.util.Translation;
  * Provides some convenient one method access to some dialogs.
  * <p>
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
- * @author <A HREF="mailto:harry@powerfolder.com">Harry</A>
+ * @author Jan van Oosterom
+ * @author Harry
  * @version $Revision: 1.3 $
  */
 public class DialogFactory {

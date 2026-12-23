@@ -39,7 +39,7 @@ import java.beans.PropertyChangeEvent;
  * Manages the blinking of tab icons in main tabs. Flash every second if tab not
  * showing and (message, invitation, friendship or warning detected).
  * 
- * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 4.0 $
  */
 public class MainFrameBlinkManager extends PFUIComponent {

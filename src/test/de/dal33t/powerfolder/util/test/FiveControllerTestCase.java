@@ -60,7 +60,7 @@ import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
  * <p>
  * You can access both controllers and do manupulating/testing stuff on them
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public abstract class FiveControllerTestCase extends MultipleControllerTestCase

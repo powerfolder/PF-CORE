@@ -23,7 +23,7 @@ package de.dal33t.powerfolder.security;
  * {@link NotLoggedInException} (no session at all), the caller IS logged in but is not authorized for this specific
  * operation. Used by the service-layer authorization gates ("&lt;method&gt;Allowed" companions) to signal denial.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  */
 public class NotAuthorizedException extends SecurityException {
 

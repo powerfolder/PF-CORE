@@ -37,7 +37,7 @@ import de.dal33t.powerfolder.util.StringUtils;
 /**
  * Determine the correct overlay to be displayed for a file.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class IconOverlayHandler extends PFComponent implements
     FileIconControlCallback

@@ -68,7 +68,7 @@ import de.dal33t.powerfolder.util.compare.MemberComparator;
 import jwf.WizardPanel;
 
 /**
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.12 $
  */
 public class SendInvitationsPanel extends PFWizardPanel {

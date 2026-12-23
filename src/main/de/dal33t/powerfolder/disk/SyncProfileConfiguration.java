@@ -27,7 +27,7 @@ import de.dal33t.powerfolder.util.Reject;
  * folder with a particular SyncProfile behaves. SyncProfileConfigurations are
  * immutable.
  *
- * @author <a href="mailto:hglasgow@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 3.0 $
  */
 public class SyncProfileConfiguration implements Serializable {

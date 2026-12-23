@@ -69,7 +69,7 @@ import java.util.logging.Logger;
  * Similarly, Images should be got by calling something like
  * <code>Icons.getImageById(Icon.EXAMPLE)</code>.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.74 $
  */
 public class Icons {

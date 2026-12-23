@@ -32,7 +32,7 @@ import de.dal33t.powerfolder.util.Reject;
  * <P>
  * This event triggers for example the refresh of the account data of that node.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class AccountStateChanged extends Message implements D2DObject {
@@ -76,7 +76,7 @@ public class AccountStateChanged extends Message implements D2DObject {
 
     /** initFromD2DMessage
      * Init from D2D message
-     * @author Christian Oberdörfer <oberdoerfer@powerfolder.com>
+     * @author Christian Oberdörfer
      * @param  mesg  Message to use data from
      **/
 
@@ -90,7 +90,7 @@ public class AccountStateChanged extends Message implements D2DObject {
 
     /** toD2D
      * Convert to D2D message
-     * @author Christian Oberdörfer <oberdoerfer@powerfolder.com>
+     * @author Christian Oberdörfer
      * @return Converted D2D message
      **/
 

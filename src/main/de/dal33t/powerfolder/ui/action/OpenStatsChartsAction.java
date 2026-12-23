@@ -25,7 +25,7 @@ import de.dal33t.powerfolder.Controller;
 /**
  * Actions which is executed to open the stats charts
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.7 $
  */
 public class OpenStatsChartsAction extends BaseAction {

@@ -45,7 +45,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * The dialog opened when connecting
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.8 $
  */
 public class ConnectDialog extends PFUIComponent {

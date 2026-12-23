@@ -24,7 +24,7 @@ import java.util.EventObject;
 /**
  * An update event.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.27 $
  */
 public class UpdaterEvent extends EventObject {

@@ -64,7 +64,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Action which opens folder create wizard.
  *
- * @author <a href="mailto:hglasgow@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 4.0 $
  */
 public class NewFolderAction extends BaseAction {

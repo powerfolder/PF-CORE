@@ -36,7 +36,7 @@ public class D2DControllerTest extends TwoControllerTestCase
 {
     /** setUp
      * Set up test case
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @throws Exception
      **/
 
@@ -49,7 +49,7 @@ public class D2DControllerTest extends TwoControllerTestCase
 
     /** startControllerBart
      * Create and start controller Bart
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
 
     @Override
@@ -71,7 +71,7 @@ public class D2DControllerTest extends TwoControllerTestCase
 
     /** startControllerLisa
      * Create and start controller Lisa
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      **/
 
     @Override
@@ -96,7 +96,7 @@ public class D2DControllerTest extends TwoControllerTestCase
 
     /** connect
      * Connect both controllers via D2D
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @throws ConnectionException
      **/
 

@@ -341,7 +341,7 @@ public class DownloadsInformationCard extends InformationCard implements
     /**
      * Aborts the selected downloads
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      * @version $Revision: 1.3 $
      */
     private class AbortDownloadAction extends BaseAction {

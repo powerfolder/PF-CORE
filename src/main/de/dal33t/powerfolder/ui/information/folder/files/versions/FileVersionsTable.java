@@ -103,7 +103,7 @@ public class FileVersionsTable extends JTable {
     /**
      * Listener on table header, takes care about the sorting of table
      *
-     * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</a>
+     * @author Harry Glasgow
      */
     private class TableHeaderMouseListener extends MouseAdapter {
         public void mouseClicked(MouseEvent e) {

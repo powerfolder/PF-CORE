@@ -37,7 +37,7 @@ import java.util.logging.Logger;
  * Class to hold pre-calculated static data for a folder. Only freshly
  * calculated if needed.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.22 $
  */
 public class FolderStatistic extends PFComponent {
@@ -810,7 +810,7 @@ public class FolderStatistic extends PFComponent {
     /**
      * Listens to the nodemanager and triggers recalculation if required
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      */
     private class MyNodeManagerListener extends NodeManagerAdapter {
 

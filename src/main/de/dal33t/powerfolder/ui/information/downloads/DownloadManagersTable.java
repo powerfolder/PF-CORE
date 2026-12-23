@@ -34,7 +34,7 @@ import de.dal33t.powerfolder.ui.util.Icons;
 /**
  * A Table for displaying the downloads.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.3 $
  */
 public class DownloadManagersTable extends JTable {

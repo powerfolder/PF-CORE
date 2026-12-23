@@ -36,7 +36,7 @@ import java.util.List;
  *
  * @see de.dal33t.powerfolder.message.KnownNodes
  * @see de.dal33t.powerfolder.message.SearchNodeRequest
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.1 $
  */
 public class RequestNodeList extends Message

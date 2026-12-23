@@ -27,7 +27,7 @@ import java.util.UUID;
 /**
  * Simple mechanism to generate a unique id in space and time
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public class IdGenerator {

@@ -34,7 +34,7 @@ import de.dal33t.powerfolder.util.IdGenerator;
 /**
  * A simple ping
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.4 $
  */
 public class Ping extends Message implements D2DObject, D2DEvent
@@ -162,7 +162,7 @@ public class Ping extends Message implements D2DObject, D2DEvent
 
     /** toD2D
      * Convert to D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @return Converted D2D message
      **/
 

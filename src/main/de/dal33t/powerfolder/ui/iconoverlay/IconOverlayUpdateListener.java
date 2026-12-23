@@ -37,7 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Listen to changes of the transfer state, locking, folders and the folder
  * repository to update the overlay icons.
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 public class IconOverlayUpdateListener extends PFComponent implements
     LockingListener, TransferManagerListener, FolderListener,

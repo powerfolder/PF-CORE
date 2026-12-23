@@ -56,7 +56,7 @@ import de.dal33t.powerfolder.util.Translation;
  * Panel for displaying selected sync profile and opening the
  * CustomSyncProfileDialog.
  *
- * @author <a href="mailto:hglasgow@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 2.01 $
  */
 public class SyncProfileSelectorPanel extends PFUIComponent {

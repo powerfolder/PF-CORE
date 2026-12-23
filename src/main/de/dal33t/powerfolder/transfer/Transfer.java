@@ -36,7 +36,7 @@ import de.dal33t.powerfolder.util.logging.Loggable;
  * Abstract version of a Transfer.<BR>
  * Serializable for remembering completed Downloads in DownLoadTableModel.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.14 $
  */
 public abstract class Transfer extends Loggable implements Serializable {

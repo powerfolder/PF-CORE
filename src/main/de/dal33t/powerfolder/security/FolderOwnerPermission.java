@@ -25,7 +25,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Administration permission on one folder.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class FolderOwnerPermission extends FolderPermission {

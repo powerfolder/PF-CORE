@@ -51,7 +51,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /**
  * Test for FolderStatistic.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class FolderStatisticTest extends FiveControllerTestCase {

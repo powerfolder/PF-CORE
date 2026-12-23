@@ -38,7 +38,7 @@ import java.util.logging.Level;
 /**
  * Abstract version of a connection handler acting upon
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.72 $
  */
 public abstract class AbstractSocketConnectionHandler extends PFComponent
@@ -924,7 +924,7 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
     /**
      * The sender class, handles all asynchron messages
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      * @version $Revision: 1.72 $
      */
     class Sender implements Runnable {
@@ -995,7 +995,7 @@ public abstract class AbstractSocketConnectionHandler extends PFComponent
     /**
      * Receiver, responsible to deserialize messages
      *
-     * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+     * @author Christian Sprajc
      * @version $Revision: 1.72 $
      */
     class Receiver implements Runnable {

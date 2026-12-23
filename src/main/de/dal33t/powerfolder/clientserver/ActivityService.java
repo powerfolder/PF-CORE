@@ -26,7 +26,7 @@ import java.util.Collection;
 /**
  * PFS-2391
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public interface ActivityService {

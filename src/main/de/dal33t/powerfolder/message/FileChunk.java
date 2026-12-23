@@ -36,7 +36,7 @@ import java.io.IOException;
 /**
  * A file chunk, part of a upload / donwload
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.6 $
  */
 public class FileChunk extends Message implements LimitBandwidth, D2DObject, D2DEvent
@@ -84,7 +84,7 @@ public class FileChunk extends Message implements LimitBandwidth, D2DObject, D2D
 
     /** initFromD2DMessage
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -104,7 +104,7 @@ public class FileChunk extends Message implements LimitBandwidth, D2DObject, D2D
 
     /** toD2D
      * Convert to D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @return Converted D2D message
      **/
 

@@ -46,7 +46,7 @@ import java.util.logging.Logger;
  * A message which contains only the deltas of the folders list
  *
  * @see de.dal33t.powerfolder.message.FileList
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.2 $
  */
 public class FolderFilesChanged extends FolderRelatedMessage implements D2DObject, D2DEvent
@@ -261,7 +261,7 @@ public class FolderFilesChanged extends FolderRelatedMessage implements D2DObjec
 
     /** initFromD2DMessage
      * Init from D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @param  mesg  Message to use data from
      **/
 
@@ -295,7 +295,7 @@ public class FolderFilesChanged extends FolderRelatedMessage implements D2DObjec
 
     /** toD2D
      * Convert to D2D message
-     * @author Christoph Kappel <kappel@powerfolder.com>
+     * @author Christoph Kappel
      * @return Converted D2D message
      **/
 

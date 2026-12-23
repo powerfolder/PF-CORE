@@ -21,7 +21,7 @@ package de.dal33t.powerfolder.util.db;
 /**
  * Generic Data Access Object for any persistent class.
  *
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  * @param <T>
  *            Type of the mapped class
  */

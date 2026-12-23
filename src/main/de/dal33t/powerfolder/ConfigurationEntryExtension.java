@@ -20,7 +20,7 @@ package de.dal33t.powerfolder;
 import java.lang.annotation.*;
 
 /**
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  * @since 11.5 SP 5
  */
 @Documented

@@ -33,7 +33,7 @@ import de.dal33t.powerfolder.event.ListenerSupportFactory;
 import de.dal33t.powerfolder.util.Reject;
 import de.dal33t.powerfolder.util.StringUtils;
 
-/** @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A> */
+/** @author Jan van Oosterom */
 public class PluginManager extends PFComponent {
 
     private static final Logger log = Logger.getLogger(PluginManager.class

@@ -28,7 +28,7 @@ import de.dal33t.powerfolder.ui.dialog.FolderRemoveDialog;
 /**
  * Leaving a folder
  * 
- * @author <a href="mailto:krickl@powerfolder.com">Maximilian Krickl</a>
+ * @author Maximilian Krickl
  */
 class StopSyncAction extends PFContextMenuAction {
 

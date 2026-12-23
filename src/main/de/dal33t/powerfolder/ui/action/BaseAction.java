@@ -34,7 +34,7 @@ import de.dal33t.powerfolder.util.Translation;
 /**
  * Superclass for all actions used in pf
  *
- * @author <a href="mailto:sprajc@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * 
  * @author Christian Sprajc
  * @version $Revision: 1.6 $

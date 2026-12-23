@@ -44,7 +44,7 @@ import static de.dal33t.powerfolder.ui.wizard.WizardContextAttributes.*;
 /**
  * Class to do folder creation for a specified invite.
  *
- * @author <a href="mailto:harry@powerfolder.com">Harry Glasgow</a>
+ * @author Harry Glasgow
  * @version $Revision: 1.11 $
  */
 @SuppressWarnings("serial")

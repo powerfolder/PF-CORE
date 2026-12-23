@@ -74,7 +74,7 @@ import static de.dal33t.powerfolder.util.StringUtils.isNotBlank;
  * <p>
  * INT-2071: Automatic connect/login paths check {@link #isConnectEnabled()}, an explicit login() does not.
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc</a>
+ * @author Christian Sprajc
  * @version $Revision: 1.5 $
  */
 public class ServerClient extends PFComponent {

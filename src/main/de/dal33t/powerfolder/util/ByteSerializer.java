@@ -38,7 +38,7 @@ import java.util.zip.ZipException;
 /**
  * Helper class which serializes and deserializes java objects into byte arrays
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.14 $
  */
 public class ByteSerializer extends Loggable {

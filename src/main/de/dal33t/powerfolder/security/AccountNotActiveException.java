@@ -21,7 +21,7 @@ package de.dal33t.powerfolder.security;
 /**
  * Exception class for expired accounts
  *
- * @author Christoph Kappel <kappel@powerfolder.com>
+ * @author Christoph Kappel
  **/
 
 public class AccountNotActiveException extends AuthenticationFailedException {

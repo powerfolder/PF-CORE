@@ -21,7 +21,7 @@ package de.dal33t.powerfolder.net;
 /**
  * Throws if a client did identify wrong, member should be invalidated
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.4 $
  */
 @SuppressWarnings("serial")

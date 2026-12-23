@@ -36,7 +36,7 @@ import static org.mockito.Mockito.when;
 /**
 * EncryptedFileSystemUtils Test.
 *
-* @author <a href="mailto:krickl@powerfolder.com>Maximilian Krickl</a>
+* @author Maximilian Krickl
 * @version 1.0
 */
 

@@ -41,7 +41,7 @@ import javax.imageio.stream.ImageInputStream;
 /**
  * Class with some convenience methods for image handeling.
  *
- * @author <A HREF="mailto:schaatser@powerfolder.com">Jan van Oosterom</A>
+ * @author Jan van Oosterom
  * @version $Revision: 1.13 $
  */
 public class ImageSupport {

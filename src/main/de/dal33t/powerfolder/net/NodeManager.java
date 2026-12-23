@@ -51,7 +51,7 @@ import java.util.logging.Logger;
  * Managing class which takes care about all old and new nodes. reconnects those
  * who disconnected and connectes to new ones
  *
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.123 $
  */
 public class NodeManager extends PFComponent {

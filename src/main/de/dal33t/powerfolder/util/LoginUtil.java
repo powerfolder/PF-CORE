@@ -47,7 +47,7 @@ import java.util.logging.Logger;
 /**
  * Utility class for login helpers
  * 
- * @author <a href="mailto:totmacher@powerfolder.com">Christian Sprajc </a>
+ * @author Christian Sprajc
  * @version $Revision: 1.29 $
  */
 public class LoginUtil {
