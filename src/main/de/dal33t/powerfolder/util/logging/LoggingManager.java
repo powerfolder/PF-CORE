@@ -138,12 +138,19 @@ public class LoggingManager {
                 return false;
             }
 
-            // PFS-3277
-            if (loggerName.contains("JDBCTransaction") || loggerName.contains("JDBCExceptionReporter")) {
+            // PFS-3277: The caller retries or reports a conflict. SqlExceptionHelper is the JDBCExceptionReporter of
+            // Hibernate 5
+            if (loggerName.contains("JDBCTransaction") || loggerName.contains("JDBCExceptionReporter")
+                || loggerName.endsWith("SqlExceptionHelper"))
+            {
                 if (Util.isMySQLDeadlock(record)) {
                     return false;
                 }
-                if (record.getMessage() != null && record.getMessage().contains("SQL Error: 1213, SQLState: 40001")) {
+                String m = record.getMessage();
+                if (m != null && (m.contains("SQL Error: 1213, SQLState: 40001")
+                    || m.contains("SQL Error: 1020, SQLState: HY000")
+                    || m.contains("Record has changed since last read")))
+                {
                     return false;
                 }
             }
